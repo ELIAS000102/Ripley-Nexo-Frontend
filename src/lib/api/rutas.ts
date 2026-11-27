@@ -571,7 +571,7 @@ export const sucursales = {
     api.put<unknown>("/configuracion/transferencia-sucursales/relaciones", cuerpo),
 };
 
-/* ───────── Silvana: los chats y el agente ───────── */
+/* ───────── Nora: los chats y el agente ───────── */
 
 export interface Chat {
   id: string;

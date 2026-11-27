@@ -580,7 +580,7 @@ function ConfigCds({ pais, abierta, excluidas, onGuardado }: { pais: Pais; abier
           <div>
             <h3>CDs del reporte</h3>
             <p className="apagado" style={{ fontSize: 12.5 }}>
-              Qué almacenes y qué jornadas de picking forman el reporte de este país. El primer alias es su nombre en el reporte; Silvana usa todos para reconocer cada CD.
+              Qué almacenes y qué jornadas de picking forman el reporte de este país. El primer alias es su nombre en el reporte; Nora usa todos para reconocer cada CD.
             </p>
           </div>
           <span className={`etiqueta ${cambios ? "alerta" : "neutra"}`}>{cambios ? "Cambios sin guardar" : "Guardado"}</span>

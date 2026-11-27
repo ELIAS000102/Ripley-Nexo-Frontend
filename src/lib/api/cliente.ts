@@ -152,7 +152,7 @@ export async function descargar(metodo: "GET" | "POST", ruta: string, op: Opcion
 }
 
 /**
- * Un flujo NDJSON del backend (la v3 de Silvana): una línea JSON por evento,
+ * Un flujo NDJSON del backend (la v3 de Nora): una línea JSON por evento,
  * entregada según llega.
  */
 export async function* leerFlujo<E = Record<string, unknown>>(ruta: string, body: unknown, signal?: AbortSignal): AsyncGenerator<E> {

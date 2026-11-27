@@ -61,16 +61,13 @@
   .silvana-pista { display: none; }
   .silvana-sugerencias { grid-template-columns: 1fr; }
   .sv-progreso { padding: 12px 14px; }
-  .sv-etapas span { display: none; }
-  .sv-etapas li.actual span { display: inline; }
 }
 @media (max-width: 640px) {
   .silvana-barra { gap: 8px; }
   .silvana-barra .espacio { display: none; }
   .silvana-titulo { flex: 1 1 100%; }
   .silvana-titulo p { display: none; }
-  .silvana-titulo h1 { font-size: 20px; }
-  .silvana-marca { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
+  .silvana-titulo .marca { transform-origin: left center; }
   .silvana-interruptor { height: 40px; padding: 0 10px; }
   .silvana-modo { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 10px 0 4px; }
   .silvana-modo-icono { width: 28px; height: 28px; }
@@ -117,6 +114,7 @@
 
 /* Cuadros del chat en el celular: cada fila es una ficha («Columna: valor»), sin desplazar a lo ancho */
 @media (max-width: 640px) {
+  .md-tabla.fichas { width: 100%; }
   .md-tabla.fichas .md-tabla-cuerpo { max-height: 560px; }
   .md-tabla.fichas table, .md-tabla.fichas tbody, .md-tabla.fichas tr { display: block; width: auto; }
   .md-tabla.fichas thead { display: none; }

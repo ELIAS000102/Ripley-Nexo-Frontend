@@ -51,7 +51,7 @@ export const MENU: GrupoMenu[] = [
       { ruta: "/herramientas/rutinas", titulo: "Rutinas", icono: "reloj" },
     ],
   },
-  { titulo: "Silvana", items: [{ ruta: "/silvana", titulo: "Chat con Silvana", icono: "chat" }] },
+  { titulo: "Nora", items: [{ ruta: "/nora", titulo: "Chat con Nora", icono: "chat" }] },
   { titulo: "Cuenta", items: [{ ruta: "/ajustes", titulo: "Ajustes", icono: "ajustes", sinPais: true }] },
 ];
 

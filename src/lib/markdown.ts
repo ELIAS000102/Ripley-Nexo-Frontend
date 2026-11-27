@@ -1,7 +1,7 @@
 /*
  * Markdown del agente a HTML, sin riesgo de inyección: se escapa TODO el texto
  * antes de tocar nada y las únicas etiquetas que existen después son las que
- * genera este código. Cubre lo que usa Silvana: párrafos, negritas, cursivas,
+ * genera este código. Cubre lo que usa Nora: párrafos, negritas, cursivas,
  * código, títulos, listas, citas, bloques de código y tablas.
  */
 
@@ -29,14 +29,22 @@ const BOTONES_TABLA =
   `<button type="button" class="md-tabla-btn" data-accion="ampliar" title="Ver el cuadro a pantalla completa">${svg(ICONO_AMPLIAR)}<span>Ampliar</span></button>`;
 
 /** Un estado al comienzo de una celda («cerrado · asignado 100») se pinta como etiqueta */
-const ESTADOS: Record<string, string> = { abierto: "bien", abierta: "bien", activo: "bien", activa: "bien", "sí": "bien", cerrado: "mal", cerrada: "mal", inactivo: "mal", inactiva: "mal", no: "tenue" };
+const ESTADOS: Record<string, string> = {
+  abierto: "bien", abierta: "bien", activo: "bien", activa: "bien", habilitado: "bien", habilitada: "bien", "sí": "bien",
+  cerrado: "mal", cerrada: "mal", inactivo: "mal", inactiva: "mal", cortado: "mal", cortada: "mal", deshabilitado: "mal", deshabilitada: "mal",
+  no: "tenue",
+};
+const PALABRA_ESTADO = "abiert[oa]|cerrad[oa]|activ[oa]|inactiv[oa]|cortad[oa]|habilitad[oa]|deshabilitad[oa]";
 function conEstado(c: string) {
   // «Sí»/«No» solo si son toda la celda: «No aplica» se queda como texto
   const etiqueta = (m: string) => `<span class="md-estado ${ESTADOS[m.toLowerCase()] ?? ""}">${m}</span>`;
   // Al comienzo («cerrado · asignado 100») o al final («1000 / 342 / 658 CERRADA»)
+  // «no se pudo: Ya estaba inactiva.» → aviso y su motivo
+  const fallo = /^no se pudo:?\s*(.*)$/i.exec(c);
+  if (fallo) return `<span class="md-fallo">${svg(ICONOS.info)}No se pudo</span>${fallo[1] ? `<span class="md-fallo-motivo">${fallo[1]}</span>` : ""}`;
   return c
-    .replace(/^(?:(abiert[oa]|cerrad[oa]|activ[oa]|inactiv[oa])(?=\s|$)|(sí|no)$)/i, etiqueta)
-    .replace(/(?<=\s)(ABIERT[OA]|CERRAD[OA]|ACTIV[OA]|INACTIV[OA])$/, etiqueta);
+    .replace(new RegExp(`^(?:(${PALABRA_ESTADO})(?=\\s|$)|(sí|no)$)`, "i"), etiqueta)
+    .replace(new RegExp(`(?<=\\s)(${PALABRA_ESTADO.toUpperCase()})$`), etiqueta);
 }
 
 /*
@@ -50,6 +58,12 @@ const LARGA = 46;
 function celdaTexto(c: string, otro: string | null, lado: "nuevo" | "viejo") {
   const trozos = c.split(/\s+·\s+/).map(compactarDias);
   const larga = c.length > LARGA;
+  if (otro !== null && trozos.length < 2) {
+    const cambio = compactarDias(c.trim()) !== compactarDias(otro.trim());
+    const clase = [larga ? "larga" : "", cambio ? (lado === "nuevo" ? "md-nuevo" : "md-previo") : ""].filter(Boolean).join(" ");
+    const flecha = cambio && lado === "nuevo" ? `<span class="md-flecha" aria-label="cambió a">${svg(ICONOS.derecha)}</span>` : "";
+    return `<td${clase ? ` class="${clase}"` : ""}>${flecha}${conEstado(enLinea(trozos.join(" · ")))}</td>`;
+  }
   if (otro === null || trozos.length < 2) return `<td${larga ? ' class="larga"' : ""}>${conEstado(enLinea(trozos.join(" · ")))}</td>`;
   const delOtro = new Set(otro.split(/\s+·\s+/).map(compactarDias));
   const html = trozos
@@ -60,6 +74,13 @@ function celdaTexto(c: string, otro: string | null, lado: "nuevo" | "viejo") {
     })
     .join("");
   return `<td class="${larga ? "larga" : "partida"}"><span class="md-trozos">${html}</span></td>`;
+}
+
+/** «Vista previa: cortar el CD 20026» → etiqueta «Vista previa» y el resto como título */
+function tituloCuadro(t: string) {
+  if (!t) return "Resultado";
+  const m = /^(vista previa|cambios aplicados|aplicado|resumen)\s*:\s*(.+)$/i.exec(t);
+  return m ? `<span class="md-tabla-tipo">${m[1]}</span>${m[2]}` : t;
 }
 
 /** «Lu 23:59, Ma 23:59, …, Do 23:59» con la misma hora los siete días → «Lu–Do 23:59» */
@@ -123,7 +144,7 @@ export function markdownAHtml(md: string): string {
         return celdaTexto(c, otro, k === iQuedo ? "nuevo" : "viejo");
       };
       html.push(
-        `<div class="md-tabla${cab.length >= 3 ? " fichas" : ""}"><div class="md-tabla-cab"><span class="md-tabla-titulo">${titulo || "Resultado"}</span><span class="md-tabla-cuenta">${filas.length} ${filas.length === 1 ? "fila" : "filas"}</span><span class="md-tabla-acciones">${BOTONES_TABLA}</span></div><div class="md-tabla-cuerpo" tabindex="0" aria-label="Cuadro: usa las flechas para moverte a lo ancho"><table><thead><tr>${cab.map((c) => `<th>${enLinea(c)}</th>`).join("")}</tr></thead><tbody>${filas
+        `<div class="md-tabla${cab.length >= 3 ? " fichas" : ""}"><div class="md-tabla-cab"><span class="md-tabla-icono">${svg(ICONOS.tabla)}</span><span class="md-tabla-titulo">${tituloCuadro(titulo)}</span><span class="md-tabla-cuenta">${filas.length} ${filas.length === 1 ? "fila" : "filas"}</span><span class="md-tabla-acciones">${BOTONES_TABLA}</span></div><div class="md-tabla-cuerpo" tabindex="0" aria-label="Cuadro: usa las flechas para moverte a lo ancho"><table><thead><tr>${cab.map((c, k) => `<th${filas.length && filas.every((f) => !f[k] || num(f[k])) ? ' class="nu"' : ""}>${enLinea(c)}</th>`).join("")}</tr></thead><tbody>${filas
           .map((f) => `<tr>${cab.map((_, k) => celda(f, k).replace(/^<td/, `<td data-col="${etiquetas[k]}"`)).join("")}</tr>`)
           .join("")}</tbody></table></div>${DESLIZADOR}</div>`,
       );

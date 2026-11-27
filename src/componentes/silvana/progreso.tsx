@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { Icono } from "../icono";
 import type { Progreso } from "@/lib/silvana";
-import { MarcaSilvana } from "./marca";
+import { MarcaNora } from "./marca";
 
-/** Lo que espera un chat: lo último que contó Silvana y desde cuándo */
+/** Lo que espera un chat: lo último que contó Nora y desde cuándo */
 export interface Espera extends Progreso {
   desde: number;
   /** Se confirmó un cambio: lo que sigue es aplicarlo */
@@ -14,13 +14,14 @@ export interface Espera extends Progreso {
   reintento?: number;
 }
 
-/** Las etapas de la v3, en orden. «aprender» y «aplicar» son caminos aparte: solo se cuenta la frase */
+/** Las etapas de la v3, en orden, con lo que se dice mientras se está en cada una */
 const ETAPAS = [
-  { id: "clasificar", texto: "Entender" },
-  { id: "armar", texto: "Planear" },
-  { id: "calcular", texto: "Calcular" },
-  { id: "presentar", texto: "Responder" },
+  { id: "clasificar", titulo: "Entendiendo tu mensaje" },
+  { id: "armar", titulo: "Armando el plan" },
+  { id: "calcular", titulo: "Calculando" },
+  { id: "presentar", titulo: "Preparando la respuesta" },
 ];
+const OTRAS: Record<string, string> = { aprender: "Aprendiendo lo que me enseñas", aplicar: "Aplicando los cambios" };
 
 function Reloj({ desde }: { desde: number }) {
   const [ahora, setAhora] = useState(() => Date.now());
@@ -29,7 +30,7 @@ function Reloj({ desde }: { desde: number }) {
     return () => clearInterval(t);
   }, []);
   const s = Math.max(0, Math.floor((ahora - desde) / 1000));
-  return <span className="sv-reloj">{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`}</span>;
+  return <span className="sv-reloj">{s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} min`}</span>;
 }
 
 function IconoPaso({ estado }: { estado: string }) {
@@ -40,43 +41,65 @@ function IconoPaso({ estado }: { estado: string }) {
   return <span className="sv-paso-icono pendiente" />;
 }
 
-/** La tarjeta en vivo mientras Silvana consulta: etapa, pasos del plan y tiempo */
-export function ProgresoSilvana({ e, aplicando = false }: { e: Espera; aplicando?: boolean }) {
+/*
+ * La tarjeta en vivo mientras Nora trabaja. Cada dato aparece una sola vez:
+ * - el título dice qué está haciendo (y el tiempo que lleva);
+ * - una sola barra por tramos: los pasos del plan si los hay, si no las etapas;
+ * - la lista de pasos con su estado (el que va, con su indicador girando).
+ */
+export function ProgresoNora({ e, aplicando = false }: { e: Espera; aplicando?: boolean }) {
   const iEtapa = ETAPAS.findIndex((x) => x.id === e.etapa);
   const pasos = e.pasos ?? [];
-  const hechos = pasos.filter((p) => !["pendiente", "en_curso"].includes(p.estado)).length;
-  const avance = pasos.length ? Math.round((hechos / pasos.length) * 100) : null;
+  const titulo = aplicando
+    ? "Aplicando los cambios"
+    : e.reintento
+      ? "Reintentando la consulta"
+      : iEtapa >= 0
+        ? ETAPAS[iEtapa].titulo
+        : e.etapa && OTRAS[e.etapa]
+          ? OTRAS[e.etapa]
+          : pasos.length
+            ? "Ejecutando el plan"
+            : e.texto.replace(/…$/, "");
+
+  // La barra: tramos de los pasos o de las etapas; sin ninguno, una barra que va y viene
+  const tramos: ("hecho" | "actual" | "")[] = pasos.length
+    ? pasos.map((p) => (p.estado === "en_curso" ? "actual" : ["pendiente"].includes(p.estado) ? "" : "hecho"))
+    : iEtapa >= 0
+      ? ETAPAS.map((_, k) => (k < iEtapa ? "hecho" : k === iEtapa ? "actual" : ""))
+      : [];
+  const hechos = tramos.filter((t) => t === "hecho").length;
 
   return (
     <div className={`msg agente pensando nuevo${aplicando ? " aplicando" : ""}`} aria-live="polite">
-      <MarcaSilvana clase="msg-avatar vivo" lapiz={aplicando ? "escribiendo" : null} />
+      <MarcaNora clase="msg-avatar vivo" alto={17} lapiz={aplicando ? "escribiendo" : null} />
       <div className="msg-contenido">
-        <div className="msg-cab">
-          <b>Silvana</b>
-          <span>{aplicando ? "aplicando cambios" : "trabajando"}</span>
-        </div>
         <div className="sv-progreso">
           <div className="sv-progreso-cab">
-            <span className="sv-brillo" key={e.texto}>
-              {e.texto}
+            <span className="sv-titulo" key={titulo}>
+              {titulo}
             </span>
-            <Reloj desde={e.desde} />
+            <span className="sv-meta">
+              {tramos.length > 0 && (
+                <span className="sv-cuenta">
+                  {hechos}/{tramos.length}
+                </span>
+              )}
+              <Reloj desde={e.desde} />
+            </span>
           </div>
 
-          {iEtapa >= 0 && (
-            <ol className="sv-etapas" aria-label="Etapas">
-              {ETAPAS.map((x, k) => (
-                <li key={x.id} className={k < iEtapa ? "hecha" : k === iEtapa ? "actual" : ""}>
-                  <i>{k < iEtapa ? <Icono nombre="check" /> : k + 1}</i>
-                  <span>{x.texto}</span>
-                </li>
+          {tramos.length > 0 ? (
+            <div className="sv-tramos" role="progressbar" aria-valuemin={0} aria-valuemax={tramos.length} aria-valuenow={hechos}>
+              {tramos.map((t, k) => (
+                <i key={k} className={t} />
               ))}
-            </ol>
+            </div>
+          ) : (
+            <div className="sv-barra indefinida">
+              <i />
+            </div>
           )}
-
-          <div className={`sv-barra${avance === null ? " indefinida" : ""}`}>
-            <i style={avance === null ? undefined : { width: `${Math.max(6, avance)}%` }} />
-          </div>
 
           {pasos.length > 0 && (
             <ol className="sv-pasos">
@@ -84,12 +107,12 @@ export function ProgresoSilvana({ e, aplicando = false }: { e: Espera; aplicando
                 <li key={p.n} className={`sv-paso ${p.estado}`}>
                   <IconoPaso estado={p.estado} />
                   <span className="sv-paso-texto">{p.descripcion}</span>
-                  {p.espera ? <small>esperando {p.espera.segundos} s</small> : p.estado === "en_curso" ? <small>en curso</small> : null}
+                  {p.espera ? <small>espera {p.espera.segundos} s</small> : null}
                 </li>
               ))}
             </ol>
           )}
-          {e.reintento ? <p className="sv-nota">El modelo no respondió bien; lo intento de nuevo ({e.reintento} de 3).</p> : null}
+          {e.reintento ? <p className="sv-nota">El modelo no respondió bien; intento {e.reintento} de 3.</p> : null}
         </div>
       </div>
     </div>

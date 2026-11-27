@@ -7,7 +7,7 @@ import { markdownAHtml } from "@/lib/markdown";
 import { copiarPng, motivoNoCopiar, pngDe } from "@/lib/imagen";
 import { activarCuadros, type AccionCuadro } from "@/lib/cuadros";
 import { esCambioAplicado, type MetaAgente, type Pendiente } from "@/lib/silvana";
-import { MarcaSilvana } from "./marca";
+import { MarcaNora } from "./marca";
 
 /** Un mensaje del chat, ya listo para pintar */
 export interface MensajeUI {
@@ -153,10 +153,10 @@ export function Mensaje({
 
   return (
     <div className={`msg agente${m.error ? " error" : ""}${m.nuevo ? " nuevo" : ""}${aplicado ? " aplicado" : ""}`}>
-      <MarcaSilvana clase="msg-avatar" />
+      <MarcaNora clase="msg-avatar" alto={17} />
       <div className="msg-contenido">
         <div className="msg-cab">
-          <b>Silvana</b>
+          <b>Nora</b>
           <span>{hora}</span>
           {aplicado && (
             <span className="msg-chip cambio">

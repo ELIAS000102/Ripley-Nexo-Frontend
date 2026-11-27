@@ -1,5 +1,5 @@
 /*
- * Hablar con Silvana. La v2 vive en n8n: se llama a su webhook con el token de
+ * Hablar con Nora. La v2 vive en n8n: se llama a su webhook con el token de
  * quien pregunta (así cada consulta va a su nombre) y, si avisa en qué paso va,
  * se le dice que siga. La v3 vive en el backend y contesta con un flujo de
  * eventos (NDJSON). Las dos devuelven lo mismo: { texto, datos, meta, motivo,
@@ -146,7 +146,7 @@ function metaV3(d: Record<string, any>): MetaAgente {
   };
 }
 
-/** Lo que se ve mientras Silvana trabaja: la frase, la etapa (v3) y los pasos del plan con su estado */
+/** Lo que se ve mientras Nora trabaja: la frase, la etapa (v3) y los pasos del plan con su estado */
 export interface PasoProgreso {
   n: number;
   descripcion: string;
@@ -260,7 +260,7 @@ export async function llamarV2(o: OpcionesLlamada): Promise<Respuesta> {
       throw new ErrorAgente(
         data.message ||
           (siguiendo && [404, 409].includes(res.status)
-            ? "La pregunta o la consulta caducó (Silvana espera 10 minutos): vuelve a escribir tu mensaje."
+            ? "La pregunta o la consulta caducó (Nora espera 10 minutos): vuelve a escribir tu mensaje."
             : res.status === 404
               ? "El webhook no responde. Comprueba que el flujo esté activo en n8n."
               : `El webhook respondió ${res.status}`),
@@ -291,7 +291,7 @@ export async function llamarV2(o: OpcionesLlamada): Promise<Respuesta> {
         : err.name === "AbortError"
           ? "El agente tardó más de dos minutos y medio y dejé de esperar. Vuelve a intentarlo; si se repite, pide menos datos de una vez."
           : /failed to fetch|load failed|networkerror/i.test(err.message)
-            ? "No se pudo hablar con el agente: el webhook no contestó. Comprueba que el flujo de Silvana esté activo en n8n."
+            ? "No se pudo hablar con el agente: el webhook no contestó. Comprueba que el flujo de Nora esté activo en n8n."
             : `No se pudo hablar con el agente: ${err.message}`,
       o.vuelo.detenida ? "detenida" : err.name === "AbortError" ? "espera" : "red",
     );
