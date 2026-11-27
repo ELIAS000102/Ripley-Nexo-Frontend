@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ripley Track — frontend
 
-## Getting Started
+El panel web de Ripley Track en Next.js. Habla con el backend NestJS
+(`../../ripley-track-backend`) y reemplaza poco a poco al panel de prueba de un solo archivo
+(`Ripley-Track-v1.html`). De ese panel solo se toma cómo se comunica con el backend; el diseño
+es propio y está descrito en [DESIGN.md](DESIGN.md).
 
-First, run the development server:
+## Puesta en marcha
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # y ajusta NEXT_PUBLIC_API_URL
+npm install
+npm run dev                  # http://localhost:3000, o: npm run dev -- -p 3001
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Si el backend corre en local en el puerto 3000, arranca el frontend en otro puerto
+(`-p 3001`). El backend tiene CORS abierto, así que no hace falta ningún proxy.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Qué hay
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Ruta | Estado |
+| --- | --- |
+| `/entrar` | Iniciar sesión y crear una cuenta |
+| `/agendas/picking` | Almacén, agenda, tira de capacidad por día y edición de un día |
+| `/ajustes` | Perfil y token de Ripley por país |
+| El resto del menú | Pantalla que dice que la sección aún no está aquí |
 
-## Learn More
+Arriba, en todas las pantallas: el país (Perú o Chile, se recuerda), la campana con los avisos
+de las rutinas (se consulta cada 15 s) y el menú de la cuenta.
 
-To learn more about Next.js, take a look at the following resources:
+## Cómo habla con el backend
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Todo pasa por `src/lib/api/cliente.ts`:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- La dirección sale de `NEXT_PUBLIC_API_URL`.
+- Cada petición lleva `Authorization: Bearer <accessToken>`. Ante un `401`, el cliente renueva
+  la sesión con `/auth/refresh` una sola vez (aunque fallen varias peticiones a la vez) y repite
+  la petición. Si no puede renovarla, olvida la sesión y la app vuelve a «Entrar».
+- Los errores de NestJS (`message` como texto o como lista) llegan como `ApiError` con un texto
+  legible.
+- Incluye `descargar()`, para los Excel (el nombre sale de `Content-Disposition`), y
+  `leerFlujo()`, para los flujos NDJSON de la v3 de Silvana.
 
-## Deploy on Vercel
+Las rutas tipadas están en `src/lib/api/rutas.ts`, y las conversiones de fecha que pide cada
+ruta, en `src/lib/fechas.ts`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Pila
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Next.js 16 (App Router; la sesión vive en el navegador, así que las pantallas del panel son
+componentes de cliente), Tailwind CSS 4, shadcn/ui sobre Radix, Aceternity UI (riel lateral y
+fondo de la entrada), TanStack Query y la fuente Archivo.
+
+## Scripts
+
+| Script | Qué hace |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` | Compila para producción |
+| `npm run start` | Sirve lo compilado |
+| `npm run lint` | ESLint |

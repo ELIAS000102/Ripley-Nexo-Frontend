@@ -1,0 +1,134 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Responsivo: tableta y celular. Va al final para mandar sobre lo demás.
+   Regla de la casa: nada se sale de la pantalla ni se monta encima de otra
+   cosa; las tablas anchas se deslizan dentro de su caja.
+   ═══════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 1000px) {
+  .kpis { flex-wrap: wrap; }
+  .kpi { flex: 1 1 140px; }
+}
+
+@media (max-width: 640px) {
+  /* Indicadores: de dos en dos */
+  .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { min-width: 0; padding: 8px 12px; }
+  .kpi b { font-size: 17px; }
+  /* Los datos de la agenda: cada uno en su línea si no cabe */
+  .datos-agenda { gap: 10px 18px; }
+  .datos-agenda > div { max-width: 100%; }
+  .datos-agenda strong, .datos-agenda .id { overflow-wrap: anywhere; }
+}
+
+/* La tabla de días de las capacidades */
+@media (max-width: 1000px) {
+  .sin-desplazar { overflow-x: auto; }
+}
+@media (max-width: 640px) {
+  .dias th, .dias td { padding-left: 7px; padding-right: 7px; }
+  .dias th:nth-child(7), .dias td:nth-child(7) { display: none; }
+  .fecha-txt { display: none; }
+  .chip-estado { padding: 0 6px 0 8px; font-size: 12px; gap: 4px; }
+}
+
+/* G12: las pestañas se deslizan, las herramientas bajan de línea y las rejillas se apilan */
+@media (max-width: 1000px) {
+  .g12-pestanas { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .g12-pestanas button { flex: none; white-space: nowrap; }
+  .g12-conexiones { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+}
+@media (max-width: 640px) {
+  .g12-estado-barra { padding: 10px 12px; }
+  .g12-herramientas { flex-wrap: wrap; width: 100%; }
+  .g12-herramientas > .btn.primario { flex: 1 1 auto; }
+  .g12-d-kpis, .g12-r-hitos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g12-pestanas button { padding: 0 11px; font-size: 13.5px; }
+}
+
+/* Silvana: en el celular la lista de chats es una capa sobre la conversación */
+@media (max-width: 760px) {
+  .silvana { height: calc(100vh / var(--escala) - 96px); min-height: 520px; gap: 10px; }
+  .silvana-zona { grid-template-columns: minmax(0, 1fr) !important; position: relative; }
+  .silvana-lista { position: absolute; inset: 0; z-index: 6; border-right: 0; }
+  .silvana.plegada .silvana-lista { display: none; }
+  .silvana-chat-cab { min-height: 52px; padding: 8px 12px; gap: 8px; }
+  .silvana-hilo { padding: 16px 12px 20px; gap: 18px; }
+  .msg { gap: 8px; }
+  .msg.usuario { max-width: 88%; }
+  .msg-avatar { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; }
+  .msg.agente .msg-globo { padding: 12px 14px; }
+  .silvana-entrada { padding: 10px 12px; }
+  .silvana-pista { display: none; }
+  .silvana-sugerencias { grid-template-columns: 1fr; }
+  .sv-progreso { padding: 12px 14px; }
+  .sv-etapas span { display: none; }
+  .sv-etapas li.actual span { display: inline; }
+}
+@media (max-width: 640px) {
+  .silvana-barra { gap: 8px; }
+  .silvana-barra .espacio { display: none; }
+  .silvana-titulo { flex: 1 1 100%; }
+  .silvana-titulo p { display: none; }
+  .silvana-titulo h1 { font-size: 20px; }
+  .silvana-marca { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
+  .silvana-interruptor { height: 40px; padding: 0 10px; }
+  .silvana-modo { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 10px 0 4px; }
+  .silvana-modo-icono { width: 28px; height: 28px; }
+  .silvana-modo-texto small { display: none; }
+  .silvana-barra > .btn.primario { width: 40px; height: 40px; padding: 0; }
+  .solo-ancho { display: none; }
+}
+
+/* Ajustes: el índice arriba como fichas; cada fila, el texto sobre su control */
+@media (max-width: 1000px) {
+  .aj { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .aj-indice { position: sticky; top: 60px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 0; background: color-mix(in srgb, var(--lienzo) 92%, transparent); backdrop-filter: blur(8px); }
+  .aj-indice a { flex: none; height: 34px; border: 1px solid var(--linea); background: var(--superficie); }
+  .aj-seccion { scroll-margin-top: 120px; }
+}
+@media (max-width: 760px) {
+  .aj-fila { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px; }
+  .aj-fila-control > .control, .aj-fila-control > .aj-dos, .aj-fila-control > .segmento, .aj-temas { max-width: none; }
+  .aj-seccion-cab { padding: 14px 16px 12px; }
+  .aj-seccion-pie { padding: 12px 16px; flex-wrap: wrap; }
+  .aj-seccion-pie > span { flex: 1 1 100%; }
+  .aj-seccion-pie .btn { flex: 1; }
+  .aj-identidad { padding: 16px; flex-wrap: wrap; }
+  .aj-identidad-chips { justify-content: flex-start; flex: 1 1 100%; padding-left: 68px; }
+  .aj-token .aj-fila-control, #sesion .aj-fila-control { justify-content: flex-start; }
+  .aj-token-acciones { margin-left: 0; }
+  .aj-token-form { flex-wrap: wrap; max-width: none; }
+  .aj-token-form .control { flex: 1 1 100%; }
+  .aj-token-form .btn { flex: 1; }
+  .aj-dos { grid-template-columns: 1fr; }
+  .aj-indice { top: 54px; }
+}
+@media (max-width: 420px) {
+  .aj-temas { gap: 6px; }
+  .aj-muestra { height: 44px; }
+  .aj-tema-texto { font-size: 12px; }
+}
+
+/* Silvana: los pasos plegados también caben */
+@media (max-width: 760px) {
+  .msg-pasos summary { height: auto; min-height: 28px; padding: 4px 11px 4px 9px; flex-wrap: wrap; }
+  .msg-modelo { display: none; }
+}
+
+/* Cuadros del chat en el celular: cada fila es una ficha («Columna: valor»), sin desplazar a lo ancho */
+@media (max-width: 640px) {
+  .md-tabla.fichas .md-tabla-cuerpo { max-height: 560px; }
+  .md-tabla.fichas table, .md-tabla.fichas tbody, .md-tabla.fichas tr { display: block; width: auto; }
+  .md-tabla.fichas thead { display: none; }
+  .md-tabla.fichas tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; padding: 9px 12px; border-bottom: 1px solid var(--linea-2); animation: none; }
+  .md-tabla.fichas tbody tr:nth-child(even) { background: color-mix(in srgb, var(--superficie-2) 60%, var(--superficie)); }
+  .md-tabla.fichas tbody tr:last-child { border-bottom: 0; }
+  .md-tabla.fichas td { position: static; display: block; min-width: 0; max-width: none; padding: 0; border: 0 !important; box-shadow: none !important; background: none !important; white-space: normal; text-align: left !important; font-weight: 400; }
+  .md-tabla.fichas td.larga { grid-column: 1 / -1; }
+  .md-tabla.fichas td::before { content: attr(data-col); display: block; margin-bottom: 1px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--apagado); }
+  .md-tabla.fichas td:first-child { grid-column: 1 / -1; font-size: 13.5px; font-weight: 600; color: var(--tinta); }
+  .md-tabla.fichas td:first-child::before { display: none; }
+  .md-tabla.fichas tbody tr:hover td { background: none !important; }
+  .md-tabla.fichas::after, .md-tabla.fichas .md-tabla-desliz { display: none !important; }
+  .md-tabla-btn span { display: none; }
+}

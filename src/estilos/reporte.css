@@ -1,0 +1,140 @@
+/* ═══════════ Reporte de CDs: la tabla tipo Excel y su configuración ═══════════ */
+
+.reporte-caja .dias-cab { gap: 16px; }
+.reporte-caja .escala { margin-right: auto; }
+.acciones-imagen { display: flex; gap: 6px; }
+.acciones-imagen .btn.hecho { color: var(--bien); border-color: var(--bien); }
+.reporte-cuerpo { padding: 14px; }
+
+/* La tabla se desliza hacia el lado sin barra visible (activarDeslizable) */
+.deslizable { position: relative; }
+/* El borde y las esquinas redondeadas van en lo que se ve: así la tabla cortada a un lado no deja una punta */
+/* clip-path y no solo border-radius: al desplazar, el navegador deja de recortar con el radio las capas que se mueven y asoman puntas */
+.reporte-scroll { overflow-x: auto; overflow-y: hidden; cursor: grab; outline-offset: 4px; border: 1px solid var(--linea); border-radius: 14px; clip-path: inset(0 round 14px); background: var(--superficie); }
+.reporte-scroll .pivot { border: 0; border-radius: 0; }
+/* El recorte taparía el contorno de foco por fuera: va por dentro */
+.reporte-scroll:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primario); }
+.reporte-scroll.arrastrando { cursor: grabbing; user-select: none; }
+.reporte-scroll.arrastrando * { pointer-events: none; }
+/* Degradados que dicen "hay más días a este lado" */
+.deslizable::before, .deslizable::after { content: ""; position: absolute; top: 0; bottom: 0; width: 56px; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.deslizable::before { left: 251px; top: 1px; bottom: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--tinta) 14%, transparent), transparent); }
+.deslizable::after { right: 1px; top: 1px; bottom: 1px; border-radius: 0 13px 13px 0; background: linear-gradient(270deg, color-mix(in srgb, var(--tinta) 14%, transparent), transparent); }
+.deslizable.hay-izq::before, .deslizable.hay-der::after { opacity: 1; }
+.desl-flecha { position: absolute; top: 50%; z-index: 4; width: 34px; height: 34px; margin-top: -17px; border-radius: 50%; display: grid; place-items: center; background: var(--superficie); color: var(--tinta); border: 1px solid var(--linea); box-shadow: var(--sombra-2); opacity: 0; transform: scale(0.85); pointer-events: none; transition: opacity 0.2s, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s; }
+.desl-flecha:hover { border-color: var(--primario); color: var(--primario); }
+.desl-flecha.izq { left: 258px; }
+.desl-flecha.der { right: 8px; }
+.deslizable.hay-izq .desl-flecha.izq, .deslizable.hay-der .desl-flecha.der { opacity: 1; transform: none; pointer-events: auto; }
+
+/* Lo que se copia: el encabezado y la tabla entera, a su mismo ancho */
+.reporte-imagen { display: block; background: var(--superficie); }
+.imagen-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding: 2px 2px 12px; margin-bottom: 12px; border-bottom: 1px solid var(--linea); font-size: 12.5px; color: var(--apagado); }
+.imagen-cab b { display: block; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--tinta); margin-bottom: 2px; }
+.imagen-cab .imagen-hora { font-size: 12px; color: var(--apagado); }
+
+/* ───────── La tabla, con el formato del Excel (y del panel de prueba) ───────── */
+.pivot {
+  --cab: #1f2a44; --cab-2: #283553; --cab-linea: #3a4766; --cab-texto: #ffffff;
+  --cedi: #eef1f5; --total: #e8ebf2; --linea-dia: #b9c1cf;
+  border-collapse: separate; border-spacing: 0; table-layout: fixed;
+  font-size: 13px; font-variant-numeric: tabular-nums; color: var(--tinta);
+  background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px;
+}
+html[data-tema="oscuro"] .pivot { --cab: #0d1220; --cab-2: #141b2c; --cab-linea: #262f44; --cab-texto: #e7eaf0; --cedi: #1b2130; --total: #212836; --linea-dia: #3a4356; }
+/* Las celdas de las esquinas también se redondean: si no, su fondo asoma en punta */
+.pivot thead tr:first-child th:first-child { border-top-left-radius: 13px; }
+.pivot thead tr:first-child th:last-child { border-top-right-radius: 13px; }
+.pivot tbody tr:last-child td:first-child { border-bottom-left-radius: 13px; }
+.pivot tbody tr:last-child td:last-child { border-bottom-right-radius: 13px; }
+
+.pivot th, .pivot td { height: 32px; padding: 0 10px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--linea-2); border-right: 1px solid var(--linea-2); }
+
+/* Cabecera azul marino en dos filas: la fecha y las tres columnas de cada día */
+.pivot thead th { background: var(--cab); color: var(--cab-texto); font-size: 11.5px; font-weight: 700; letter-spacing: 0.03em; text-align: center; border-right-color: var(--cab-linea); border-bottom-color: var(--cab-linea); }
+.pivot thead tr:first-child th { height: 34px; font-size: 12px; }
+.pivot thead tr:first-child th small { font-weight: 500; opacity: 0.65; margin-right: 5px; text-transform: lowercase; letter-spacing: 0; }
+.pivot thead tr + tr th { background: var(--cab-2); font-size: 11px; font-weight: 600; height: 28px; }
+
+/* Entre un día y el siguiente, una línea algo más marcada */
+.pivot .sep { border-right: 1px solid var(--linea-dia); }
+.pivot thead .sep { border-right-color: color-mix(in srgb, var(--cab-texto) 28%, var(--cab)); }
+
+/* CEDI y jornada, fijos a la izquierda mientras los días se deslizan */
+.pivot .col-cd, .pivot .col-total { position: sticky; left: 0; z-index: 2; }
+.pivot .col-jornada { position: sticky; left: 160px; z-index: 2; }
+.pivot thead .col-cd, .pivot thead .col-jornada { z-index: 3; }
+.pivot tbody .col-cd { background: var(--cedi); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--linea); }
+.pivot tbody .col-cd b { display: block; font-weight: 700; }
+.pivot tbody .col-cd small { display: block; font-size: 11px; color: var(--apagado); margin-top: 1px; }
+.pivot tbody .col-jornada { background: var(--superficie); text-align: center; color: var(--tinta-2); border-right: 1px solid var(--linea-dia); }
+
+/* El % con la celda entera coloreada; el número siempre oscuro, legible en los dos temas */
+.pivot td.pct { text-align: center; font-weight: 700; }
+.pivot td.pct.con-calor { color: #12233a; border-bottom-color: rgba(255, 255, 255, 0.55); }
+.pivot td.apagada { color: var(--tenue); font-style: italic; background: color-mix(in srgb, var(--superficie-2) 60%, var(--superficie)); }
+.pivot tbody tr:not(.total):hover td:not(.col-cd):not(.con-calor) { background: color-mix(in srgb, var(--primario) 5%, var(--superficie)); }
+
+/* Total de cada CD: en negrita, sobre gris, separado del siguiente */
+.pivot tr.total td { font-weight: 700; background: var(--total); border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea-dia); }
+.pivot tr.total .col-total { text-align: right; padding-right: 14px; }
+.pivot tbody tr:last-child td { border-bottom: 0; }
+
+/* Sin animación por fila: cada fila animada se pinta encima de la celda fija del CD (que abarca varias) */
+.pivot tbody tr { animation: none; }
+.reporte-scroll .pivot { animation: entrar 0.3s ease-out; }
+
+/* Configurar CDs: se despliega bajo los filtros */
+.config-cds { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, margin 0.3s; margin-bottom: 16px; }
+.config-cds.cerrado { grid-template-rows: 0fr; opacity: 0; margin-bottom: 0; }
+.config-cds-dentro { overflow: hidden; min-height: 0; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-2); box-shadow: var(--sombra-1); }
+.config-cds.cerrado .config-cds-dentro { border-color: transparent; }
+.config-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; background: var(--superficie-2); border-bottom: 1px solid var(--linea); }
+.config-cab h3 { font-size: 14px; font-weight: 600; }
+.config-lista { display: flex; flex-direction: column; }
+.config-cd { display: grid; grid-template-columns: 240px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--linea-2); transition: opacity 0.18s, transform 0.18s; }
+.config-cd.saliendo { opacity: 0; transform: translateX(12px); }
+.config-cd.nuevo { animation: destello 1.2s ease-out; }
+.config-nombre { display: flex; align-items: center; gap: 8px; }
+.config-nombre b { font-weight: 500; }
+.config-alias { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.alias { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 9px; border-radius: 999px; background: var(--superficie-2); border: 1px solid var(--linea); font-size: 12.5px; animation: entrar 0.2s ease-out; }
+.alias button { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: var(--apagado); }
+.alias button:hover { background: var(--mal-suave); color: var(--mal); }
+.alias-nuevo { width: 120px; height: 24px; padding: 0 8px; border-radius: 999px; border: 1px dashed var(--linea); background: none; font-size: 12.5px; outline: 0; }
+.alias-nuevo:focus { border-style: solid; border-color: var(--primario); }
+.config-jornadas { display: flex; gap: 4px; }
+.jornada { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--linea); color: var(--apagado); transition: all 0.15s; }
+.jornada[aria-pressed="true"] { background: var(--primario-suave); border-color: var(--primario); color: var(--primario); font-weight: 500; }
+.jornada:hover { border-color: var(--primario); }
+.config-pie { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--superficie-2); }
+#r-configurar[aria-expanded="true"] { border-color: var(--primario); color: var(--primario); }
+
+/* El reporte en el celular: un día a la vez, una ficha por CD */
+.pivot-movil { display: none; }
+@media (max-width: 640px) {
+  #r-deslizable { display: none; }
+  .pivot-movil { display: grid; gap: 12px; }
+}
+.pm-dias { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.pm-dias button { flex: none; display: grid; justify-items: center; min-width: 58px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--linea); background: var(--superficie); line-height: 1.2; transition: border-color 0.15s, background-color 0.15s, color 0.15s; }
+.pm-dias button small { font-size: 11px; color: var(--apagado); text-transform: capitalize; }
+.pm-dias button b { font-size: 14px; font-weight: 600; }
+.pm-dias button[aria-selected="true"] { border-color: var(--primario); background: var(--primario); color: #fff; }
+.pm-dias button[aria-selected="true"] small { color: rgba(255, 255, 255, 0.8); }
+html[data-tema="oscuro"] .pm-dias button[aria-selected="true"] { color: #1d0a1f; }
+html[data-tema="oscuro"] .pm-dias button[aria-selected="true"] small { color: rgba(29, 10, 31, 0.75); }
+.pm-cd { border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; background: var(--superficie); animation: entrar 0.25s ease-out; }
+.pm-cd header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--superficie-2); border-bottom: 1px solid var(--linea); }
+.pm-cd header > div { display: grid; min-width: 0; }
+.pm-cd header b { font-size: 14px; font-weight: 600; }
+.pm-cd header small { font-size: 11.5px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.pm-tabla { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pm-tabla th { padding: 6px 10px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--apagado); text-align: right; border-bottom: 1px solid var(--linea-2); }
+.pm-tabla th:first-child, .pm-tabla td:first-child { text-align: left; }
+.pm-tabla td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--linea-2); }
+.pm-tabla td:first-child { font-weight: 600; }
+.pm-tabla tr:last-child td { border-bottom: 0; }
+.pm-tabla tr.apagada td { color: var(--tenue); font-style: italic; }
+.pm-calor { display: inline-block; min-width: 44px; padding: 2px 6px; border-radius: 6px; font-weight: 700; text-align: center; color: #12233a; }
+.pm-inactiva { display: inline-block; min-width: 44px; text-align: center; color: var(--tenue); }

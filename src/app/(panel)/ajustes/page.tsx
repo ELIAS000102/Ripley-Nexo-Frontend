@@ -1,0 +1,434 @@
+"use client";
+
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { Segmento } from "@/componentes/controles";
+import { Icono, type NombreIcono } from "@/componentes/icono";
+import { useNotificar } from "@/componentes/notas";
+import { usePreguntar } from "@/componentes/preguntar";
+import { NOMBRE_PAIS } from "@/hooks/use-pais";
+import { usePreferencias, type PreferenciaTema, type Tamano } from "@/hooks/use-tema";
+import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
+import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
+import { escala } from "@/lib/escala";
+
+/*
+ * Ajustes, con la forma de siempre de una página de configuración: un índice
+ * a la izquierda y, a la derecha, secciones hechas de filas (qué es y para qué,
+ * a la izquierda; el control, a la derecha). No depende del país.
+ * - Perfil: nombre, apellido y tienda se editan; el correo y el rol, no.
+ * - Apariencia: tema y tamaño del panel, en este navegador.
+ * - Credenciales: el token de Ripley por país. Se guarda cifrado y nunca vuelve.
+ * - Sesión: con quién estás conectado y cerrar sesión.
+ */
+
+const PAISES: Pais[] = ["PE", "CL"];
+const SECCIONES: { id: string; titulo: string; icono: NombreIcono }[] = [
+  { id: "perfil", titulo: "Perfil", icono: "grupo" },
+  { id: "apariencia", titulo: "Apariencia", icono: "sol" },
+  { id: "credenciales", titulo: "Credenciales de Ripley", icono: "candado" },
+  { id: "sesion", titulo: "Sesión", icono: "salir" },
+];
+
+const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
+const iniciales = (p: Pick<Perfil, "nombre" | "apellido" | "email">) =>
+  ((p.nombre?.[0] ?? "") + (p.apellido?.[0] ?? "")).toUpperCase() || p.email.slice(0, 2).toUpperCase();
+
+export default function PaginaAjustes() {
+  const perfil = useQuery({ queryKey: ["perfil"], queryFn: apiPerfil.leer });
+  return (
+    <>
+      <div className="cabecera">
+        <div>
+          <h1>Ajustes</h1>
+          <p>Tu cuenta, cómo se ve el panel y tus credenciales de Ripley.</p>
+        </div>
+      </div>
+      <div className="aj">
+        <Indice />
+        <div className="aj-secciones">
+          <SeccionPerfil consulta={perfil} />
+          <SeccionApariencia />
+          <SeccionCredenciales />
+          <SeccionSesion perfil={perfil.data} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** El índice: lleva a cada sección y marca la que se está viendo */
+function Indice() {
+  const [actual, setActual] = useState("perfil");
+  useEffect(() => {
+    const obs = new IntersectionObserver(
+      (entradas) => {
+        const vista = entradas.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (vista) setActual(vista.target.id);
+      },
+      { rootMargin: "-90px 0px -55% 0px" },
+    );
+    SECCIONES.forEach((s) => {
+      const el = document.getElementById(s.id);
+      if (el) obs.observe(el);
+    });
+    return () => obs.disconnect();
+  }, []);
+  return (
+    <nav className="aj-indice" aria-label="Secciones de ajustes">
+      {SECCIONES.map((s) => (
+        <a
+          key={s.id}
+          href={`#${s.id}`}
+          aria-current={actual === s.id ? "true" : undefined}
+          onClick={(e) => {
+            e.preventDefault();
+            setActual(s.id);
+            document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        >
+          <Icono nombre={s.icono} />
+          {s.titulo}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Una sección: su cabecera y sus filas */
+function Seccion({ id, titulo, texto, children, pie }: { id: string; titulo: string; texto: string; children: ReactNode; pie?: ReactNode }) {
+  return (
+    <section id={id} className="bloque aj-seccion" aria-labelledby={`${id}-t`}>
+      <header className="aj-seccion-cab">
+        <h2 id={`${id}-t`}>{titulo}</h2>
+        <p>{texto}</p>
+      </header>
+      {children}
+      {pie}
+    </section>
+  );
+}
+
+/** Una fila: qué es a la izquierda, el control a la derecha (en el celular, uno sobre otro) */
+function Fila({ titulo, texto, children, para }: { titulo: ReactNode; texto?: ReactNode; children: ReactNode; para?: string }) {
+  return (
+    <div className="aj-fila">
+      <div className="aj-fila-que">
+        {para ? <label htmlFor={para}>{titulo}</label> : <b>{titulo}</b>}
+        {texto && <p>{texto}</p>}
+      </div>
+      <div className="aj-fila-control">{children}</div>
+    </div>
+  );
+}
+
+/* ───────── Perfil ───────── */
+
+function SeccionPerfil({ consulta }: { consulta: UseQueryResult<Perfil> }) {
+  const notificar = useNotificar();
+  const cliente = useQueryClient();
+  const p = consulta.data;
+  const [form, setForm] = useState({ nombre: "", apellido: "", tienda: "" });
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    if (p) setForm({ nombre: p.nombre ?? "", apellido: p.apellido ?? "", tienda: p.tienda ?? "" });
+  }, [p]);
+
+  const original = { nombre: p?.nombre ?? "", apellido: p?.apellido ?? "", tienda: p?.tienda ?? "" };
+  const cambios = (Object.keys(form) as (keyof typeof form)[]).filter((k) => form[k].trim() !== original[k]);
+  const invalido = (["nombre", "apellido"] as const).find((k) => cambios.includes(k) && form[k].trim().length < 2);
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    if (!cambios.length || invalido) return;
+    setGuardando(true);
+    try {
+      const nuevo = await apiPerfil.guardar(Object.fromEntries(cambios.map((k) => [k, form[k].trim()])));
+      cliente.setQueryData(["perfil"], nuevo);
+      // El nombre del menú y del chat sale de la sesión guardada: se pone al día
+      const s = leerSesion();
+      if (s) guardarSesion({ ...s, usuario: { ...s.usuario, nombre: nuevo.nombre, apellido: nuevo.apellido, tienda: nuevo.tienda } });
+      notificar("Perfil guardado", undefined, "bien");
+    } catch (err) {
+      notificar("No se pudo guardar el perfil", (err as Error).message, "mal");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const campo = (k: keyof typeof form, etiqueta: string, auto: string, ejemplo?: string) => (
+    <div className={`control${cambios.includes(k) ? " cambiado" : ""}`}>
+      <input id={`aj-${k}`} aria-label={etiqueta} autoComplete={auto} maxLength={60} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} placeholder={ejemplo ?? etiqueta} />
+    </div>
+  );
+
+  return (
+    <form onSubmit={guardar}>
+      <Seccion
+        id="perfil"
+        titulo="Perfil"
+        texto="Cómo te ven en el panel y en el historial de cambios."
+        pie={
+          <footer className={`aj-seccion-pie${cambios.length ? " con-cambios" : ""}`}>
+            <span>{invalido ? `El ${invalido} necesita al menos 2 letras.` : cambios.length ? "Tienes cambios sin guardar." : p?.actualizadoEn ? `Actualizado el ${fecha(p.actualizadoEn)}.` : ""}</span>
+            {cambios.length > 0 && (
+              <button type="button" className="btn fantasma" onClick={() => setForm(original)} disabled={guardando}>
+                Descartar
+              </button>
+            )}
+            <button className="btn primario" disabled={!cambios.length || !!invalido || guardando}>
+              {guardando ? "Guardando…" : "Guardar cambios"}
+            </button>
+          </footer>
+        }
+      >
+        {consulta.isLoading ? (
+          <div className="aj-fila">
+            <div className="esqueleto" style={{ height: 56, gridColumn: "1 / -1" }} />
+          </div>
+        ) : consulta.error || !p ? (
+          <div className="aviso-linea error" role="alert" style={{ margin: 16 }}>
+            <Icono nombre="info" estilo={{ width: 16 }} />
+            <span>No se pudo leer tu perfil: {(consulta.error as Error)?.message}</span>
+          </div>
+        ) : (
+          <>
+            <div className="aj-identidad">
+              <span className="aj-avatar">{iniciales(p)}</span>
+              <div>
+                <b>{[p.nombre, p.apellido].filter(Boolean).join(" ") || p.email}</b>
+                <small>{p.email}</small>
+              </div>
+              <div className="aj-identidad-chips">
+                {p.rol && <span className="etiqueta primaria">{p.rol}</span>}
+                {p.tienda && <span className="etiqueta neutra">Tienda {p.tienda}</span>}
+              </div>
+            </div>
+            <Fila titulo="Nombre y apellido" texto="Aparecen en el menú, en el chat y en lo que cambies." para="aj-nombre">
+              <div className="aj-dos">
+                {campo("nombre", "Nombre", "given-name")}
+                {campo("apellido", "Apellido", "family-name")}
+              </div>
+            </Fila>
+            <Fila titulo="Tienda" texto="La tienda a la que perteneces (opcional)." para="aj-tienda">
+              {campo("tienda", "Tienda", "off", "Ej. 10101")}
+            </Fila>
+            <Fila titulo="Correo" texto="Es tu usuario para entrar; no se cambia aquí.">
+              <span className="aj-fijo">
+                <Icono nombre="candado" />
+                {p.email}
+              </span>
+            </Fila>
+            <Fila titulo="Rol" texto="Lo asigna un administrador.">
+              <span className="aj-fijo">
+                <Icono nombre="candado" />
+                <span style={{ textTransform: "capitalize" }}>{p.rol ?? "Sin rol"}</span>
+              </span>
+            </Fila>
+          </>
+        )}
+      </Seccion>
+    </form>
+  );
+}
+
+/* ───────── Apariencia ───────── */
+
+const TEMAS: { valor: PreferenciaTema; texto: string }[] = [
+  { valor: "claro", texto: "Claro" },
+  { valor: "oscuro", texto: "Oscuro" },
+  { valor: "sistema", texto: "Como el sistema" },
+];
+const TAMANOS: { valor: Tamano; texto: string }[] = [
+  { valor: "auto", texto: "Automático" },
+  { valor: "compacto", texto: "Compacto" },
+  { valor: "normal", texto: "Normal" },
+  { valor: "grande", texto: "Grande" },
+];
+
+function SeccionApariencia() {
+  const { tema, tamano, elegirTema, elegirTamano } = usePreferencias();
+  // El porcentaje real tras el cambio (el automático depende del ancho de la pantalla)
+  const [porcentaje, setPorcentaje] = useState(100);
+  useEffect(() => {
+    const medir = () => setPorcentaje(Math.round(escala() * 100));
+    medir();
+    addEventListener("resize", medir);
+    return () => removeEventListener("resize", medir);
+  }, [tamano]);
+
+  return (
+    <Seccion id="apariencia" titulo="Apariencia" texto="Cómo se ve el panel. Se recuerda en este navegador.">
+      <Fila titulo="Tema" texto="Claro, oscuro o el mismo que tu sistema.">
+        <div className="aj-temas" role="radiogroup" aria-label="Tema del panel">
+          {TEMAS.map((t) => (
+            <button key={t.valor} type="button" role="radio" aria-checked={tema === t.valor} className="aj-tema" onClick={() => elegirTema(t.valor)}>
+              <span className={`aj-muestra ${t.valor}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="aj-tema-texto">
+                <span className="aj-radio" aria-hidden="true" />
+                {t.texto}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Fila>
+      <Fila titulo="Tamaño del panel" texto={tamano === "auto" ? `Crece en pantallas anchas para leerse con facilidad. Ahora: ${porcentaje} %.` : `Fijo al ${porcentaje} % en cualquier pantalla.`}>
+        <Segmento opciones={TAMANOS} valor={tamano} onCambio={elegirTamano} ancho etiqueta="Tamaño del panel" />
+      </Fila>
+    </Seccion>
+  );
+}
+
+/* ───────── Credenciales ───────── */
+
+function SeccionCredenciales() {
+  const consulta = useQuery({ queryKey: ["token-ripley"], queryFn: tokenRipley.estado });
+  const porPais = new Map((consulta.data ?? []).map((e) => [e.pais, e]));
+  return (
+    <Seccion id="credenciales" titulo="Credenciales de Ripley" texto="El token con el que el backend consulta a Ripley por ti, uno por país. Se guarda cifrado y nunca se vuelve a mostrar.">
+      {consulta.error && (
+        <div className="aviso-linea error" role="alert" style={{ margin: "12px 20px 0" }}>
+          <Icono nombre="info" estilo={{ width: 16 }} />
+          <span>No se pudo leer el estado: {(consulta.error as Error).message}</span>
+        </div>
+      )}
+      {PAISES.map((pais) => (
+        <FilaToken key={pais} pais={pais} estado={porPais.get(pais) ?? null} cargando={consulta.isLoading} />
+      ))}
+    </Seccion>
+  );
+}
+
+function FilaToken({ pais, estado, cargando }: { pais: Pais; estado: EstadoTokenRipley | null; cargando: boolean }) {
+  const notificar = useNotificar();
+  const preguntar = usePreguntar();
+  const cliente = useQueryClient();
+  const [abierta, setAbierta] = useState(false);
+  const [valor, setValor] = useState("");
+  const [ver, setVer] = useState(false);
+  const [trabajando, setTrabajando] = useState(false);
+  const configurado = !!estado?.configurado;
+
+  const cerrar = () => {
+    setAbierta(false);
+    setValor("");
+    setVer(false);
+  };
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    const token = valor.trim();
+    if (token.length < 10) return notificar("El token parece demasiado corto", "Pega el token corporativo completo.", "mal");
+    setTrabajando(true);
+    try {
+      await tokenRipley.guardar(pais, token);
+      // Fuera de la memoria del navegador en cuanto se guarda
+      cerrar();
+      await cliente.invalidateQueries({ queryKey: ["token-ripley"] });
+      notificar(`Token de ${NOMBRE_PAIS[pais]} guardado`, "Las consultas de este país ya lo usan.", "bien");
+    } catch (err) {
+      notificar("No se pudo guardar el token", (err as Error).message, "mal");
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
+  async function eliminar() {
+    if (!(await preguntar(`Eliminar el token de ${NOMBRE_PAIS[pais]}`, ["Sin token, el panel no podrá consultar a Ripley en este país hasta que guardes otro.", "No se puede deshacer."], { si: "Eliminar", peligro: true }))) return;
+    setTrabajando(true);
+    try {
+      const r = await tokenRipley.eliminar(pais);
+      await cliente.invalidateQueries({ queryKey: ["token-ripley"] });
+      notificar(r?.mensaje ?? `Token de ${NOMBRE_PAIS[pais]} eliminado`);
+    } catch (err) {
+      notificar("No se pudo eliminar el token", (err as Error).message, "mal");
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
+  return (
+    <div className="aj-fila aj-token">
+      <div className="aj-fila-que aj-token-que">
+        <span className="aj-pais">{pais}</span>
+        <div>
+          <b>{NOMBRE_PAIS[pais]}</b>
+          <p>
+            {cargando ? "Leyendo…" : configurado ? (estado?.actualizadoEn ? `Guardado el ${fecha(estado.actualizadoEn)}` : "Guardado") : "Sin token: no se puede consultar este país"}
+          </p>
+        </div>
+      </div>
+      <div className="aj-fila-control">
+        {abierta ? (
+          <form className="aj-token-form" onSubmit={guardar}>
+            <div className="control">
+              <input
+                type={ver ? "text" : "password"}
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                value={valor}
+                onChange={(e) => setValor(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && cerrar()}
+                placeholder="Pega aquí el token"
+                aria-label={`Token corporativo de ${NOMBRE_PAIS[pais]}`}
+              />
+              <button type="button" className="ver-clave" aria-label={ver ? "Ocultar el token" : "Mostrar el token"} onClick={() => setVer(!ver)}>
+                <Icono nombre={ver ? "ojo_no" : "ojo"} />
+              </button>
+            </div>
+            <button type="button" className="btn fantasma" onClick={cerrar} disabled={trabajando}>
+              Cancelar
+            </button>
+            <button className="btn primario" disabled={!valor.trim() || trabajando}>
+              {trabajando ? "Guardando…" : "Guardar"}
+            </button>
+          </form>
+        ) : (
+          <div className="aj-token-acciones">
+            {!cargando && <span className={`etiqueta ${configurado ? "bien" : "alerta"}`}>{configurado ? "Activo" : "Falta"}</span>}
+            <button className="btn secundario chico" onClick={() => setAbierta(true)} disabled={trabajando || cargando}>
+              {configurado ? "Reemplazar" : "Agregar token"}
+            </button>
+            {configurado && (
+              <button className="btn icono fantasma chico aj-quitar" aria-label={`Eliminar el token de ${NOMBRE_PAIS[pais]}`} title="Eliminar" onClick={eliminar} disabled={trabajando}>
+                <Icono nombre="quitar" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ───────── Sesión ───────── */
+
+function SeccionSesion({ perfil }: { perfil?: Perfil }) {
+  const router = useRouter();
+  const cliente = useQueryClient();
+  const notificar = useNotificar();
+  async function salir() {
+    await auth.salir().catch(() => null);
+    olvidarSesion();
+    cliente.clear();
+    router.replace("/entrar");
+    notificar("Sesión cerrada");
+  }
+  return (
+    <Seccion id="sesion" titulo="Sesión" texto="La sesión de este navegador.">
+      <Fila titulo="Conectado como" texto={perfil?.email ?? leerSesion()?.usuario.email}>
+        <button type="button" className="btn secundario" onClick={salir}>
+          <Icono nombre="salir" />
+          Cerrar sesión
+        </button>
+      </Fila>
+    </Seccion>
+  );
+}

@@ -1,17 +1,6 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
-};
+// El panel es de cliente: habla con el backend desde el navegador, con el token de cada persona
+const nextConfig: NextConfig = {};
 
 export default nextConfig;
