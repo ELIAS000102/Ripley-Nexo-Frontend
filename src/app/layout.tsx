@@ -23,7 +23,7 @@ const plexCondensada = IBM_Plex_Sans_Condensed({ variable: "--fuente-plex-cond",
 const plexMono = IBM_Plex_Mono({ variable: "--fuente-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: { default: "Ripley Nexo", template: "%s | Ripley Nexo" },
+  title: { default: "Nexo", template: "%s | Nexo" },
   description: "Capacidad de agendas y reportes logísticos de Ripley Perú y Chile.",
 };
 
