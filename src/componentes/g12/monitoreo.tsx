@@ -1,6 +1,6 @@
 "use client";
 
-import { Icono } from "../icono";
+import { useState } from "react";
 import type { AlertaG12, MonitoreoG12, NivelMonitorG12 } from "@/lib/api/rutas";
 import { hora, nf } from "@/lib/formato";
 import { fechaG12 } from "./plantilla";
@@ -21,24 +21,39 @@ function horaEnPais(pais: string) {
 }
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const cada = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
+const unidades = (a: AlertaG12) => `${a.unidades !== null ? nf(a.unidades) : "—"} / ${a.capacidad !== null ? nf(a.capacidad) : "—"}`;
 
 function porQueCerro(a: AlertaG12, salida: number) {
-  if (a.motivoCierre === "fecha") return "el módulo pasó a otro día";
-  if (a.motivoCierre === "sin_fila") return "el módulo ya no está en el cuadro";
-  return `bajó del ${salida} %`;
+  if (a.motivoCierre === "fecha") return "Pasó a otro día";
+  if (a.motivoCierre === "sin_fila") return "Salió del cuadro";
+  return `Bajó del ${salida} %`;
+}
+
+/** Los tres umbrales (vigilancia, crítico, lleno) encendidos hasta el nivel actual */
+function Medidor({ nivel }: { nivel: NivelMonitorG12 }) {
+  const n = rangoNivel(nivel);
+  return (
+    <span className="g12-mon-medidor" aria-hidden="true">
+      {[1, 2, 3].map((i) => (
+        <i key={i} className={i <= n ? "on" : undefined} />
+      ))}
+    </span>
+  );
 }
 
 /**
- * La banda del monitoreo de capacidad de DD Lima sobre la plantilla: solo cuando
- * hay algo que decir (vigilando, o alertas de hoy). Un aviso a la vez: el que
- * explica por qué no se está midiendo, si pasa.
+ * El monitoreo de capacidad de DD Lima sobre la plantilla, en una sola línea:
+ * aparece solo cuando hay algo que decir (vigilando, o alertas de hoy). Las
+ * alertas abiertas van debajo, una por fila; las cerradas, al desplegar.
  */
 export function MonitoreoBanda({ m, pais, hoy, conectados }: { m: MonitoreoG12 | null | undefined; pais: string; hoy: string; conectados: string[] | undefined }) {
+  const [verCerradas, setVerCerradas] = useState(false);
   if (!m || (!m.vigilando && !m.alertas.length)) return null;
   const abiertas = m.alertas.filter((a) => !a.cerradaEn).sort((a, b) => rangoNivel(b.nivel) - rangoNivel(a.nivel) || b.porcentaje - a.porcentaje);
   const cerradas = m.alertas.filter((a) => a.cerradaEn);
   const ahora = horaEnPais(pais);
   const enHorario = ahora >= m.ajustes.horarioDesde && ahora <= m.ajustes.horarioHasta;
+  const nivel: NivelMonitorG12 = m.vigilando ? m.nivel : "normal";
 
   const aviso =
     m.vigilando && !enHorario
@@ -49,69 +64,96 @@ export function MonitoreoBanda({ m, pais, hoy, conectados }: { m: MonitoreoG12 |
           ? `Las capacidades son del G12 del ${ddmm(m.hoy)}: actualiza Despacho a domicilio Lima para medir con las de hoy.`
           : null;
 
-  return (
-    <section className={`g12-mon ${m.vigilando ? m.nivel : "calma"}`} aria-label="Monitoreo de capacidad de Despacho a domicilio Lima">
-      <header className="g12-mon-cab">
-        <span className={`g12-mon-icono${m.vigilando ? " vivo" : ""}`} aria-hidden="true">
-          <Icono nombre="pulso" />
-        </span>
-        <div className="g12-mon-titulo">
-          <b>Monitoreo de capacidad · DD Lima</b>
-          <small>
-            {m.vigilando
-              ? `Midiendo cada ${cada(m.ajustes.cadaVigilandoS)} desde las ${hora(new Date(m.vigilandoDesde ?? m.medidoEn ?? Date.now()))}`
-              : "Sin alertas abiertas"}
-            {m.medidoEn ? ` · última medición ${hora(new Date(m.medidoEn))}` : ""}
-          </small>
-        </div>
-        {m.vigilando && <span className={`g12-mon-nivel ${m.nivel}`}>{NIVEL_MONITOR[m.nivel]}</span>}
-      </header>
+  const detalle = [
+    m.vigilando ? `Cada ${cada(m.ajustes.cadaVigilandoS)} desde las ${hora(new Date(m.vigilandoDesde ?? m.medidoEn ?? Date.now()))}` : null,
+    m.medidoEn ? `Medido ${hora(new Date(m.medidoEn))}` : null,
+  ].filter(Boolean);
 
-      {aviso && (
-        <p className="g12-mon-aviso">
-          <Icono nombre="info" />
-          {aviso}
-        </p>
-      )}
+  return (
+    <section className={`g12-mon ${nivel}`} aria-label="Monitoreo de capacidad de Despacho a domicilio Lima">
+      <div className="g12-mon-barra">
+        <Medidor nivel={nivel} />
+        <b className="g12-mon-titulo">Capacidad DD Lima</b>
+        <span className="g12-mon-estado">{m.vigilando ? NIVEL_MONITOR[m.nivel] : "Sin alertas"}</span>
+        {detalle.length > 0 && <span className="g12-mon-detalle">{detalle.join(" · ")}</span>}
+        {cerradas.length > 0 && (
+          <button type="button" className="g12-mon-plegar" aria-expanded={verCerradas} onClick={() => setVerCerradas((v) => !v)}>
+            {cerradas.length === 1 ? "1 cerrada hoy" : `${cerradas.length} cerradas hoy`}
+          </button>
+        )}
+      </div>
+
+      {aviso && <p className="g12-mon-aviso">{aviso}</p>}
 
       {abiertas.length > 0 && (
-        <ul className="g12-mon-lista">
-          {abiertas.map((a) => (
-            <li key={a.id} className={a.nivel}>
-              <span className="g12-mon-fila" title={a.fila}>
-                {a.fila}
-              </span>
-              <span className="g12-mon-fecha">{fechaG12(a.fecha)}</span>
-              <span className="g12-mon-uso">
-                <i style={{ ["--p" as string]: `${Math.min(100, a.porcentaje)}%` }} />
-                <b>{a.porcentaje}%</b>
-                <small>
-                  {a.unidades !== null ? nf(a.unidades) : "—"} de {a.capacidad !== null ? nf(a.capacidad) : "—"}
-                </small>
-              </span>
-              <span className={`g12-mon-nivel ${a.nivel}`}>{NIVEL_MONITOR[a.nivel]}</span>
-              <small className="g12-mon-desde">
-                desde las {hora(new Date(a.abiertaEn))}
-                {a.porcentajeMaximo > a.porcentaje ? ` · llegó al ${a.porcentajeMaximo}%` : ""}
-              </small>
-            </li>
-          ))}
-        </ul>
+        <div className="g12-mon-tabla-caja">
+          <table className="g12-mon-tabla">
+            <thead>
+              <tr>
+                <th>Módulo</th>
+                <th>Despacho</th>
+                <th>Uso</th>
+                <th className="g12-mon-der">Unidades</th>
+                <th>Nivel</th>
+                <th className="g12-mon-der">Desde</th>
+              </tr>
+            </thead>
+            <tbody>
+              {abiertas.map((a) => (
+                <tr key={a.id} className={a.nivel}>
+                  <td className="g12-mon-modulo" title={a.fila}>
+                    {a.fila}
+                  </td>
+                  <td>{fechaG12(a.fecha)}</td>
+                  <td>
+                    <span className="g12-mon-uso" title={a.porcentajeMaximo > a.porcentaje ? `Máximo de hoy: ${a.porcentajeMaximo}%` : undefined}>
+                      <i style={{ ["--p" as string]: `${Math.min(100, a.porcentaje)}%` }} />
+                      <b>{a.porcentaje}%</b>
+                    </span>
+                  </td>
+                  <td className="g12-mon-der">{unidades(a)}</td>
+                  <td>
+                    <span className="g12-mon-nivel">{NIVEL_MONITOR[a.nivel]}</span>
+                  </td>
+                  <td className="g12-mon-der">{hora(new Date(a.abiertaEn))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      {cerradas.length > 0 && (
-        <details className="g12-mon-cerradas">
-          <summary>
-            {cerradas.length === 1 ? "1 alerta cerrada hoy" : `${cerradas.length} alertas cerradas hoy`}
-          </summary>
-          <ul>
-            {cerradas.map((a) => (
-              <li key={a.id}>
-                <b>{a.fila}</b> {fechaG12(a.fecha)} · llegó al {a.porcentajeMaximo}% ({NIVEL_MONITOR[a.nivelMaximo].toLowerCase()}) · de {hora(new Date(a.abiertaEn))} a {hora(new Date(a.cerradaEn!))}: {porQueCerro(a, m.ajustes.umbralSalida)}
-              </li>
-            ))}
-          </ul>
-        </details>
+      {verCerradas && cerradas.length > 0 && (
+        <div className="g12-mon-tabla-caja">
+          <table className="g12-mon-tabla cerradas">
+            <thead>
+              <tr>
+                <th>Alertas cerradas hoy</th>
+                <th>Despacho</th>
+                <th className="g12-mon-der">Máximo</th>
+                <th>Nivel</th>
+                <th className="g12-mon-der">Abierta</th>
+                <th className="g12-mon-der">Cerrada</th>
+                <th>Motivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cerradas.map((a) => (
+                <tr key={a.id}>
+                  <td className="g12-mon-modulo" title={a.fila}>
+                    {a.fila}
+                  </td>
+                  <td>{fechaG12(a.fecha)}</td>
+                  <td className="g12-mon-der">{a.porcentajeMaximo}%</td>
+                  <td>{NIVEL_MONITOR[a.nivelMaximo]}</td>
+                  <td className="g12-mon-der">{hora(new Date(a.abiertaEn))}</td>
+                  <td className="g12-mon-der">{hora(new Date(a.cerradaEn!))}</td>
+                  <td>{porQueCerro(a, m.ajustes.umbralSalida)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

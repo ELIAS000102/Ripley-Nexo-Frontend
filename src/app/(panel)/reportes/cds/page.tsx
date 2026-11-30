@@ -483,7 +483,8 @@ const CeldaClave = ({ children }: { children: React.ReactNode }) => <>{children}
 function imagenReporte() {
   const tabla = document.querySelector<HTMLTableElement>("#r-tabla .pivot")!;
   const copia = document.createElement("div");
-  copia.style.width = `${tabla.offsetWidth}px`;
+  // En el celular la tabla está oculta (se ve por fichas) y mide 0: entonces la imagen toma el ancho fijo de la tabla
+  if (tabla.offsetWidth) copia.style.width = `${tabla.offsetWidth}px`;
   copia.append(document.querySelector("#r-cab")!.firstElementChild!.cloneNode(true), tabla.cloneNode(true));
   return pngDe(copia);
 }

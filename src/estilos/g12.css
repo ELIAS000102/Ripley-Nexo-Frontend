@@ -288,6 +288,8 @@ html[data-tema="oscuro"] .g12-sol { --sol-negro: #2a3246; }
 
 /* El bloque de filtros, como el de la tabla dinámica del Excel */
 .g12-sol-filtro { width: max-content; border-collapse: separate; border-spacing: 0; font-size: 12px; border: 1px solid var(--sol-negro); border-radius: 8px; overflow: hidden; }
+/* En la imagen, los filtros al ancho de la tabla: los dos bloques cuadran por la derecha */
+.reporte-imagen .g12-sol-filtro { width: 100%; }
 .g12-sol-filtro th { height: 30px; padding: 0 10px; text-align: left; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: #fff; background: var(--sol-negro); }
 .g12-sol-filtro td { min-width: 190px; padding: 0; border-right: 1px solid var(--linea-2); }
 .g12-sol-filtro td:last-child { border-right: 0; }
@@ -382,46 +384,47 @@ html[data-tema="oscuro"] .g12-multi-opcion:hover { background: var(--linea-2); }
 .g12-sol-error-motivo { color: var(--mal); }
 
 /* ───────── Monitoreo de capacidad de DD Lima ───────── */
-/* La banda sobre la plantilla: solo mientras vigila o con alertas de hoy */
-.g12-mon { --nivel: var(--apagado); display: grid; gap: 10px; margin-bottom: 16px; padding: 12px 16px 14px; background: var(--superficie); border: 1px solid var(--linea); border-left: 3px solid var(--nivel); border-radius: var(--r-2); box-shadow: var(--sombra-1); }
+/* Una línea sobre la plantilla (solo mientras vigila o con alertas de hoy); las alertas, debajo en tabla */
+.g12-mon { --nivel: var(--apagado); margin-bottom: 14px; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-2); overflow: hidden; }
 .g12-mon.vigilancia { --nivel: var(--alerta); }
-.g12-mon.critico, .g12-mon.lleno { --nivel: var(--mal); }
-.g12-mon-cab { display: flex; align-items: center; gap: 12px; }
-.g12-mon-icono { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; color: var(--nivel); background: color-mix(in srgb, var(--nivel) 12%, var(--superficie)); }
-.g12-mon-icono svg.i { width: 16px; height: 16px; }
-.g12-mon-icono.vivo svg.i { animation: g12-latido 1.6s ease-in-out infinite; }
+.g12-mon.critico, .g12-mon.lleno { --nivel: var(--mal); border-color: color-mix(in srgb, var(--mal) 35%, var(--linea)); }
+.g12-mon-barra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 38px; padding: 6px 12px; font-size: 12.5px; }
+/* Tres umbrales: vigilancia, crítico, lleno */
+.g12-mon-medidor { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex: none; }
+.g12-mon-medidor i { width: 3px; border-radius: 1px; background: var(--linea); }
+.g12-mon-medidor i:nth-child(1) { height: 6px; }
+.g12-mon-medidor i:nth-child(2) { height: 9px; }
+.g12-mon-medidor i:nth-child(3) { height: 12px; }
+.g12-mon-medidor i.on { background: var(--nivel); }
+.g12-mon.normal .g12-mon-medidor i:first-child { background: var(--bien); }
+.g12-mon-titulo { font-weight: 600; color: var(--tinta); }
+.g12-mon-estado { font-weight: 600; color: var(--nivel); }
+.g12-mon.normal .g12-mon-estado { color: var(--bien); }
+.g12-mon-detalle { color: var(--apagado); font-variant-numeric: tabular-nums; }
+.g12-mon-plegar { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 0; border-radius: var(--r-1); font: inherit; color: var(--apagado); background: none; cursor: pointer; }
+.g12-mon-plegar::after { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; }
+.g12-mon-plegar[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
+.g12-mon-plegar:hover { color: var(--tinta); background: var(--superficie-2); }
+.g12-mon-plegar:focus-visible { outline: 2px solid var(--primario); outline-offset: 1px; }
+.g12-mon-aviso { margin: 0; padding: 6px 12px; border-top: 1px solid var(--linea-2); font-size: 12px; color: var(--alerta); background: var(--alerta-suave); }
+.g12-mon-tabla-caja { overflow-x: auto; border-top: 1px solid var(--linea-2); }
+.g12-mon-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.g12-mon-tabla th { padding: 5px 12px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--apagado); background: var(--superficie-2); white-space: nowrap; }
+.g12-mon-tabla td { padding: 6px 12px; border-top: 1px solid var(--linea-2); color: var(--tinta-2); white-space: nowrap; }
+.g12-mon-tabla .g12-mon-der { text-align: right; }
+.g12-mon-modulo { width: 40%; max-width: 320px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--tinta) !important; }
+.g12-mon-tabla tr { --nivel-fila: var(--alerta); }
+.g12-mon-tabla tr.critico, .g12-mon-tabla tr.lleno { --nivel-fila: var(--mal); }
+.g12-mon-uso { display: inline-grid; grid-template-columns: 96px 36px; align-items: center; gap: 8px; }
+.g12-mon-uso i { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--nivel-fila) var(--p), var(--linea-2) var(--p)); }
+.g12-mon-uso b { font-weight: 700; text-align: right; color: var(--nivel-fila); }
+.g12-mon-nivel { font-weight: 600; color: var(--nivel-fila); }
+.g12-mon-tabla tr.lleno .g12-mon-nivel { padding: 1px 6px; border-radius: 4px; color: #fff; background: var(--mal); }
+html[data-tema="oscuro"] .g12-mon-tabla tr.lleno .g12-mon-nivel { color: #1a0d0e; }
+.g12-mon-tabla.cerradas td { color: var(--apagado); }
+.g12-mon-tabla.cerradas .g12-mon-modulo { color: var(--tinta-2) !important; font-weight: 500; }
+@media (max-width: 760px) { .g12-mon-uso { grid-template-columns: 48px 36px; } .g12-mon-tabla th, .g12-mon-tabla td { padding-inline: 10px; } }
 @keyframes g12-latido { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-.g12-mon-titulo { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13.5px; }
-.g12-mon-titulo b { font-weight: 600; }
-.g12-mon-titulo small { font-size: 12.5px; color: var(--apagado); }
-.g12-mon-nivel { flex: none; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; letter-spacing: 0.02em; color: var(--apagado); background: var(--superficie-2); }
-.g12-mon-nivel.vigilancia { color: var(--alerta); background: var(--alerta-suave); }
-.g12-mon-nivel.critico { color: var(--mal); background: var(--mal-suave); }
-.g12-mon-nivel.lleno { color: #fff; background: var(--mal); }
-html[data-tema="oscuro"] .g12-mon-nivel.lleno { color: #1a0d0e; }
-.g12-mon-aviso { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border-radius: var(--r-1); font-size: 12.5px; color: var(--alerta); background: var(--alerta-suave); }
-.g12-mon-aviso svg.i { width: 14px; height: 14px; flex: none; }
-.g12-mon-lista { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--linea-2); }
-.g12-mon-lista li { display: grid; grid-template-columns: minmax(140px, 1.4fr) 64px minmax(170px, 1.6fr) 86px minmax(120px, 1fr); align-items: center; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--linea-2); font-size: 13px; }
-.g12-mon-lista li:last-child { border-bottom: 0; }
-.g12-mon-fila { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g12-mon-fecha { color: var(--tinta-2); font-variant-numeric: tabular-nums; }
-.g12-mon-uso { display: grid; grid-template-columns: minmax(50px, 1fr) auto; align-items: center; column-gap: 8px; font-variant-numeric: tabular-nums; }
-.g12-mon-uso i { grid-row: span 2; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--nivel-fila, var(--alerta)) var(--p), var(--linea-2) var(--p)); }
-.g12-mon-lista li.critico, .g12-mon-lista li.lleno { --nivel-fila: var(--mal); }
-.g12-mon-uso b { font-weight: 700; }
-.g12-mon-uso small, .g12-mon-desde { font-size: 11.5px; color: var(--apagado); }
-.g12-mon-lista .g12-mon-nivel { justify-self: start; }
-.g12-mon-cerradas { font-size: 12.5px; color: var(--apagado); }
-.g12-mon-cerradas summary { cursor: pointer; width: fit-content; }
-.g12-mon-cerradas summary:hover { color: var(--primario); }
-.g12-mon-cerradas ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
-.g12-mon-cerradas b { font-weight: 600; color: var(--tinta-2); }
-@media (max-width: 760px) {
-  .g12-mon-lista li { grid-template-columns: 1fr auto; row-gap: 4px; }
-  .g12-mon-fecha, .g12-mon-nivel { justify-self: end; }
-  .g12-mon-uso, .g12-mon-desde { grid-column: 1 / -1; }
-}
 
 /* En la tabla DD Lima: «Vigilando» en su cabecera y una marca en el % de cada módulo con alerta (no salen en las imágenes) */
 .g12-vigia { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 0 7px 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; vertical-align: 1px; color: #fff; background: rgba(0, 0, 0, 0.22); }
@@ -432,4 +435,4 @@ html[data-tema="oscuro"] .g12-mon-nivel.lleno { color: #1a0d0e; }
 .g12-vigia-fila { position: absolute; left: 4px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--alerta); }
 .g12-vigia-fila.critico { background: var(--mal); }
 .g12-vigia-fila.lleno { background: var(--mal); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mal) 30%, transparent); animation: g12-latido 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .g12-mon-icono.vivo svg.i, .g12-vigia i, .g12-vigia-fila.lleno { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .g12-vigia i, .g12-vigia-fila.lleno { animation: none; } }
