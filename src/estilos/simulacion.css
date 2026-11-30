@@ -1,0 +1,232 @@
+/* ═════════ Herramientas → Simulación ═════════
+ * El pedido a la izquierda (fijo al bajar) y las entregas a la derecha. Todo
+ * gira en torno a la entrega: mientras Ripley responde, una camioneta en marcha;
+ * al llegar, cada opción con su día en un calendario y el recorrido del paquete,
+ * que la camioneta recorre hasta dejar la caja en el destino.
+ */
+
+.sim-pagina { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
+
+/* ───────── El pedido ───────── */
+.sim-form { display: grid; padding: 4px 16px 16px; }
+.sim-grupo { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 10px 0; border: 0; border-bottom: 1px solid var(--linea-2); }
+.sim-grupo legend { float: left; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--apagado); }
+.sim-grupo-n { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 10.5px; letter-spacing: 0; color: var(--primario); background: var(--primario-suave); }
+.sim-fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.sim-fila-sku { grid-template-columns: minmax(0, 1fr) 80px; }
+.sim-form-pie { display: grid; gap: 10px; padding-top: 14px; }
+.sim-falta { font-size: 12px; color: var(--apagado); }
+.sim-falta.listo { color: var(--bien); }
+.sim-boton { width: 100%; height: 42px; justify-content: center; gap: 8px; }
+.sim-boton svg.i { width: 17px; height: 17px; }
+
+.sim-salida { display: grid; align-content: start; gap: 12px; min-width: 0; }
+
+/* Escritorio: la página no se mueve; cada columna se desplaza por dentro, sin barra a la vista */
+@media (min-width: 1151px) {
+  /* La fila mide lo que la sección (no lo que su contenido): así el 100 % de cada columna es el alto disponible */
+  .sim-pagina { height: var(--alto-disp, calc(100vh / var(--escala) - 200px)); min-height: 520px; grid-template-rows: minmax(0, 1fr); }
+  .sim-form, .sim-salida { overflow-y: auto; overscroll-behavior: contain; }
+  .sim-salida { height: 100%; scrollbar-width: none; }
+  .sim-salida::-webkit-scrollbar { display: none; }
+  /* El pedido no se desplaza: si no cabe, se compacta (ver useCabeEnPantalla); el desplazamiento queda solo de reserva */
+  /* Ocupa todo el alto de la columna: el botón al pie y lo que sobra, repartido por igual entre los cuatro grupos */
+  .sim-form { display: flex; flex-direction: column; height: 100%; padding-bottom: 0; scrollbar-width: none; }
+  .sim-grupo { flex: 1 0 auto; align-content: center; }
+  .sim-form-pie { flex: none; }
+  .sim-form::-webkit-scrollbar { display: none; }
+  .sim-form-pie { position: sticky; bottom: 0; z-index: 1; gap: 8px; padding: 10px 0 14px; background: var(--superficie); border-top: 1px solid var(--linea-2); }
+  .sim-grupo:last-of-type { border-bottom: 0; }
+
+  /* Compacto: controles de 33 px, etiquetas más pegadas y menos aire entre grupos */
+  .sim-form.compacto .sim-grupo { gap: 5px; padding: 7px 0; }
+  .sim-form.compacto .campo { gap: 3px; }
+  .sim-form.compacto .campo label { font-size: 12px; }
+  .sim-form.compacto .control { height: 33px; }
+  .sim-form.compacto .sim-form-pie { gap: 6px; padding: 8px 0 12px; }
+  .sim-form.compacto .sim-boton { height: 38px; }
+  /* Muy compacto: controles de 30 px y el aviso de lo que falta solo en el botón */
+  .sim-form.muy-compacto .control { height: 30px; font-size: 13px; }
+  .sim-form.muy-compacto .sim-grupo { gap: 4px; padding: 5px 0; }
+  .sim-form.muy-compacto .sim-grupo legend { font-size: 10.5px; }
+  .sim-form.muy-compacto .sim-falta:not(.listo) { display: none; }
+  .sim-form.muy-compacto .sim-boton { height: 34px; }
+  /* Aire para las sombras de las tarjetas, que el desplazamiento recortaría */
+  .sim-salida { margin: -4px; padding: 4px 4px 12px; }
+}
+
+/* ───────── Los dibujos ───────── */
+.sim-camioneta { display: block; width: 100%; height: auto; overflow: visible; }
+.sim-camioneta .caja { fill: var(--primario); }
+.sim-camioneta .franja { fill: var(--marca-coral); }
+.sim-camioneta .cabina { fill: color-mix(in srgb, var(--primario) 78%, #000); }
+.sim-camioneta .ventana { fill: color-mix(in srgb, var(--superficie) 80%, var(--primario)); }
+.sim-camioneta .rueda circle { fill: var(--tinta); }
+.sim-camioneta .rueda .centro { fill: var(--superficie-2); }
+.sim-camioneta .rueda { transform-box: fill-box; transform-origin: center; }
+.sim-destino { display: block; width: 100%; height: auto; overflow: visible; }
+.sim-destino .pin { fill: var(--marca-coral); }
+.sim-destino .paquete { fill: #fff; }
+.sim-destino .cinta { fill: none; stroke: color-mix(in srgb, var(--marca-coral) 70%, #000); stroke-width: 1.2; stroke-linejoin: round; }
+
+/* ───────── Antes de simular y mientras tanto ───────── */
+.sim-vacio { padding: 32px 24px 34px; text-align: center; }
+.sim-vacio h2 { font-size: 17px; font-weight: 600; }
+.sim-vacio p { max-width: 470px; margin: 6px auto 0; color: var(--apagado); font-size: 13.5px; }
+.sim-escena { position: relative; width: min(440px, 100%); height: 92px; margin: 0 auto 18px; }
+.sim-camino { position: absolute; left: 0; right: 0; bottom: 6px; height: 3px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--linea) 0 18px, transparent 18px 30px); }
+.sim-escena .sim-camioneta { position: absolute; left: 8%; bottom: 9px; width: 78px; }
+.sim-escena .sim-destino { position: absolute; right: 6%; bottom: 8px; width: 30px; }
+.sim-escena.quieta .sim-camino { opacity: 0.7; }
+
+/* En marcha: el camino corre bajo la camioneta, que traquetea; el viento la sigue */
+.sim-cargando .sim-camino { animation: sim-camino 0.55s linear infinite; }
+.sim-cargando .sim-camioneta { left: 30%; animation: sim-bote 0.32s ease-in-out infinite alternate; }
+.sim-cargando .sim-camioneta .rueda { animation: sim-girar 0.45s linear infinite; }
+.sim-cargando .sim-destino { animation: sim-flotar 1.6s ease-in-out infinite; }
+.sim-viento { position: absolute; left: calc(30% - 70px); bottom: 26px; width: 60px; height: 22px; }
+.sim-viento::before, .sim-viento::after { content: ""; position: absolute; right: 0; height: 2px; border-radius: 2px; background: var(--linea); animation: sim-viento 0.7s linear infinite; }
+.sim-viento::before { top: 4px; width: 38px; }
+.sim-viento::after { top: 14px; width: 26px; animation-delay: 0.35s; }
+@keyframes sim-camino { to { background-position: -30px 0; } }
+@keyframes sim-bote { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+@keyframes sim-girar { to { transform: rotate(360deg); } }
+@keyframes sim-flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes sim-viento { from { transform: translateX(10px); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(-30px); opacity: 0; } }
+
+/* ───────── El resultado ───────── */
+.sim-resultado { display: grid; gap: 12px; }
+.sim-res-cab { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; animation: sim-entrar 0.35s ease-out both; }
+.sim-res-cab h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.sim-res-cab p { margin-top: 2px; font-size: 13px; color: var(--apagado); }
+.sim-res-cab p b { font-weight: 600; color: var(--tinta); }
+.sim-res-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sim-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 100%; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; background: var(--superficie); border: 1px solid var(--linea); }
+.sim-chip small { font-size: 11px; font-weight: 400; color: var(--apagado); }
+.sim-chip.producto { max-width: 320px; }
+.sim-chip.producto span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-sin { font-size: 12.5px; color: var(--apagado); }
+.sim-sin b { font-weight: 600; color: var(--tinta-2); }
+
+.sim-ops { display: grid; gap: 14px; }
+
+/* Una opción: entra, la camioneta recorre el camino y al llegar se sella el día */
+.sim-op { --t: 1.5s; --retraso: calc(var(--orden, 0) * 140ms + 250ms); display: grid; gap: 16px; padding: 16px 18px; animation: sim-entrar 0.4s ease-out both; animation-delay: calc(var(--orden, 0) * 140ms); }
+.sim-op.rapida { border-color: var(--primario-borde); }
+@keyframes sim-entrar { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.sim-op-cab { display: flex; align-items: center; gap: 16px; }
+.sim-cal { flex: none; display: grid; width: 74px; overflow: hidden; text-align: center; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie); box-shadow: var(--sombra-1); animation: sim-sello 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both; animation-delay: calc(var(--retraso) + var(--t)); }
+.sim-cal-mes { padding: 3px 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: var(--primario); }
+html[data-tema="oscuro"] .sim-cal-mes { color: #1d0a1f; }
+.sim-cal-dia { font-size: 30px; font-weight: 600; line-height: 1.15; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.sim-cal-sem { padding-bottom: 6px; font-size: 11px; color: var(--apagado); }
+@keyframes sim-sello { from { opacity: 0; transform: scale(0.7) rotate(-6deg); } to { opacity: 1; transform: none; } }
+
+.sim-op-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.sim-op-titulo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sim-op-titulo b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-srv { flex: none; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--primario); background: var(--primario-suave); }
+.sim-rapida { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--bien); background: var(--bien-suave); }
+.sim-op-llega { font-size: 13.5px; color: var(--tinta-2); }
+.sim-op-llega b { font-weight: 600; color: var(--tinta); }
+.sim-op-info small { font-size: 12px; color: var(--apagado); }
+.sim-op-datos { flex: none; display: flex; gap: 18px; margin: 0; }
+.sim-op-datos div { display: grid; gap: 1px; }
+.sim-op-datos dt { font-size: 11px; color: var(--apagado); }
+.sim-op-datos dd { margin: 0; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Las fechas del servicio: una tira de días para elegir; la elegida, en el color de la marca */
+.sim-fechas { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 10px; border-radius: var(--r-2); background: var(--superficie-2); }
+.sim-fechas-t { flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--apagado); }
+.sim-fechas-tira { display: flex; gap: 6px; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+.sim-fechas-tira::-webkit-scrollbar { display: none; }
+.sim-fecha { flex: none; display: grid; justify-items: center; width: 62px; padding: 5px 0 6px; border: 1px solid var(--linea); border-radius: 10px; font: inherit; line-height: 1.15; color: var(--tinta-2); background: var(--superficie); cursor: pointer; transition: border-color 0.15s, background-color 0.15s, color 0.15s, transform 0.15s; animation: sim-entrar 0.3s ease-out both; animation-delay: calc(var(--orden, 0) * 140ms + 200ms + var(--k, 0) * 45ms); }
+.sim-fecha small { font-size: 10.5px; color: var(--apagado); }
+.sim-fecha b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.sim-fecha-dias { margin-top: 2px; font-size: 10.5px; color: var(--apagado); }
+.sim-fecha:hover { border-color: var(--primario-borde); }
+.sim-fecha:active { transform: scale(0.96); }
+.sim-fecha:focus-visible { outline: 2px solid var(--primario); outline-offset: 1px; }
+.sim-fecha[aria-selected="true"] { border-color: var(--primario); background: var(--primario); }
+.sim-fecha[aria-selected="true"] b, .sim-fecha[aria-selected="true"] small, .sim-fecha[aria-selected="true"] .sim-fecha-dias { color: #fff; }
+html[data-tema="oscuro"] .sim-fecha[aria-selected="true"] b, html[data-tema="oscuro"] .sim-fecha[aria-selected="true"] small, html[data-tema="oscuro"] .sim-fecha[aria-selected="true"] .sim-fecha-dias { color: #1d0a1f; }
+
+/* El recorrido: las paradas en columnas y la pista por el centro de sus marcas */
+.sim-ruta { position: relative; padding: 30px 0 2px; }
+.sim-ruta-pista { position: absolute; top: 42px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 4px; border-radius: 2px; background: var(--linea-2); }
+.sim-ruta-avance { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--primario), color-mix(in srgb, var(--primario) 55%, var(--marca-coral))); transform: scaleX(0); transform-origin: left; animation: sim-avance var(--t) cubic-bezier(0.45, 0, 0.25, 1) forwards; animation-delay: var(--retraso); }
+.sim-ruta-vehiculo { position: absolute; bottom: 5px; left: 0; width: 46px; transform: translateX(-50%); animation: sim-conducir var(--t) cubic-bezier(0.45, 0, 0.25, 1) forwards, sim-dejar 0.35s ease-in forwards; animation-delay: var(--retraso), calc(var(--retraso) + var(--t) + 0.15s); }
+.sim-ruta-vehiculo .sim-camioneta { animation: sim-bote 0.22s ease-in-out 7 alternate; animation-delay: var(--retraso); }
+.sim-ruta-vehiculo .rueda { animation: sim-girar 0.4s linear 4; animation-delay: var(--retraso); }
+@keyframes sim-avance { to { transform: scaleX(1); } }
+@keyframes sim-conducir { from { left: 0; } to { left: 100%; } }
+@keyframes sim-dejar { to { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
+
+.sim-paradas { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.sim-parada { display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; padding: 0 6px; text-align: center; opacity: 0; animation: sim-parada 0.35s ease-out forwards; animation-delay: calc(var(--retraso) + var(--t) * var(--i) / max(var(--n) - 1, 1)); }
+@keyframes sim-parada { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.sim-parada-marca { position: relative; z-index: 1; display: grid; place-items: center; height: 28px; margin-bottom: 6px; }
+.sim-parada-marca i { width: 14px; height: 14px; border-radius: 50%; background: var(--superficie); border: 3px solid var(--primario); }
+.sim-parada.venta .sim-parada-marca i { background: var(--primario); }
+.sim-parada.entrega .sim-parada-marca { align-items: end; }
+.sim-parada.entrega .sim-destino { width: 24px; margin-bottom: 8px; animation: sim-caer 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: calc(var(--retraso) + var(--t)); }
+@keyframes sim-caer { from { opacity: 0; transform: translateY(-16px) scale(0.6); } to { opacity: 1; transform: none; } }
+.sim-parada b { max-width: 100%; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-parada.entrega b { color: var(--primario); }
+.sim-parada-cod { font-size: 11px; color: var(--apagado); font-family: var(--f-mono); }
+.sim-hito { margin-top: 3px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+.sim-hito small { display: block; font-size: 10.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--tenue); }
+
+/* Los días que suma cada regla, y todas las reglas al desplegar */
+.sim-op-dias { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px dashed var(--linea); font-size: 12.5px; }
+.sim-op-dias-t { margin-right: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--apagado); }
+.sim-dia { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px 0 4px; border-radius: 999px; background: var(--superficie-2); color: var(--tinta-2); }
+.sim-dia b { display: grid; place-items: center; min-width: 26px; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #fff; background: var(--primario); }
+html[data-tema="oscuro"] .sim-dia b { color: #1d0a1f; }
+.sim-reglas summary { width: fit-content; font-size: 12.5px; color: var(--primario); cursor: pointer; }
+.sim-reglas summary:hover { text-decoration: underline; }
+.sim-reglas-caja { margin-top: 10px; overflow-x: auto; border: 1px solid var(--linea-2); border-radius: var(--r-1); }
+.sim-reglas table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sim-reglas th { padding: 7px 10px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--apagado); background: var(--superficie-2); white-space: nowrap; }
+.sim-reglas td { padding: 6px 10px; border-top: 1px solid var(--linea-2); color: var(--tinta-2); }
+.sim-reglas td .etiqueta { margin-left: 6px; height: 18px; font-size: 11px; }
+.sim-reglas .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sim-reglas tr.suma td { font-weight: 600; color: var(--tinta); }
+.sim-reglas tr.inactiva td { color: var(--tenue); }
+
+/* ───────── Pantallas más chicas ───────── */
+@media (max-width: 1150px) {
+  .sim-pagina { grid-template-columns: minmax(0, 1fr); }
+  .sim-form { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .sim-form-pie { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; }
+  .sim-boton { width: auto; padding: 0 22px; }
+}
+@media (max-width: 760px) {
+  .sim-form { grid-template-columns: minmax(0, 1fr); }
+  .sim-form-pie { grid-template-columns: 1fr; }
+  .sim-boton { width: 100%; }
+  .sim-op-cab { flex-wrap: wrap; }
+  .sim-op-datos { width: 100%; padding-left: 90px; }
+  .sim-fechas { flex-direction: column; align-items: stretch; gap: 6px; }
+  /* El recorrido, de arriba abajo; la camioneta se queda en el escritorio */
+  .sim-ruta { padding-top: 0; }
+  .sim-ruta-pista { top: 14px; bottom: 14px; left: 12px; right: auto; width: 4px; height: auto; }
+  .sim-ruta-avance { transform: scaleY(0); transform-origin: top; animation-name: sim-avance-v; }
+  .sim-ruta-vehiculo { display: none; }
+  .sim-paradas { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .sim-parada { grid-template-columns: 28px minmax(0, 1fr); justify-items: start; column-gap: 12px; padding: 0; text-align: left; }
+  .sim-parada > :not(.sim-parada-marca) { grid-column: 2; }
+  .sim-parada-marca { grid-row: 1 / span 4; justify-self: stretch; width: 28px; margin: 0; align-self: start; }
+  .sim-parada.entrega .sim-destino { margin-bottom: 0; }
+  .sim-hito { margin-top: 0; }
+  .sim-hito small { display: inline; margin-right: 6px; }
+}
+@keyframes sim-avance-v { to { transform: scaleY(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-pagina *, .sim-pagina *::before, .sim-pagina *::after { animation: none !important; }
+  .sim-parada { opacity: 1; }
+  .sim-ruta-avance { transform: none; }
+  .sim-ruta-vehiculo { display: none; }
+}

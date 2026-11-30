@@ -43,12 +43,11 @@ export const MENU: GrupoMenu[] = [
   },
   {
     titulo: "Herramientas",
-    pendiente: true,
     items: [
       { ruta: "/herramientas/simulacion", titulo: "Simulación", icono: "simular" },
       { ruta: "/herramientas/leadtime", titulo: "Lead time", icono: "reloj_arena" },
-      { ruta: "/herramientas/atajos", titulo: "Atajos", icono: "rayo" },
-      { ruta: "/herramientas/rutinas", titulo: "Rutinas", icono: "reloj" },
+      { ruta: "/herramientas/atajos", titulo: "Atajos", icono: "rayo", sinPais: true },
+      { ruta: "/herramientas/rutinas", titulo: "Rutinas", icono: "reloj", pendiente: true },
     ],
   },
   { titulo: "Nora", items: [{ ruta: "/nora", titulo: "Chat con Nora", icono: "chat" }] },

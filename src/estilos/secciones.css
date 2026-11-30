@@ -497,3 +497,12 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
   .silvana-sugerencias { grid-template-columns: 1fr; }
   .silvana-hilo { padding-inline: 18px; }
 }
+
+/* ───────── Piezas sueltas de los formularios ───────── */
+.campo-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.campo label .tenue { font-weight: 400; }
+.enlace-mini { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--primario); cursor: pointer; }
+.enlace-mini:hover { text-decoration: underline; }
+.control.malo { border-color: var(--mal); background: var(--mal-suave); }
+.aviso-linea.alerta { color: var(--alerta); background: var(--alerta-suave); border-color: transparent; }
+.aviso-linea span { min-width: 0; overflow-wrap: anywhere; }

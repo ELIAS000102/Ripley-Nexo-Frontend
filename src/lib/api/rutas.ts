@@ -558,6 +558,241 @@ export const serviciosOpl = {
     api.put<unknown>(`/configuracion/tipo-servicio/opl/servicios/${id}`, { ...u, ...cambios }),
 };
 
+/* ───────── Herramientas: simulación ─────────
+ * Cuándo llegaría un pedido: los catálogos para armarlo y la simulación de
+ * Ripley ya aplanada por el backend (un resultado por tipo de servicio y, en
+ * cada uno, sus opciones con las reglas del cálculo y el recorrido).
+ */
+
+export interface MetodoEntrega {
+  code: string;
+  nombre: string;
+  servicios: { code: string; nombre: string }[];
+}
+export interface LugarSimulacion {
+  id: string;
+  nombre: string;
+  code: string;
+}
+/** Un tramo del recorrido, tal como lo manda Ripley */
+export interface TramoSimulacion {
+  sequence: number;
+  warehouse: string;
+  warehouseName: string;
+  destinationNode: string;
+  destinationName: string;
+  planningPickingDate: string | null;
+  transferToOPLDate: string | null;
+  pickingDate: string | null;
+  transferDate: string | null;
+  receptionDate: string | null;
+  dispatchDay: string | null;
+}
+export interface OpcionSimulacion {
+  courier: string;
+  almacen: string;
+  horaCorte: string | null;
+  fechaVenta: string | null;
+  fechaEntrega: string | null;
+  tamano: string | null;
+  bultos: number | null;
+  diasTotales: number;
+  pasos: PasoSimulacionG12[];
+  recorrido: TramoSimulacion[];
+}
+export interface ResultadoSimulacion {
+  parametros: { pais: string; deliveryMethod: string; typeOfServiceCode: string | null; fecha: string; hora: string; distrito: string; almacen: string | null; pickupStoreCode: string };
+  deliveryMethod: string | null;
+  productos: { sku: number; description: string; sizeName: string; department: string }[];
+  resultados: { typeOfService: string; agenda: string | null; zona: string | null; opciones: OpcionSimulacion[] }[];
+  errores: unknown[];
+  skusEnListaNegra: unknown[];
+  mensaje: string;
+}
+export interface PedidoSimulacion {
+  pais: Pais;
+  deliveryMethod: string;
+  /** Sin él, Ripley devuelve todos los tipos de servicio del método */
+  typeOfServiceCode?: string;
+  /** Sin él, Ripley decide de dónde sale el stock */
+  warehouseId?: string;
+  courierId: string;
+  regionId: string;
+  communeId: string;
+  products: { sku: number; quantity: number }[];
+  /** DD/MM/YYYY */
+  date?: string;
+  /** HH:MM */
+  hour?: string;
+}
+
+export const simulacion = {
+  metodos: (pais: Pais) => api.get<MetodoEntrega[]>("/simulacion/metodos-entrega", { pais }),
+  almacenes: (q: string, pais: Pais) => api.get<{ id: string; code: string; nombre: string }[]>("/simulacion/almacenes", { q, pais }),
+  opl: (q: string, pais: Pais) => api.get<{ id: string; code: string; nombre: string }[]>("/simulacion/opl", { q, pais }),
+  regiones: (pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/regiones", { pais }),
+  provincias: (regionId: string, pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/provincias", { regionId, pais }),
+  distritos: (regionId: string, provinciaId: string, pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/distritos", { regionId, provinciaId, pais }),
+  sku: (q: string, pais: Pais) => api.get<{ sku: number; nombre: string; descripcion: string }[]>("/simulacion/sku", { q, pais }),
+  simular: (pedido: PedidoSimulacion) => api.post<ResultadoSimulacion>("/simulacion/simular", pedido),
+};
+
+/* ───────── Herramientas: atajos ─────────
+ * Tandas de consulta guardadas: un atajo agrupa bloques (cada uno de una
+ * operación) y cada bloque sus ítems. Solo consultan; ejecutar no cambia nada
+ * en Ripley. Retirar no borra: lo apaga y se puede reactivar.
+ */
+
+export type TipoBloque = "picking" | "recepcion" | "despacho" | "opl" | "masivo" | "transferencia" | "simulacion";
+/** Un ítem tal como sale de su tabla: columnas en snake_case */
+export interface ItemAtajo {
+  id: number;
+  orden: number;
+  nota: string | null;
+  [columna: string]: unknown;
+}
+export interface BloqueAtajo {
+  id: string;
+  orden: number;
+  tipo: TipoBloque;
+  accion: "consultar";
+  nota: string | null;
+  items?: ItemAtajo[];
+}
+export interface Atajo {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  activa: boolean;
+  creado_por: string | null;
+  creado_en: string;
+  actualizado_en: string;
+  bloques?: BloqueAtajo[];
+  tipos?: TipoBloque[];
+}
+/** Lo que se manda al crear o editar: los campos de cada ítem en camelCase */
+export interface BloqueNuevo {
+  tipo: TipoBloque;
+  accion: "consultar";
+  nota?: string;
+  items: { nota?: string; campos: Record<string, unknown> }[];
+}
+export interface EjecucionAtajo {
+  atajo: string;
+  bloques: { orden: number; tipo: TipoBloque; accion: string; nota: string | null; error?: string; items: { orden: number; nota: string | null; resultado?: unknown; error?: string }[] }[];
+  resumen: { items: number; correctas: number; fallidas: number };
+}
+
+export const atajos = {
+  listar: (incluirInactivas: boolean) => api.get<Atajo[]>("/configuracion/atajos", incluirInactivas ? { incluirInactivas: "true" } : {}),
+  obtener: (id: string) => api.get<Atajo>(`/configuracion/atajos/${id}`),
+  crear: (cuerpo: { nombre: string; descripcion?: string; bloques: BloqueNuevo[] }) => api.post<Atajo>("/configuracion/atajos", cuerpo),
+  editar: (id: string, cuerpo: { nombre?: string; descripcion?: string | null; bloques?: BloqueNuevo[]; activa?: boolean }) => api.put<Atajo>(`/configuracion/atajos/${id}`, cuerpo),
+  retirar: (id: string) => api.delete<{ id: string; nombre: string; activa: false }>(`/configuracion/atajos/${id}`),
+  /** Solo consulta. Con `soloPrimeras`, los N primeros ítems de cada bloque (para probar) */
+  ejecutar: (id: string, soloPrimeras?: number) => api.post<EjecucionAtajo>(`/configuracion/atajos/${id}/ejecutar`, {}, soloPrimeras ? { params: { soloPrimeras } } : {}),
+};
+
+/* ───────── Herramientas: lead time ─────────
+ * Los grupos de cada país. Un grupo lleva matrices (por tienda, como «Matriz
+ * ST») o mallas (una por OPL y flujo, como «BT Provincia»), con su base
+ * (Regular en Perú, Valle en Chile) y sus eventos con vigencia.
+ */
+
+export type TipoGrupoLt = "matriz" | "malla";
+export type DiaLt = "L" | "M" | "W" | "J" | "V" | "S" | "D";
+export interface EventoLt {
+  nombre: string;
+  cargadoEn?: string;
+  archivo?: string | null;
+  codigos?: number;
+  conVigencia: number;
+  desde?: string | null;
+  hasta?: string | null;
+}
+export interface GrupoLt {
+  id: string;
+  pais: string;
+  nombre: string;
+  descripcion: string | null;
+  tipo: TipoGrupoLt;
+  base: { nombre: string; cargadoEn: string; archivo: string | null; codigos: number } | null;
+  eventos: EventoLt[];
+  aviso?: string;
+}
+export interface Vigencia {
+  desde: string;
+  hasta: string;
+}
+/** Una tienda de una matriz, ya interpretada: qué pasa con lo vendido cada día */
+export interface TiendaLt {
+  codigo: string;
+  tienda: string;
+  desfase: number;
+  transferencia: (string | null)[];
+  intermedio: (string | null)[];
+  recepcion: (string | null)[];
+  ventas: { venta: DiaLt; transfiere: DiaLt; etiqueta: string; recepciona: DiaLt; despacha: DiaLt; diasHastaTransferencia: number; diasHastaRecepcion: number; diasHastaDespacho: number }[];
+  ignoradas: { dia: DiaLt; etiqueta: string }[];
+  vigencia?: Vigencia | null;
+}
+/** Una malla de OPL y flujo: los días de cada venta (tránsito, recojo y despacho, contados desde la venta) */
+export interface OplLt {
+  codigo: string;
+  opl: string;
+  servicio: string;
+  nombre: string;
+  dias: ({ transito: number | null; recojo: number | null; despacho: number } | null)[];
+  ventas: ({ venta: DiaLt; segun: DiaLt; transita: DiaLt | null; recoge: DiaLt | null; despacha: DiaLt; diasHastaDespacho: number } | null)[];
+  vigencia?: Vigencia | null;
+}
+export interface VersionLt {
+  nombre: string;
+  cargadoEn: string;
+  cargadoPor: string | null;
+  archivo: string | null;
+  avisos?: string[];
+  tiendas?: TiendaLt[];
+  opls?: OplLt[];
+}
+export interface FilaLeadTime {
+  codigo: string;
+  nombre: string | null;
+  opl?: string;
+  servicio?: string;
+  usada?: string;
+  transferencia?: string;
+  recepcion?: string;
+  transito?: string | null;
+  recojo?: string | null;
+  despacho?: string;
+  diasHastaDespacho?: number;
+  error?: string;
+}
+/** Qué versión se mira: la base (sin nada) o un evento por su nombre */
+export type QueVersion = { tipo: "evento"; nombre: string } | Record<string, never>;
+
+export const leadTime = {
+  grupos: (pais: Pais) => api.get<{ pais: string; base: string; grupos: GrupoLt[] }>("/grupos-leadtime", { pais }),
+  crear: (pais: Pais, g: { nombre: string; descripcion: string; tipo: TipoGrupoLt }) => api.post<GrupoLt>("/grupos-leadtime", g, { params: { pais } }),
+  editar: (id: string, g: { nombre: string; descripcion: string; tipo: TipoGrupoLt }) => api.put<GrupoLt>(`/grupos-leadtime/${id}`, g),
+  borrar: (id: string) => api.delete<{ id: string; borrado: true }>(`/grupos-leadtime/${id}`),
+  eventos: (id: string) => api.get<EventoLt[]>(`/grupos-leadtime/${id}/eventos`),
+  version: (id: string, que: QueVersion) => api.get<{ malla: VersionLt | null }>(`/grupos-leadtime/${id}/version`, que),
+  calcularCodigo: (id: string, codigo: string, fecha: string, que: QueVersion) => api.get<Record<string, string | number | null>>(`/grupos-leadtime/${id}/calcular`, { codigo, fecha, ...que }),
+  leadTime: (id: string, fecha: string) => api.get<{ fecha: string; filas: FilaLeadTime[]; resumen: { calculados: number; minimo: number | null; maximo: number | null } }>(`/grupos-leadtime/${id}/lead-time`, { fecha }),
+  guardarVigencias: (id: string, nombre: string, vigencias: ({ codigo: string } & Vigencia)[]) => api.put<unknown>(`/grupos-leadtime/${id}/vigencias`, { vigencias }, { params: { nombre } }),
+  retirarEvento: (id: string, nombre: string) => api.delete<unknown>(`/grupos-leadtime/${id}/eventos`, { nombre }),
+  /** La plantilla vacía, o lo cargado (con `conDatos`) en ese formato */
+  plantilla: (id: string, conDatos: boolean, que: QueVersion) => descargar("GET", `/grupos-leadtime/${id}/plantilla`, { params: conDatos ? { conDatos: "true", ...que } : {} }),
+  /** Carga la versión entera; en un evento, `vigencia` se la da a todos los códigos del archivo */
+  cargar: (id: string, archivo: File, que: QueVersion, vigencia?: Vigencia) => {
+    const form = new FormData();
+    form.append("archivo", archivo);
+    return api.subir<{ tipo: "base" | "evento"; nombre: string; tiendas?: number; opls?: number; codigos: string[]; avisos?: string[]; vigencia?: Vigencia }>(`/grupos-leadtime/${id}/version`, form, { params: { ...que, ...(vigencia ?? {}) } });
+  },
+};
+
 /* ───────── Configuración: activación masiva ───────── */
 
 export interface AgendaMasiva {

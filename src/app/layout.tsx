@@ -11,6 +11,9 @@ import "@/estilos/reporte.css";
 import "@/estilos/g12.css";
 import "@/estilos/g12-pestanas.css";
 import "@/estilos/secciones.css";
+import "@/estilos/simulacion.css";
+import "@/estilos/atajos.css";
+import "@/estilos/leadtime.css";
 import "@/estilos/responsivo.css";
 
 /*
