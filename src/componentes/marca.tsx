@@ -24,7 +24,7 @@ export function Marca({ logo = "nexo", variante = "completa", alto = 32, clase =
   const estilo = { width: ancho, height: alto };
   if (variante === "simbolo")
     // eslint-disable-next-line @next/next/no-img-element
-    return <img className={`marca marca-simbolo ${clase}`} src="/marca/nexo-simbolo.png" alt={nombre} width={ancho} height={alto} style={estilo} />;
+    return <img className={`marca marca-simbolo ${clase}`} src="/marca/nexo-simbolo.webp" alt={nombre} width={ancho} height={alto} style={estilo} />;
   if (variante === "nombre") return <span className={`marca marca-nombre marca-${logo} ${clase}`} role="img" aria-label={nombre} style={estilo} />;
   return (
     <span className={`marca marca-completa marca-${logo} ${clase}`} role="img" aria-label={nombre} style={estilo}>

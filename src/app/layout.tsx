@@ -19,8 +19,9 @@ import "@/estilos/responsivo.css";
  * (caben más columnas sin desplazar) y Mono para códigos, ids y tokens.
  */
 const plex = IBM_Plex_Sans({ variable: "--fuente-plex", subsets: ["latin"], weight: ["400", "500", "600"] });
-const plexCondensada = IBM_Plex_Sans_Condensed({ variable: "--fuente-plex-cond", subsets: ["latin"], weight: ["400", "500", "600"] });
-const plexMono = IBM_Plex_Mono({ variable: "--fuente-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
+// Las dos de apoyo no se precargan: se bajan solo en las páginas que las usan (tablas, códigos)
+const plexCondensada = IBM_Plex_Sans_Condensed({ variable: "--fuente-plex-cond", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
+const plexMono = IBM_Plex_Mono({ variable: "--fuente-plex-mono", subsets: ["latin"], weight: ["400", "500"], preload: false });
 
 export const metadata: Metadata = {
   title: { default: "Nexo", template: "%s | Nexo" },

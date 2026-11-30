@@ -464,12 +464,12 @@ html[data-tema="oscuro"] .pendientes .btn.fantasma:hover { background: rgba(0, 0
 /* ───────── La marca Ripley Nexo ───────── */
 .marca { display: inline-block; position: relative; flex: none; }
 .marca-completa > span { position: absolute; inset: 0; }
-.marca-n { background: url("/marca/nexo-n-capa.png") center / 100% 100% no-repeat; }
-.marca-nora .marca-n { background-image: url("/marca/nora-n-capa.png"); }
-.marca-nora .marca-letras { -webkit-mask-image: url("/marca/nora-letras.png"); mask-image: url("/marca/nora-letras.png"); }
-.marca-nombre.marca-nora { -webkit-mask-image: url("/marca/nora-nombre.png"); mask-image: url("/marca/nora-nombre.png"); }
-.marca-letras, .marca-nombre { background: currentColor; -webkit-mask: url("/marca/nexo-letras.png") center / 100% 100% no-repeat; mask: url("/marca/nexo-letras.png") center / 100% 100% no-repeat; }
-.marca-nombre { -webkit-mask-image: url("/marca/nexo-nombre.png"); mask-image: url("/marca/nexo-nombre.png"); }
+.marca-n { background: url("/marca/nexo-n-capa.webp") center / 100% 100% no-repeat; }
+.marca-nora .marca-n { background-image: url("/marca/nora-n-capa.webp"); }
+.marca-nora .marca-letras { -webkit-mask-image: url("/marca/nora-letras.webp"); mask-image: url("/marca/nora-letras.webp"); }
+.marca-nombre.marca-nora { -webkit-mask-image: url("/marca/nora-nombre.webp"); mask-image: url("/marca/nora-nombre.webp"); }
+.marca-letras, .marca-nombre { background: currentColor; -webkit-mask: url("/marca/nexo-letras.webp") center / 100% 100% no-repeat; mask: url("/marca/nexo-letras.webp") center / 100% 100% no-repeat; }
+.marca-nombre { -webkit-mask-image: url("/marca/nexo-nombre.webp"); mask-image: url("/marca/nexo-nombre.webp"); }
 
 /* El símbolo en la barra de arriba solo cuando el menú lateral está oculto (tableta y celular) */
 .marca-barra { display: none; }

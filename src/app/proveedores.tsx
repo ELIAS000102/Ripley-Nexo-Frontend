@@ -6,6 +6,7 @@ import { NotasProvider } from "@/componentes/notas";
 import { PreguntarProvider } from "@/componentes/preguntar";
 import { PaisProvider } from "@/hooks/use-pais";
 import { ApiError } from "@/lib/api/cliente";
+import { MantenerDespierto } from "@/componentes/despierto";
 
 export function Proveedores({ children }: { children: React.ReactNode }) {
   const [cliente] = useState(
@@ -27,7 +28,10 @@ export function Proveedores({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={cliente}>
       <PaisProvider>
         <NotasProvider>
-          <PreguntarProvider>{children}</PreguntarProvider>
+          <PreguntarProvider>
+            <MantenerDespierto />
+            {children}
+          </PreguntarProvider>
         </NotasProvider>
       </PaisProvider>
     </QueryClientProvider>
