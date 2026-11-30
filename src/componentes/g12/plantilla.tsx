@@ -125,7 +125,21 @@ const Numero = ({ n, porque }: { n: number | null | undefined; porque: string })
   );
 const Pct = ({ p }: { p: number | null | undefined }) => (p === null || p === undefined ? <td className="g12-num g12-pct">—</td> : <Barra texto={`${p}%`} pct={p} clase="g12-num g12-pct" />);
 
-function CeldasFila({ cuadro, f }: { cuadro: CuadroLayout; f: FilaG12 }) {
+const NIVEL_TITULO: Record<string, string> = { vigilancia: "En vigilancia", critico: "Crítico", lleno: "Lleno" };
+/** La marca del monitoreo en el % de un módulo con alerta abierta (no sale en las imágenes) */
+const PctVigilado = ({ p, nivel }: { p: number | null | undefined; nivel: string }) => (
+  <td className="g12-num g12-pct g12-barra g12-vigilado" style={{ ["--p" as string]: `${Math.max(0, Math.min(100, p ?? 0))}%` }}>
+    <i className={`g12-vigia-fila ${nivel}`} title={`${NIVEL_TITULO[nivel] ?? nivel}: el monitoreo de capacidad lo está midiendo`} />
+    {p === null || p === undefined ? "—" : `${p}%`}
+  </td>
+);
+
+/** El nivel de cada módulo de DD Lima con una alerta abierta del monitoreo */
+function nivelesVigilados(r: ReporteG12): Map<string, string> {
+  return new Map((r.monitoreo?.alertas ?? []).filter((a) => !a.cerradaEn).map((a) => [a.fila, a.nivel]));
+}
+
+function CeldasFila({ cuadro, f, nivel }: { cuadro: CuadroLayout; f: FilaG12; nivel?: string }) {
   return (
     <>
       {cuadro.cols.map((col) => {
@@ -159,7 +173,7 @@ function CeldasFila({ cuadro, f }: { cuadro: CuadroLayout; f: FilaG12 }) {
               <Numero n={f.capacidad} porque={f.detalle.avisos[0] ?? "Sin capacidad: abre la fila para ver por qué"} />
             </td>
           );
-        return <Pct key={col} p={f.porcentaje} />;
+        return nivel ? <PctVigilado key={col} p={f.porcentaje} nivel={nivel} /> : <Pct key={col} p={f.porcentaje} />;
       })}
     </>
   );
@@ -206,8 +220,18 @@ function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
   const comp = componenteDe(e.r, clave);
   const cargando = e.cargando.has(clave);
   const ancho = cuadro.cols.length + 1;
-  const estado = cargando ? <span className="g12-estado-tabla">Actualizando…</span> : null;
+  const actualizando = cargando ? <span className="g12-estado-tabla">Actualizando…</span> : null;
   const resaltadas = e.r.resaltadas?.[clave] ?? [];
+  // DD Lima: el monitoreo de capacidad marca la tabla mientras vigila, y el % de cada módulo con alerta
+  const monitor = clave === "dd_lima" ? e.r.monitoreo : null;
+  const vigilados = monitor ? nivelesVigilados(e.r) : null;
+  const vigia = monitor?.vigilando ? (
+    <span className={`g12-vigia ${monitor.nivel}`} title="El monitoreo de capacidad está midiendo esta tabla: mira la banda de arriba">
+      <i aria-hidden="true" />
+      Vigilando
+    </span>
+  ) : null;
+  const estado = actualizando ?? vigia;
 
   const arriba =
     cuadro.arriba?.length === 2 ? (
@@ -242,7 +266,7 @@ function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
             <td className="g12-nombre" title={f.nombre}>
               {f.nombre}
             </td>
-            <CeldasFila cuadro={cuadro} f={f} />
+            <CeldasFila cuadro={cuadro} f={f} nivel={vigilados?.get(f.nombre)} />
           </tr>
         ))}
         {cuadro.total && <FilaTotal cols={cuadro.cols} etiqueta="TOTAL" t={comp.total} />}
@@ -500,12 +524,18 @@ export function nombrePngG12(pais: string, que = "") {
   return `G12-${pais}-${que ? `${que}-` : ""}${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
 }
 
+/** Las marcas del monitoreo son del panel, no del reporte: no van en las imágenes */
+function quitarMarcasMonitoreo(clon: HTMLElement) {
+  clon.querySelectorAll(".g12-vigia, .g12-vigia-fila").forEach((n) => n.remove());
+}
+
 /** La plantilla entera, siempre a cuatro columnas y a su tamaño real (sin el zoom de la pantalla) */
 export function plantillaComoPng() {
   const original = document.querySelector<HTMLElement>("#g12-plantilla")!;
   const clon = original.cloneNode(true) as HTMLElement;
   clon.style.removeProperty("zoom");
   clon.removeAttribute("id");
+  quitarMarcasMonitoreo(clon);
   if (original.classList.contains("g12-c2") || original.classList.contains("g12-c1")) clon.querySelectorAll<HTMLElement>("tr").forEach((tr) => (tr.style.height = ""));
   clon.classList.remove("g12-c2", "g12-c1");
   const copia = document.createElement("div");
@@ -522,6 +552,7 @@ function tablaComoPng(clave: ClaveG12 | "resumen", e: EstadoPlantilla) {
   const clon = caja.cloneNode(true) as HTMLElement;
   clon.querySelectorAll<HTMLElement>("tr").forEach((tr) => (tr.style.height = ""));
   clon.classList.remove("g12-listo");
+  quitarMarcasMonitoreo(clon);
   const pais = e.pais === "CL" ? "Chile" : "Perú";
   const copia = document.createElement("div");
   copia.style.width = `${COL}px`;

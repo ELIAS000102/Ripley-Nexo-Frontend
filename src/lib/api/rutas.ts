@@ -295,11 +295,43 @@ export interface ReporteG12 {
   consumos?: { fecha: string; zona?: string; subFlujo: string; unidades: number }[];
   filas: Record<string, string[]>;
   resaltadas: Record<string, string[]>;
+  /** El monitoreo de capacidad de DD Lima (null: no se pudo leer, o el backend es de antes) */
+  monitoreo?: MonitoreoG12 | null;
   grupos: { clave: string; titulo: string; componentes: ClaveG12[]; total: TotalG12 | null }[];
   componentes: ComponenteG12[];
   resumen: { fecha: string; lineas: (TotalG12 & { nombre: string; incompleta: boolean })[]; total: TotalG12 & { nombre: string; incompleta: boolean } };
   cobertura: { simulaciones: { total: number; conFecha: number; omitidas: number; fallidas: number }; agendas: { total: number; fallidas: number }; reintentadas: number };
   avisos: string[];
+}
+
+/** Qué tan cerca del límite está un módulo de DD Lima (por defecto 90, 95 y 100 %) */
+export type NivelMonitorG12 = "normal" | "vigilancia" | "critico" | "lleno";
+export interface AlertaG12 {
+  id: string;
+  fila: string;
+  fecha: string;
+  nivel: Exclude<NivelMonitorG12, "normal">;
+  nivelMaximo: Exclude<NivelMonitorG12, "normal">;
+  porcentaje: number;
+  porcentajeMaximo: number;
+  unidades: number | null;
+  capacidad: number | null;
+  abiertaEn: string;
+  actualizadaEn: string;
+  cerradaEn: string | null;
+  motivoCierre: "bajo" | "fecha" | "sin_fila" | null;
+}
+/** Mientras algún módulo esté sobre el umbral, los Excel de carga suben unidades solos cada pocos minutos */
+export interface MonitoreoG12 {
+  vigilando: boolean;
+  vigilandoDesde: string | null;
+  nivel: NivelMonitorG12;
+  medidoEn: string | null;
+  hoy: string | null;
+  capacidadesEn: string | null;
+  ajustes: { umbralVigilancia: number; umbralCritico: number; umbralLleno: number; umbralSalida: number; cadaVigilandoS: number; cadaBaseS: number; horarioDesde: string; horarioHasta: string };
+  filas: { fila: string; fecha: string | null; capacidad: number | null; unidades: number | null; porcentaje: number | null; nivel: NivelMonitorG12 }[];
+  alertas: AlertaG12[];
 }
 
 export type ClaveActualizacionG12 = ClaveG12 | "solicitudes";

@@ -100,6 +100,9 @@ html[data-tema="oscuro"] .g12-tabla thead tr + tr th { background: color-mix(in 
 .g12-tabla tr.g12-fila { cursor: pointer; }
 .g12-tabla tr.g12-fila:hover td, .g12-tabla tr.g12-fila:focus-visible td { background-color: color-mix(in srgb, var(--g12) 9%, var(--superficie)); }
 .g12-tabla tr.g12-fila:focus-visible { outline: 2px solid var(--g12); outline-offset: -2px; }
+/* Las filas de total y las que la configuración marca con «Resaltar»: en negrita y con su color de fondo */
+.g12-tabla tr.g12-es-total td { font-weight: 700; background-color: color-mix(in srgb, var(--g12) 12%, var(--superficie)); }
+.g12-tabla tr.g12-es-total:hover td, .g12-tabla tr.g12-es-total:focus-visible td { background-color: color-mix(in srgb, var(--g12) 20%, var(--superficie)); }
 .g12-tabla tr.g12-total td { font-weight: 700; border-top: 1.5px solid color-mix(in srgb, var(--g12) 50%, var(--linea)); background-color: color-mix(in srgb, var(--g12) 14%, var(--superficie)); }
 .g12-pie .g12-tabla tr.g12-total td { border-top: 0; }
 .g12-tabla tr.g12-gruesa td { vertical-align: middle; }
@@ -377,3 +380,56 @@ html[data-tema="oscuro"] .g12-multi-opcion:hover { background: var(--linea-2); }
 .g12-sol-error { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--r-1); font-size: 13px; background: var(--mal-suave); }
 .g12-sol-error b { font-weight: 500; }
 .g12-sol-error-motivo { color: var(--mal); }
+
+/* ───────── Monitoreo de capacidad de DD Lima ───────── */
+/* La banda sobre la plantilla: solo mientras vigila o con alertas de hoy */
+.g12-mon { --nivel: var(--apagado); display: grid; gap: 10px; margin-bottom: 16px; padding: 12px 16px 14px; background: var(--superficie); border: 1px solid var(--linea); border-left: 3px solid var(--nivel); border-radius: var(--r-2); box-shadow: var(--sombra-1); }
+.g12-mon.vigilancia { --nivel: var(--alerta); }
+.g12-mon.critico, .g12-mon.lleno { --nivel: var(--mal); }
+.g12-mon-cab { display: flex; align-items: center; gap: 12px; }
+.g12-mon-icono { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; color: var(--nivel); background: color-mix(in srgb, var(--nivel) 12%, var(--superficie)); }
+.g12-mon-icono svg.i { width: 16px; height: 16px; }
+.g12-mon-icono.vivo svg.i { animation: g12-latido 1.6s ease-in-out infinite; }
+@keyframes g12-latido { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.g12-mon-titulo { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13.5px; }
+.g12-mon-titulo b { font-weight: 600; }
+.g12-mon-titulo small { font-size: 12.5px; color: var(--apagado); }
+.g12-mon-nivel { flex: none; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; letter-spacing: 0.02em; color: var(--apagado); background: var(--superficie-2); }
+.g12-mon-nivel.vigilancia { color: var(--alerta); background: var(--alerta-suave); }
+.g12-mon-nivel.critico { color: var(--mal); background: var(--mal-suave); }
+.g12-mon-nivel.lleno { color: #fff; background: var(--mal); }
+html[data-tema="oscuro"] .g12-mon-nivel.lleno { color: #1a0d0e; }
+.g12-mon-aviso { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border-radius: var(--r-1); font-size: 12.5px; color: var(--alerta); background: var(--alerta-suave); }
+.g12-mon-aviso svg.i { width: 14px; height: 14px; flex: none; }
+.g12-mon-lista { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--linea-2); }
+.g12-mon-lista li { display: grid; grid-template-columns: minmax(140px, 1.4fr) 64px minmax(170px, 1.6fr) 86px minmax(120px, 1fr); align-items: center; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--linea-2); font-size: 13px; }
+.g12-mon-lista li:last-child { border-bottom: 0; }
+.g12-mon-fila { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g12-mon-fecha { color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.g12-mon-uso { display: grid; grid-template-columns: minmax(50px, 1fr) auto; align-items: center; column-gap: 8px; font-variant-numeric: tabular-nums; }
+.g12-mon-uso i { grid-row: span 2; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--nivel-fila, var(--alerta)) var(--p), var(--linea-2) var(--p)); }
+.g12-mon-lista li.critico, .g12-mon-lista li.lleno { --nivel-fila: var(--mal); }
+.g12-mon-uso b { font-weight: 700; }
+.g12-mon-uso small, .g12-mon-desde { font-size: 11.5px; color: var(--apagado); }
+.g12-mon-lista .g12-mon-nivel { justify-self: start; }
+.g12-mon-cerradas { font-size: 12.5px; color: var(--apagado); }
+.g12-mon-cerradas summary { cursor: pointer; width: fit-content; }
+.g12-mon-cerradas summary:hover { color: var(--primario); }
+.g12-mon-cerradas ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+.g12-mon-cerradas b { font-weight: 600; color: var(--tinta-2); }
+@media (max-width: 760px) {
+  .g12-mon-lista li { grid-template-columns: 1fr auto; row-gap: 4px; }
+  .g12-mon-fecha, .g12-mon-nivel { justify-self: end; }
+  .g12-mon-uso, .g12-mon-desde { grid-column: 1 / -1; }
+}
+
+/* En la tabla DD Lima: «Vigilando» en su cabecera y una marca en el % de cada módulo con alerta (no salen en las imágenes) */
+.g12-vigia { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 0 7px 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; vertical-align: 1px; color: #fff; background: rgba(0, 0, 0, 0.22); }
+.g12-vigia i { width: 7px; height: 7px; border-radius: 50%; background: #ffc807; box-shadow: 0 0 0 1.5px #fff; animation: g12-latido 1.6s ease-in-out infinite; }
+.g12-vigia.critico i, .g12-vigia.lleno i { background: #e41728; }
+/* La marca va en la esquina de la celda, sin quitarle ancho al número */
+.g12-tabla td.g12-vigilado { position: relative; }
+.g12-vigia-fila { position: absolute; left: 4px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--alerta); }
+.g12-vigia-fila.critico { background: var(--mal); }
+.g12-vigia-fila.lleno { background: var(--mal); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mal) 30%, transparent); animation: g12-latido 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .g12-mon-icono.vivo svg.i, .g12-vigia i, .g12-vigia-fila.lleno { animation: none; } }
