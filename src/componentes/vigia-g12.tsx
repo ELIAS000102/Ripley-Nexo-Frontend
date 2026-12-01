@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { useNotificar } from "./notas";
 import { NIVEL_MONITOR, rangoNivel } from "./g12/monitoreo";
 import { ApiError } from "@/lib/api/cliente";
 import { g12, type AlertaG12, type MonitoreoG12, type NivelMonitorG12 } from "@/lib/api/rutas";
-import { avisoSistema, marcarEnterado, marcarFavicon, marcarTitulo, permisoSistema, preferenciasAvisos, reclamarAviso, registroAvisos, sonar, useEnterados } from "@/lib/avisos-monitoreo";
+import { avisoSistema, marcarEnterado, marcarFavicon, marcarTitulo, pedirPermiso, permisoSistema, preferenciasAvisos, reclamarAviso, registroAvisos, sonar, useEnterados, usePermisoSistema } from "@/lib/avisos-monitoreo";
 
 /*
  * El vigía del monitoreo de capacidad del G12, en todo Nexo.
@@ -154,9 +154,7 @@ export function VigiaG12Provider({ children }: { children: ReactNode }) {
 /** El aviso fijo de la barra de arriba: no se cierra mientras haya alertas abiertas */
 export function AvisoMonitoreo() {
   const { abiertas, pendientes, nivel, enterado } = useVigiaG12();
-  // El permiso se lee al pintar; tras pedirlo, se vuelve a pintar
-  const [, repintar] = useState(0);
-  const permiso = permisoSistema();
+  const permiso = usePermisoSistema();
   if (!abiertas.length || !nivel) return null;
   const top = abiertas[0];
   const sinAtender = pendientes.length > 0;
@@ -182,11 +180,7 @@ export function AvisoMonitoreo() {
           type="button"
           className="aviso-mon-boton suave"
           title="Para enterarte aunque estés en otra pestaña o en Excel"
-          onClick={async () => {
-            await Notification.requestPermission();
-            registroAvisos();
-            repintar((n) => n + 1);
-          }}
+          onClick={pedirPermiso}
         >
           <Icono nombre="campana" />
           <span>Avisarme fuera de Nexo</span>

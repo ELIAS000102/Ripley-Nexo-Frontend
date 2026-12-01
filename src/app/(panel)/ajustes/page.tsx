@@ -14,7 +14,7 @@ import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Pe
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
 import { fechaNovedad, NOVEDADES, VERSION } from "@/lib/novedades";
-import { avisoSistema, permisoSistema, registroAvisos, sonar, usePreferenciasAvisos } from "@/lib/avisos-monitoreo";
+import { avisoSistema, pedirPermiso, sonar, usePermisoSistema, usePreferenciasAvisos, type PermisoSistema } from "@/lib/avisos-monitoreo";
 
 /*
  * Ajustes, con la forma de siempre de una página de configuración: un índice
@@ -304,20 +304,22 @@ const CADA = [
   { valor: "10", texto: "10 min" },
   { valor: "15", texto: "15 min" },
 ];
-const PERMISO: Record<string, string> = {
+const PERMISO: Record<PermisoSistema, string> = {
   granted: "Permitidos en este navegador.",
-  denied: "El navegador los tiene bloqueados: ábrelos desde el candado de la barra de direcciones → Notificaciones.",
+  denied: "",
   default: "Hace falta tu permiso: al activarlo, el navegador te lo pide.",
   "no-soportado": "Este navegador no da avisos del sistema.",
+  inseguro: "Solo funcionan con Nexo abierto por https: esta dirección no lo es.",
 };
 
 function SeccionAvisos() {
   const notificar = useNotificar();
   const [prefs, guardar] = usePreferenciasAvisos();
-  // El permiso es del navegador: se lee al pintar, y se vuelve a pintar tras pedirlo
-  const [, repintar] = useState(0);
-  const permiso = permisoSistema();
+  // El permiso es del navegador; se actualiza solo al cambiarlo desde el candado
+  const permiso = usePermisoSistema();
   const activos = prefs.sistema && permiso === "granted";
+  const [guia, setGuia] = useState(false);
+  const bloqueado = permiso === "denied";
 
   const probar = async () => {
     if (prefs.sonido) sonar("critico");
@@ -331,21 +333,40 @@ function SeccionAvisos() {
         <Interruptor
           etiqueta="Avisos de Windows"
           activo={activos}
+          deshabilitado={permiso === "no-soportado" || permiso === "inseguro"}
           onCambio={async (v) => {
-            if (v && permisoSistema() === "default") await Notification.requestPermission();
-            if (v) registroAvisos();
             guardar({ sistema: v });
-            repintar((n) => n + 1);
+            if (!v) return;
+            const p = await pedirPermiso();
+            if (p === "denied") {
+              setGuia(true);
+              notificar("El navegador tiene bloqueados los avisos", "Desbloquéalos desde el icono a la izquierda de la dirección; abajo están los pasos.", "alerta");
+            }
           }}
         />
       </Fila>
+      {bloqueado && (prefs.sistema || guia) && (
+        <div className="aj-guia" role="note">
+          <b>Los avisos están bloqueados para Nexo en este navegador</b>
+          <p>Una vez bloqueados, la página no puede volver a pedir el permiso: hay que darlo a mano.</p>
+          <ol>
+            <li>
+              Pulsa el icono a la izquierda de la dirección (<Icono nombre="candado" estilo={{ width: 14, height: 14, verticalAlign: -2 }} /> o <Icono nombre="deslizadores" estilo={{ width: 14, height: 14, verticalAlign: -2 }} />).
+            </li>
+            <li>
+              En <b>Notificaciones</b>, elige <b>Permitir</b> (en Chrome puede estar en «Configuración del sitio»).
+            </li>
+            <li>Vuelve aquí: el interruptor se enciende solo. Si no, recarga la página.</li>
+          </ol>
+        </div>
+      )}
       <Fila titulo="Sonido" texto="Unas notas cortas cuando se abre una alerta o sube de nivel, y en cada recordatorio.">
         <Interruptor etiqueta="Sonido" activo={prefs.sonido} onCambio={(v) => guardar({ sonido: v })} />
       </Fila>
       <Fila titulo="Recordar cada" texto="Mientras una alerta siga sin «Enterado», se vuelve a avisar. «Enterado» la calla hasta que suba de nivel.">
         <Segmento opciones={CADA} valor={String(prefs.recordatorio)} onCambio={(v) => guardar({ recordatorio: Number(v) })} etiqueta="Recordar cada" />
       </Fila>
-      <Fila titulo="Probar" texto="Envía un aviso de ejemplo con lo que tengas activado.">
+      <Fila titulo="Probar" texto="Envía un aviso de ejemplo con lo que tengas activado. Si el permiso está dado y no aparece nada, revisa en Windows: Configuración › Sistema › Notificaciones, que tu navegador las tenga activadas y que «No molestar» esté apagado.">
         <button type="button" className="btn secundario" onClick={probar}>
           <Icono nombre="campana" />
           Probar aviso

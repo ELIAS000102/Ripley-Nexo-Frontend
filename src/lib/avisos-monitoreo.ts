@@ -121,7 +121,51 @@ export async function sonar(nivel: NivelMonitorG12) {
 
 /* ───────── El aviso del sistema operativo ───────── */
 
-export const permisoSistema = (): NotificationPermission | "no-soportado" => (typeof Notification === "undefined" ? "no-soportado" : Notification.permission);
+export type PermisoSistema = NotificationPermission | "no-soportado" | "inseguro";
+/**
+ * El permiso del navegador para los avisos del sistema. «inseguro»: la página
+ * no va por https (ni es localhost) y el navegador no los da nunca.
+ */
+export const permisoSistema = (): PermisoSistema =>
+  typeof window === "undefined" || typeof Notification === "undefined" ? "no-soportado" : !window.isSecureContext ? "inseguro" : Notification.permission;
+
+const CAMBIO_PERMISO = "ripley-track:permiso-cambio";
+/**
+ * El permiso, al día: cambia si lo pides aquí, si lo cambias desde el candado
+ * de la barra de direcciones (el navegador lo avisa) o al volver a la pestaña.
+ */
+function suscribirPermiso(fn: () => void) {
+  let estado: PermissionStatus | null = null;
+  let vivo = true;
+  navigator.permissions
+    ?.query({ name: "notifications" })
+    .then((e) => {
+      if (!vivo) return;
+      estado = e;
+      e.addEventListener("change", fn);
+    })
+    .catch(() => null);
+  addEventListener(CAMBIO_PERMISO, fn);
+  addEventListener("focus", fn);
+  document.addEventListener("visibilitychange", fn);
+  return () => {
+    vivo = false;
+    estado?.removeEventListener("change", fn);
+    removeEventListener(CAMBIO_PERMISO, fn);
+    removeEventListener("focus", fn);
+    document.removeEventListener("visibilitychange", fn);
+  };
+}
+export const usePermisoSistema = () => useSyncExternalStore(suscribirPermiso, permisoSistema, () => "default" as PermisoSistema);
+
+/** Pide el permiso (solo se puede si aún no se decidió) y devuelve cómo quedó */
+export async function pedirPermiso(): Promise<PermisoSistema> {
+  if (permisoSistema() === "default") await Notification.requestPermission().catch(() => null);
+  dispatchEvent(new Event(CAMBIO_PERMISO));
+  const p = permisoSistema();
+  if (p === "granted") registroAvisos();
+  return p;
+}
 
 let registro: Promise<ServiceWorkerRegistration | null> | null = null;
 /** El service worker de los avisos: da los botones «Ver G12» y «Enterado» y abre Nexo al pulsarlos */

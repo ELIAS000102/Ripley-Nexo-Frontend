@@ -417,8 +417,8 @@ export function Segmento<T extends string>({
   );
 }
 
-export function Interruptor({ activo, onCambio, etiqueta, id }: { activo: boolean; onCambio: (v: boolean) => void; etiqueta: string; id?: string }) {
-  return <button type="button" id={id} className="interruptor" role="switch" aria-checked={activo} aria-label={etiqueta} onClick={() => onCambio(!activo)} />;
+export function Interruptor({ activo, onCambio, etiqueta, id, deshabilitado }: { activo: boolean; onCambio: (v: boolean) => void; etiqueta: string; id?: string; deshabilitado?: boolean }) {
+  return <button type="button" id={id} className="interruptor" role="switch" aria-checked={activo} aria-label={etiqueta} disabled={deshabilitado} onClick={() => onCambio(!activo)} />;
 }
 
 /** Un número que cuenta hasta su valor nuevo */
