@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Segmento } from "@/componentes/controles";
+import { Interruptor, Segmento } from "@/componentes/controles";
 import { Icono, type NombreIcono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
@@ -12,6 +13,8 @@ import { usePreferencias, type PreferenciaTema, type Tamano } from "@/hooks/use-
 import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
+import { fechaNovedad, NOVEDADES, VERSION } from "@/lib/novedades";
+import { avisoSistema, permisoSistema, registroAvisos, sonar, usePreferenciasAvisos } from "@/lib/avisos-monitoreo";
 
 /*
  * Ajustes, con la forma de siempre de una página de configuración: un índice
@@ -19,16 +22,22 @@ import { escala } from "@/lib/escala";
  * a la izquierda; el control, a la derecha). No depende del país.
  * - Perfil: nombre, apellido y tienda se editan; el correo y el rol, no.
  * - Apariencia: tema y tamaño del panel, en este navegador.
+ * - Avisos del monitoreo: cómo avisa Nexo de una alerta de capacidad del G12
+ *   cuando no estás en el G12 (avisos de Windows, sonido, recordatorio).
  * - Credenciales: el token de Ripley por país. Se guarda cifrado y nunca vuelve.
  * - Sesión: con quién estás conectado y cerrar sesión.
+ * - Acerca de Nexo: la versión del panel, que sube con cada mejora publicada
+ *   (sale de las novedades, src/lib/novedades.ts).
  */
 
 const PAISES: Pais[] = ["PE", "CL"];
 const SECCIONES: { id: string; titulo: string; icono: NombreIcono }[] = [
   { id: "perfil", titulo: "Perfil", icono: "grupo" },
   { id: "apariencia", titulo: "Apariencia", icono: "sol" },
+  { id: "avisos", titulo: "Avisos del monitoreo", icono: "campana" },
   { id: "credenciales", titulo: "Credenciales de Ripley", icono: "candado" },
   { id: "sesion", titulo: "Sesión", icono: "salir" },
+  { id: "acerca", titulo: "Acerca de Nexo", icono: "info" },
 ];
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
@@ -50,8 +59,10 @@ export default function PaginaAjustes() {
         <div className="aj-secciones">
           <SeccionPerfil consulta={perfil} />
           <SeccionApariencia />
+          <SeccionAvisos />
           <SeccionCredenciales />
           <SeccionSesion perfil={perfil.data} />
+          <SeccionAcerca />
         </div>
       </div>
     </>
@@ -285,6 +296,65 @@ function SeccionApariencia() {
   );
 }
 
+/* ───────── Avisos del monitoreo de capacidad ───────── */
+
+const CADA = [
+  { valor: "0", texto: "Nunca" },
+  { valor: "5", texto: "5 min" },
+  { valor: "10", texto: "10 min" },
+  { valor: "15", texto: "15 min" },
+];
+const PERMISO: Record<string, string> = {
+  granted: "Permitidos en este navegador.",
+  denied: "El navegador los tiene bloqueados: ábrelos desde el candado de la barra de direcciones → Notificaciones.",
+  default: "Hace falta tu permiso: al activarlo, el navegador te lo pide.",
+  "no-soportado": "Este navegador no da avisos del sistema.",
+};
+
+function SeccionAvisos() {
+  const notificar = useNotificar();
+  const [prefs, guardar] = usePreferenciasAvisos();
+  // El permiso es del navegador: se lee al pintar, y se vuelve a pintar tras pedirlo
+  const [, repintar] = useState(0);
+  const permiso = permisoSistema();
+  const activos = prefs.sistema && permiso === "granted";
+
+  const probar = async () => {
+    if (prefs.sonido) sonar("critico");
+    const enviado = activos && (await avisoSistema("⚠ Prueba · DD Lima", "Así se ve un aviso del monitoreo de capacidad. «Ver G12» te lleva al reporte.", { insistente: false, alertas: [], prueba: true }));
+    notificar(enviado ? "Aviso de prueba enviado" : "Aviso de prueba", enviado ? "Debe aparecer en la esquina de Windows aunque estés en otro programa." : "Los avisos de Windows están apagados: solo suena y sale este aviso.", "primario");
+  };
+
+  return (
+    <Seccion id="avisos" titulo="Avisos del monitoreo" texto="Cuando un módulo de Despacho a domicilio Lima llega al 90 %, Nexo te avisa aunque estés en otra página, en otra pestaña o en otro programa. Se recuerda en este navegador.">
+      <Fila titulo="Avisos de Windows" texto={`Salen en la esquina de la pantalla cuando Nexo no está a la vista, con «Ver G12» y «Enterado». ${PERMISO[permiso] ?? ""}`}>
+        <Interruptor
+          etiqueta="Avisos de Windows"
+          activo={activos}
+          onCambio={async (v) => {
+            if (v && permisoSistema() === "default") await Notification.requestPermission();
+            if (v) registroAvisos();
+            guardar({ sistema: v });
+            repintar((n) => n + 1);
+          }}
+        />
+      </Fila>
+      <Fila titulo="Sonido" texto="Unas notas cortas cuando se abre una alerta o sube de nivel, y en cada recordatorio.">
+        <Interruptor etiqueta="Sonido" activo={prefs.sonido} onCambio={(v) => guardar({ sonido: v })} />
+      </Fila>
+      <Fila titulo="Recordar cada" texto="Mientras una alerta siga sin «Enterado», se vuelve a avisar. «Enterado» la calla hasta que suba de nivel.">
+        <Segmento opciones={CADA} valor={String(prefs.recordatorio)} onCambio={(v) => guardar({ recordatorio: Number(v) })} etiqueta="Recordar cada" />
+      </Fila>
+      <Fila titulo="Probar" texto="Envía un aviso de ejemplo con lo que tengas activado.">
+        <button type="button" className="btn secundario" onClick={probar}>
+          <Icono nombre="campana" />
+          Probar aviso
+        </button>
+      </Fila>
+    </Seccion>
+  );
+}
+
 /* ───────── Credenciales ───────── */
 
 function SeccionCredenciales() {
@@ -428,6 +498,24 @@ function SeccionSesion({ perfil }: { perfil?: Perfil }) {
           <Icono nombre="salir" />
           Cerrar sesión
         </button>
+      </Fila>
+    </Seccion>
+  );
+}
+
+/* ───────── Acerca de Nexo ───────── */
+
+function SeccionAcerca() {
+  const ultima = NOVEDADES[0];
+  return (
+    <Seccion id="acerca" titulo="Acerca de Nexo" texto="La versión del panel sube con cada mejora que se publica.">
+      <Fila titulo="Versión" texto={`${ultima.titulo} · ${fechaNovedad(ultima.fecha)}`}>
+        <span className="aj-version">
+          <b>v{VERSION}</b>
+          <Link href={`/notificaciones?ver=novedades&version=${VERSION}`} className="btn secundario chico">
+            Ver novedades
+          </Link>
+        </span>
       </Fila>
     </Seccion>
   );

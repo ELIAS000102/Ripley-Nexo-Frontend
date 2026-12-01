@@ -26,6 +26,7 @@ const unidades = (a: AlertaG12) => `${a.unidades !== null ? nf(a.unidades) : "�
 function porQueCerro(a: AlertaG12, salida: number) {
   if (a.motivoCierre === "fecha") return "Pasó a otro día";
   if (a.motivoCierre === "sin_fila") return "Salió del cuadro";
+  if (a.motivoCierre === "total") return "Los totales no alertan";
   return `Bajó del ${salida} %`;
 }
 

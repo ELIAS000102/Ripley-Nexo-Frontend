@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icono } from "@/componentes/icono";
 import { Segmento } from "@/componentes/controles";
 import { BotonTema } from "@/componentes/boton-tema";
@@ -11,11 +11,12 @@ import { useNotificar } from "@/componentes/notas";
 import { cerrarTodos } from "@/componentes/flotante";
 import { useSesion } from "@/hooks/use-sesion";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
-import { auth, notificaciones } from "@/lib/api/rutas";
+import { auth } from "@/lib/api/rutas";
 import { olvidarSesion } from "@/lib/api/sesion";
 import { buscarEnMenu, MENU } from "@/lib/menu";
-import { hace } from "@/lib/fechas";
 import { Marca } from "@/componentes/marca";
+import { Campana } from "@/componentes/campana";
+import { AvisoMonitoreo, MarcaMenuG12, VigiaG12Provider } from "@/componentes/vigia-g12";
 
 /**
  * Todo lo que exige sesión. Sin sesión, a «Entrar» (y de vuelta aquí después).
@@ -54,6 +55,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
   const donde = buscarEnMenu(ruta);
 
   return (
+    <VigiaG12Provider>
     <div className={`panel${menuAbierto ? " menu-abierto" : ""}`}>
       <div className="velo-menu" aria-hidden="true" onClick={() => setMenuAbierto(false)} />
       <aside className="lateral" aria-label="Menú">
@@ -74,6 +76,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
                 <Link key={i.ruta} href={i.ruta} className={g.pendiente || i.pendiente ? "pendiente" : ""} aria-current={i.ruta === ruta ? "page" : undefined} title={i.pendiente ? "Pendiente" : undefined}>
                   <Icono nombre={i.icono} />
                   {i.titulo}
+                  {i.ruta === "/reportes/g12" && <MarcaMenuG12 />}
                 </Link>
               ))}
             </div>
@@ -108,6 +111,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
             ) : null}
           </div>
           <span className="espacio" />
+          <AvisoMonitoreo />
           {!donde?.item.sinPais && <SelectorPais />}
           <BotonTema />
           <Campana />
@@ -117,6 +121,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
         </div>
       </div>
     </div>
+    </VigiaG12Provider>
   );
 }
 
@@ -166,69 +171,5 @@ function BotonSalir() {
     >
       <Icono nombre="salir" />
     </button>
-  );
-}
-
-/* Los avisos de las rutinas: la campana con los que no se han leído */
-function Campana() {
-  const [abierta, setAbierta] = useState(false);
-  const caja = useRef<HTMLDivElement>(null);
-  const boton = useRef<HTMLButtonElement>(null);
-  const notificar = useNotificar();
-  const consulta = useQuery({ queryKey: ["notificaciones"], queryFn: notificaciones.listar, refetchInterval: 60_000, staleTime: 30_000 });
-  const sinLeer = consulta.data?.sinLeer ?? 0;
-  const avisos = consulta.data?.avisos.slice(0, 8) ?? [];
-
-  useEffect(() => {
-    if (!abierta) return;
-    const fuera = (e: PointerEvent) => {
-      if (!caja.current?.contains(e.target as Node) && !boton.current?.contains(e.target as Node)) setAbierta(false);
-    };
-    document.addEventListener("pointerdown", fuera);
-    return () => document.removeEventListener("pointerdown", fuera);
-  }, [abierta]);
-
-  const tono = (t: string) => (/detenida|fall/i.test(t) ? "var(--mal)" : /completada|probada/.test(t) ? "var(--bien)" : "var(--primario)");
-
-  return (
-    <>
-      <button ref={boton} className="btn icono fantasma campana" aria-label={`Avisos${sinLeer ? `, ${sinLeer} sin leer` : ""}`} aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>
-        <Icono nombre="campana" />
-        {sinLeer > 0 && <span className="n">{sinLeer > 99 ? "99+" : sinLeer}</span>}
-      </button>
-      <div ref={caja} className={`bandeja${abierta ? "" : " cerrado"}`} role="dialog" aria-label="Avisos">
-        <header>
-          <b style={{ fontWeight: 600 }}>Avisos</b>
-          <button
-            className="btn fantasma chico"
-            disabled={!sinLeer}
-            onClick={async () => {
-              await notificaciones.marcarTodas().catch(() => null);
-              await consulta.refetch();
-              setAbierta(false);
-              notificar("Avisos marcados como leídos");
-            }}
-          >
-            Marcar como leídos
-          </button>
-        </header>
-        {consulta.isError && <div className="aviso apagado">No se pudieron leer los avisos: {(consulta.error as Error).message}</div>}
-        {!consulta.isError && !avisos.length && <div className="aviso apagado">No hay avisos.</div>}
-        {avisos.map((a) => (
-          <div className="aviso" key={a.id} style={a.leida ? { opacity: 0.7 } : undefined}>
-            <span className="punto" style={{ background: tono(a.tipo) }} />
-            <div>
-              <b style={{ fontWeight: 500 }}>{a.titulo}</b>
-              <div className="apagado" style={{ fontSize: 12.5 }}>
-                {a.mensaje}
-              </div>
-              <div className="tenue" style={{ fontSize: 12, marginTop: 2 }}>
-                {hace(a.creado_en)}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
   );
 }

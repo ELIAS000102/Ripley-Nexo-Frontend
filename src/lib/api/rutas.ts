@@ -319,7 +319,7 @@ export interface AlertaG12 {
   abiertaEn: string;
   actualizadaEn: string;
   cerradaEn: string | null;
-  motivoCierre: "bajo" | "fecha" | "sin_fila" | null;
+  motivoCierre: "bajo" | "fecha" | "sin_fila" | "total" | null;
 }
 /** Mientras algún módulo esté sobre el umbral, los Excel de carga suben unidades solos cada pocos minutos */
 export interface MonitoreoG12 {
@@ -479,6 +479,8 @@ export interface SolicitudesG12 {
 export const g12 = {
   ver: (pais: Pais) => api.get<ReporteG12>("/reportes/g12", { pais, ligero: true }),
   estado: (pais: Pais) => api.get<EstadoG12>("/reportes/g12/estado", { pais }),
+  /** Solo el monitoreo de capacidad de DD Lima (null sin su SQL): lo pregunta el vigía de Nexo cada minuto */
+  monitoreo: (pais: Pais) => api.get<MonitoreoG12 | null>("/reportes/g12/monitoreo", { pais }),
   actualizar: (pais: Pais, cuerpo: { tipo: ActualizacionG12["tipo"]; claves?: ClaveG12[]; solicitudes?: boolean }) =>
     api.post<{ actualizacion: ActualizacionG12 | null; mensaje: string | null }>("/reportes/g12/actualizaciones", cuerpo, { params: { pais } }),
   cancelar: (id: string) => api.post<unknown>(`/reportes/g12/actualizaciones/${id}/cancelar`),
@@ -525,6 +527,7 @@ export interface Aviso {
 export const notificaciones = {
   listar: () => api.get<{ sinLeer: number; avisos: Aviso[] }>("/notificaciones"),
   marcarTodas: () => api.post<unknown>("/notificaciones/leidas"),
+  marcarLeida: (id: string) => api.post<unknown>(`/notificaciones/${id}/leida`),
 };
 
 /* ───────── Configuración: servicios por OPL ───────── */

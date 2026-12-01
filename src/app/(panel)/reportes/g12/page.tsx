@@ -9,13 +9,13 @@ import { useNotificar } from "@/componentes/notas";
 import { DetalleFila, nombrePngG12, ORDEN_G12, Plantilla, plantillaComoPng, tituloG12, fechaG12 } from "@/componentes/g12/plantilla";
 import { filasCuadro, filtrosVacios, NOMBRE_TIPO_SOL, solicitudComoPng, Solicitudes, type EstadoSol } from "@/componentes/g12/solicitudes";
 import { OracleProgreso, excelDe } from "@/componentes/g12/oracle";
-import { MonitoreoBanda, NIVEL_MONITOR, rangoNivel } from "@/componentes/g12/monitoreo";
+import { MonitoreoBanda } from "@/componentes/g12/monitoreo";
 import { Peticiones } from "@/componentes/g12/peticiones";
 import { Datos } from "@/componentes/g12/datos";
 import { ConfiguracionG12Vista } from "@/componentes/g12/configuracion";
 import { usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
-import { g12, type ClaveG12, type EstadoG12, type NivelMonitorG12, type ReporteG12 } from "@/lib/api/rutas";
+import { g12, type ClaveG12, type EstadoG12, type ReporteG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { duracion, fechaHora, hora, nf } from "@/lib/formato";
 
@@ -113,25 +113,7 @@ function G12({ pais }: { pais: Pais }) {
     }
   }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // El monitoreo de capacidad: un aviso cuando se abre una alerta o sube de nivel (no al entrar)
-  const alertasAntes = useRef<Map<string, NivelMonitorG12> | null>(null);
-  useEffect(() => {
-    const m = r?.monitoreo;
-    if (!m) return;
-    const ahora = new Map(m.alertas.filter((x) => !x.cerradaEn).map((x) => [x.id, x.nivel] as [string, NivelMonitorG12]));
-    const previas = alertasAntes.current;
-    alertasAntes.current = ahora;
-    if (!previas) return;
-    for (const x of m.alertas) {
-      const antes = previas.get(x.id);
-      if (x.cerradaEn || (antes && rangoNivel(antes) >= rangoNivel(x.nivel))) continue;
-      notificar(
-        `${x.fila} al ${x.porcentaje}%`,
-        `${NIVEL_MONITOR[x.nivel]} en Despacho a domicilio Lima (${fechaG12(x.fecha)}).${antes ? "" : " El Excel de carga mide ahora cada pocos minutos."}`,
-        x.nivel === "vigilancia" ? "alerta" : "mal",
-      );
-    }
-  }, [r?.monitoreo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Las alertas del monitoreo las avisa el vigía de todo Nexo (componentes/vigia-g12.tsx)
 
   const cuentaSol = s ? (["picking", "recepcion", "despacho"] as const).reduce((t, x) => t + filasCuadro(s, x, sol).length, 0) : 0;
   const fallidas = (e?.ultima?.cuadros ?? []).filter((c) => c.fallo).length;

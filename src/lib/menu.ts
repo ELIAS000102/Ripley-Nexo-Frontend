@@ -47,15 +47,17 @@ export const MENU: GrupoMenu[] = [
       { ruta: "/herramientas/simulacion", titulo: "Simulación", icono: "simular" },
       { ruta: "/herramientas/leadtime", titulo: "Lead time", icono: "reloj_arena" },
       { ruta: "/herramientas/atajos", titulo: "Atajos", icono: "rayo", sinPais: true },
-      { ruta: "/herramientas/rutinas", titulo: "Rutinas", icono: "reloj", pendiente: true },
     ],
   },
   { titulo: "Nora", items: [{ ruta: "/nora", titulo: "Chat con Nora", icono: "chat" }] },
   { titulo: "Cuenta", items: [{ ruta: "/ajustes", titulo: "Ajustes", icono: "ajustes", sinPais: true }] },
 ];
 
+/** Páginas que no salen en el menú (se llega a ellas por otro sitio) pero sí en la miga de arriba */
+const FUERA_DEL_MENU: GrupoMenu[] = [{ titulo: "Cuenta", items: [{ ruta: "/notificaciones", titulo: "Notificaciones", icono: "campana", sinPais: true }] }];
+
 export function buscarEnMenu(ruta: string) {
-  for (const g of MENU) {
+  for (const g of [...MENU, ...FUERA_DEL_MENU]) {
     const item = g.items.find((i) => i.ruta === ruta);
     if (item) return { grupo: g, item, pendiente: !!(g.pendiente || item.pendiente) };
   }

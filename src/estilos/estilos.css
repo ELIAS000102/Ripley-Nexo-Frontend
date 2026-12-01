@@ -317,6 +317,19 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .bandeja .aviso { display: flex; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--linea-2); }
 .bandeja .aviso:last-child { border-bottom: 0; }
 .bandeja .punto { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; flex-shrink: 0; }
+/* Cada aviso lleva a «Notificaciones»; abajo, «Ver todo» */
+.bandeja button.aviso { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--linea-2); font: inherit; color: inherit; cursor: pointer; transition: background-color 0.15s; }
+.bandeja button.aviso:hover { background: var(--superficie-2); }
+.bandeja button.aviso:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
+.bandeja .aviso.leida { opacity: 0.7; }
+.bandeja .aviso b { display: block; }
+.bandeja-texto { font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bandeja-novedad { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--primario); margin-bottom: 1px; }
+.bandeja .aviso.novedad { background: color-mix(in srgb, var(--primario-suave) 55%, transparent); }
+.bandeja .aviso.novedad:hover { background: var(--primario-suave); }
+.bandeja-pie { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 42px; background: var(--superficie); border-top: 1px solid var(--linea-2); margin-top: -1px; font-size: 13px; font-weight: 500; color: var(--primario); transition: background-color 0.15s; }
+.bandeja-pie:hover { background: var(--primario-suave); }
+.bandeja-pie svg.i { width: 15px; height: 15px; }
 
 /* ───────── Página de capacidad ───────── */
 .cabecera { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }

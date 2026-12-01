@@ -316,7 +316,6 @@ html[data-tema="oscuro"] .sv-barra { height: 4px; border-radius: 99px; backgroun
 .silvana-enviar.detener { color: var(--mal); border-color: color-mix(in srgb, var(--mal) 40%, var(--linea)); }
 .silvana-cuadro { width: 11px; height: 11px; border-radius: 2px; background: currentColor; }
 .silvana-pista { font-size: 11.5px; color: var(--tenue); text-align: center; }
-.silvana-solo-lectura { padding: 12px 22px; border-top: 1px solid var(--linea-2); font-size: 13px; color: var(--apagado); background: var(--superficie-2); text-align: center; }
 
 /* ───────── Silvana: el modo editor ───────── */
 /* El control de la cabecera: icono, modo, tiempo que le queda y el interruptor */
@@ -506,3 +505,103 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 .control.malo { border-color: var(--mal); background: var(--mal-suave); }
 .aviso-linea.alerta { color: var(--alerta); background: var(--alerta-suave); border-color: transparent; }
 .aviso-linea span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ───────── El aviso del monitoreo de capacidad, en la barra de arriba de todo Nexo ─────────
+ * Del color del nivel; mientras no se dé «Enterado» el punto late. No se cierra:
+ * se va solo cuando no quedan alertas abiertas.
+ */
+.aviso-mon { --c: var(--alerta); --s: var(--alerta-suave); display: inline-flex; align-items: stretch; flex: 0 1 auto; min-width: 0; height: 34px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-radius: 999px; background: var(--s); animation: aviso-mon-entra 0.35s ease-out both; }
+.aviso-mon.critico, .aviso-mon.lleno { --c: var(--mal); --s: var(--mal-suave); }
+.aviso-mon-cuerpo { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 12px; font-size: 12.5px; color: var(--c); text-decoration: none; }
+.aviso-mon-cuerpo:hover { background: color-mix(in srgb, var(--c) 8%, transparent); }
+.aviso-mon-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.aviso-mon.pendiente .aviso-mon-punto { animation: aviso-mon-late 1.4s ease-out infinite; }
+.aviso-mon-que { flex: none; font-weight: 500; color: var(--tinta-2); }
+.aviso-mon-cuerpo b { flex: none; font-weight: 600; }
+.aviso-mon-fila { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.aviso-mon-mas { flex: none; font-weight: 600; }
+.aviso-mon-boton { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 0 12px; border: 0; border-left: 1px solid color-mix(in srgb, var(--c) 25%, transparent); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--c); background: none; cursor: pointer; }
+.aviso-mon-boton:hover { background: color-mix(in srgb, var(--c) 10%, transparent); }
+.aviso-mon-boton:focus-visible, .aviso-mon-cuerpo:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
+.aviso-mon-boton svg.i { width: 14px; height: 14px; }
+.aviso-mon-boton.suave { font-weight: 500; color: var(--tinta-2); }
+@keyframes aviso-mon-entra { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes aviso-mon-late { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 55%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* La marca en «G12» del menú */
+.menu-alerta { flex: none; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: #ffc807; }
+.menu-alerta.critico, .menu-alerta.lleno { background: #e41728; }
+.menu-alerta.pendiente { animation: menu-alerta-late 1.4s ease-out infinite; }
+@keyframes menu-alerta-late { 0% { box-shadow: 0 0 0 0 rgba(228, 23, 40, 0.5); } 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+@media (max-width: 1100px) { .aviso-mon-fila, .aviso-mon-mas { display: none; } }
+@media (max-width: 640px) {
+  .aviso-mon-que, .aviso-mon-boton span { display: none; }
+  .aviso-mon-cuerpo, .aviso-mon-boton { padding: 0 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .aviso-mon, .aviso-mon-punto, .menu-alerta { animation: none !important; } }
+
+/* ───────── Notificaciones: avisos y novedades ───────── */
+.ntf-pestana { display: inline-flex; align-items: center; gap: 6px; }
+.ntf-cuenta { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--mal); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 18px; text-align: center; }
+.ntf { overflow: clip; }
+.ntf-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--linea-2); }
+.ntf-barra .espacio { flex: 1; }
+.ntf-cargando { display: grid; gap: 10px; padding: 16px 18px; }
+.ntf-dia + .ntf-dia { border-top: 1px solid var(--linea-2); }
+.ntf-dia-titulo { position: sticky; top: 60px; z-index: 1; padding: 10px 18px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tenue); background: var(--superficie); }
+.ntf-lista { list-style: none; margin: 0; padding: 0 0 6px; }
+.ntf-aviso { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 18px; transition: background-color 0.4s; }
+.ntf-aviso + .ntf-aviso { border-top: 1px dashed var(--linea-2); }
+.ntf-punto { width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; flex-shrink: 0; background: var(--primario); }
+.ntf-aviso.mal .ntf-punto { background: var(--mal); }
+.ntf-aviso.bien .ntf-punto { background: var(--bien); }
+.ntf-aviso:not(.sin-leer) .ntf-punto { background: transparent; box-shadow: inset 0 0 0 1.5px var(--linea); }
+.ntf-aviso.sin-leer::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primario); }
+.ntf-aviso.sin-leer.mal::before { background: var(--mal); }
+.ntf-aviso.sin-leer.bien::before { background: var(--bien); }
+.ntf-aviso-cuerpo { flex: 1; min-width: 0; }
+.ntf-aviso-cab { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ntf-aviso-cab b { font-weight: 500; }
+.ntf-aviso.sin-leer .ntf-aviso-cab b { font-weight: 600; }
+.ntf-tipo { font-size: 11.5px; color: var(--tenue); }
+.ntf-mensaje { margin-top: 3px; font-size: 13.5px; color: var(--tinta-2); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.ntf-aviso:not(.sin-leer) .ntf-mensaje { color: var(--apagado); }
+.ntf-hora { display: block; margin-top: 4px; font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.ntf-vacio { display: grid; justify-items: center; gap: 6px; padding: 48px 18px; text-align: center; color: var(--apagado); }
+.ntf-vacio svg.i { width: 28px; height: 28px; color: var(--tenue); margin-bottom: 4px; }
+.ntf-vacio b { color: var(--tinta); font-weight: 600; }
+.ntf-vacio p { max-width: 380px; font-size: 13px; }
+.ntf-resaltado { animation: ntf-resalto 2.4s ease-out; }
+@keyframes ntf-resalto { 0%, 35% { background: var(--primario-suave); box-shadow: 0 0 0 2px var(--primario-borde); } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
+
+.ntf-novedades { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.ntf-version { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 24px; padding: 20px 22px; }
+.ntf-version.actual { border-color: var(--primario-borde); }
+.ntf-version-lado { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ntf-version-n { font-family: var(--f-datos, inherit); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ntf-version.actual .ntf-version-n { color: var(--primario); }
+.ntf-version-lado time { font-size: 12.5px; color: var(--apagado); }
+.ntf-version-cuerpo h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; font-weight: 600; }
+.ntf-nueva { height: 20px; padding: 0 8px; border-radius: 999px; background: var(--marca-degradado); color: #fff; font-size: 11px; font-weight: 600; line-height: 20px; }
+.ntf-resumen { margin-top: 4px; color: var(--apagado); font-size: 13.5px; }
+.ntf-cambios { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.ntf-cambios li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 13.5px; line-height: 1.5; }
+.ntf-cambio-tipo { justify-self: start; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 20px; }
+.ntf-cambio-tipo.nuevo { background: var(--primario-suave); color: var(--primario); }
+.ntf-cambio-tipo.mejora { background: var(--bien-suave); color: var(--bien); }
+.ntf-cambio-tipo.arreglo { background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 70%, var(--tinta)); }
+.ntf-version.ntf-resaltado { animation: ntf-resalto-v 2.4s ease-out; }
+@keyframes ntf-resalto-v { 0%, 35% { box-shadow: 0 0 0 3px var(--primario-borde); } 100% { box-shadow: var(--sombra-1); } }
+
+/* La versión de Nexo, en Ajustes */
+.aj-version { display: inline-flex; align-items: center; gap: 10px; }
+.aj-version b { font-family: var(--f-datos, inherit); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .ntf-version { grid-template-columns: 1fr; gap: 10px; padding: 16px; }
+  .ntf-version-lado { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .ntf-barra { padding: 10px 14px; }
+  .ntf-aviso { padding: 12px 14px; }
+  .ntf-dia-titulo { padding: 10px 14px 6px; }
+}

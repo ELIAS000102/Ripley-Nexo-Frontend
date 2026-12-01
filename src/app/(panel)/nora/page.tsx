@@ -61,6 +61,7 @@ const horaCorta = (fecha: string) => {
   const d = new Date(fecha);
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false }) : d.toLocaleDateString("es-PE", { day: "2-digit", month: "short" });
 };
+/** El chat «Notificaciones» de las rutinas ya no se muestra aquí: los avisos tienen su propia página */
 const esNotificaciones = (c?: Chat | null) => c?.tipo === "notificaciones";
 let siguiente = 1;
 const claveNueva = () => `m${siguiente++}`;
@@ -102,7 +103,6 @@ export default function PaginaNora() {
 
   const conV3 = !!config?.v3 && usarV3;
   const chatActivo = lista?.find((c) => c.id === activo) ?? null;
-  const soloLectura = esNotificaciones(chatActivo);
   const msgs = (activo && mensajes[activo]) || [];
   const espera = activo ? esperando[activo] : undefined;
 
@@ -124,8 +124,9 @@ export default function PaginaNora() {
     apiChats
       .listar()
       .then((l) => {
-        setLista(l);
-        const primero = l.find((c) => !esNotificaciones(c)) ?? l[0];
+        const chats = l.filter((c) => !esNotificaciones(c));
+        setLista(chats);
+        const primero = chats[0];
         if (primero) abrir(primero.id);
       })
       .catch((e: Error) => {
@@ -171,13 +172,6 @@ export default function PaginaNora() {
     if (!c || !crecer) return;
     if (c.scrollHeight - c.scrollTop - c.clientHeight < 260) bajar(c, true);
   }, [crecer]);
-
-  // «Notificaciones» se lee: se vuelve a mirar cada 15 s mientras está abierto
-  useEffect(() => {
-    if (!soloLectura || !activo) return;
-    const t = setInterval(() => cargarMensajes(activo), 15_000);
-    return () => clearInterval(t);
-  }, [soloLectura, activo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ponerMensajes = useCallback((chatId: string, fn: (l: MensajeUI[]) => MensajeUI[]) => setMensajes((m) => ({ ...m, [chatId]: fn(m[chatId] ?? []) })), []);
   /** Un mensaje recién hecho entra con animación; pasado el momento deja de ser «nuevo» (al volver al chat no se repite) */
@@ -239,7 +233,7 @@ export default function PaginaNora() {
       setLista(resto);
       if (activo === c.id) {
         setActivo(null);
-        const otro = resto.find((x) => !esNotificaciones(x));
+        const otro = resto[0];
         if (otro) abrir(otro.id);
       }
     } catch (e) {
@@ -334,7 +328,7 @@ export default function PaginaNora() {
 
   async function enviar() {
     const t = texto.trim();
-    if (!t || soloLectura) return;
+    if (!t) return;
     if (activo && esperando[activo]) return notificar("Nora está respondiendo", "Espera a que termine o pulsa «Detener».", "primario");
     if (!config?.webhook && !conV3) return notificar("El agente no está configurado", "Falta la dirección del webhook en el backend.", "mal");
     const chatId = activo ?? (await nuevo());
@@ -493,7 +487,7 @@ export default function PaginaNora() {
               </button>
             )}
             <div className="silvana-chat-titulo">
-              <b>{chatActivo ? (soloLectura ? "Notificaciones" : chatActivo.titulo) : "Nora"}</b>
+              <b>{chatActivo ? chatActivo.titulo : "Nora"}</b>
               <small>
                 {chatActivo ? `${msgs.length} ${msgs.length === 1 ? "mensaje" : "mensajes"} · actualizado ${horaCorta(chatActivo.actualizado_en)}` : "Elige una conversación o empieza una nueva"}
               </small>
@@ -515,12 +509,7 @@ export default function PaginaNora() {
                   ))}
                 </div>
               )}
-              {activo && soloLectura && mensajes[activo]?.length === 0 && (
-                <div className="silvana-vacio">
-                  <p>Aquí Nora te contará lo que hagan tus rutinas: el resultado de cada paso y, si algo falla, el detalle del error.</p>
-                </div>
-              )}
-              {activo && mensajes[activo]?.length === 0 && !soloLectura && !espera && (
+              {activo && mensajes[activo]?.length === 0 && !espera && (
                 <div className="silvana-vacio">
                   <MarcaNora completa alto={52} clase="silvana-vacio-logo" />
                   <h2>¿En qué te ayudo?</h2>
@@ -549,7 +538,7 @@ export default function PaginaNora() {
                   usuario={nombreUsuario}
                   bloqueado={!!espera}
                   onReintentar={m.reintentar && activo ? () => conversar(activo, m.reintentar!.pregunta, { clave: m.clave, mensajeId: m.reintentar!.mensajeId }, null, m.reintentar!.responde) : undefined}
-                  onResponder={m.meta?.mensaje_id && activo && !soloLectura ? () => (setRespondiendo((r) => ({ ...r, [activo]: { id: m.meta!.mensaje_id!, frase: m.meta!.frase ?? m.texto.slice(0, 140) } })), caja.current?.focus()) : undefined}
+                  onResponder={m.meta?.mensaje_id && activo ? () => (setRespondiendo((r) => ({ ...r, [activo]: { id: m.meta!.mensaje_id!, frase: m.meta!.frase ?? m.texto.slice(0, 140) } })), caja.current?.focus()) : undefined}
                   onContestar={activo && m.pendiente ? (d, v) => contestar(activo, d, v) : undefined}
                 />
               ))}
@@ -557,11 +546,6 @@ export default function PaginaNora() {
             </div>
           </div>
 
-          {soloLectura ? (
-            <div className="silvana-solo-lectura">
-              <b>Solo lectura.</b> Aquí Nora cuenta lo que hicieron tus rutinas. Para preguntarle algo, abre otro chat.
-            </div>
-          ) : (
             <div className="silvana-entrada">
               {resp && (
                 <div className="silvana-respondiendo">
@@ -616,14 +600,13 @@ export default function PaginaNora() {
               </div>
               <p className="silvana-pista">Enter envía · Mayús + Enter salta de línea · Antes de cambiar algo, Nora te pide confirmación</p>
             </div>
-          )}
         </section>
       </div>
     </div>
   );
 }
 
-/** La lista de chats: «Notificaciones» arriba y el resto por fecha, con su búsqueda */
+/** La lista de chats, por fecha, con su búsqueda */
 function ListaChats({
   lista,
   filtro,
@@ -642,14 +625,14 @@ function ListaChats({
   onEliminar: (c: Chat) => void;
 }) {
   const f = filtro.trim().toLowerCase();
-  const visibles = lista.filter((c) => !f || (esNotificaciones(c) ? "notificaciones" : c.titulo).toLowerCase().includes(f));
+  const visibles = lista.filter((c) => !f || c.titulo.toLowerCase().includes(f));
   if (!visibles.length) return <p className="silvana-lista-vacia">Ninguna conversación coincide.</p>;
   const grupos = new Map<string, Chat[]>();
   for (const c of visibles) {
-    const g = esNotificaciones(c) ? "Avisos" : grupoDe(c.actualizado_en);
+    const g = grupoDe(c.actualizado_en);
     grupos.set(g, [...(grupos.get(g) ?? []), c]);
   }
-  const orden = ["Avisos", "Hoy", "Ayer", "Esta semana", "Anteriores"].filter((g) => grupos.has(g));
+  const orden = ["Hoy", "Ayer", "Esta semana", "Anteriores"].filter((g) => grupos.has(g));
   return (
     <>
       {orden.map((g) => (
@@ -657,24 +640,22 @@ function ListaChats({
           <span className="silvana-grupo-titulo">{g}</span>
           {grupos.get(g)!.map((c) => (
             <div key={c.id} role="button" tabIndex={0} className="silvana-chat" aria-current={c.id === activo ? "true" : undefined} onClick={() => onAbrir(c.id)} onKeyDown={(e) => e.key === "Enter" && onAbrir(c.id)}>
-              {esNotificaciones(c) ? <Icono nombre="campana" /> : esperando[c.id] ? <span className="giro-chico" /> : <Icono nombre="chat" />}
+              {esperando[c.id] ? <span className="giro-chico" /> : <Icono nombre="chat" />}
               <span className="silvana-chat-texto">
-                <b>{esNotificaciones(c) ? "Notificaciones" : c.titulo}</b>
+                <b>{c.titulo}</b>
                 <small>{esperando[c.id] ? "Nora está respondiendo…" : horaCorta(c.actualizado_en)}</small>
               </span>
               {novedad.has(c.id) && <span className="silvana-novedad" title="Respuesta nueva" />}
-              {!esNotificaciones(c) && (
-                <button
-                  className="btn icono fantasma chico silvana-borrar"
-                  aria-label="Eliminar esta conversación"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEliminar(c);
-                  }}
-                >
-                  <Icono nombre="quitar" />
-                </button>
-              )}
+              <button
+                className="btn icono fantasma chico silvana-borrar"
+                aria-label="Eliminar esta conversación"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEliminar(c);
+                }}
+              >
+                <Icono nombre="quitar" />
+              </button>
             </div>
           ))}
         </div>
