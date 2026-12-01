@@ -29,7 +29,7 @@ export const MENU: GrupoMenu[] = [
     titulo: "Reportes",
     items: [
       { ruta: "/reportes/cds", titulo: "Centros de distribución", icono: "grafico" },
-      { ruta: "/reportes/st", titulo: "Reporte ST", icono: "tabla", pendiente: true },
+      { ruta: "/reportes/st", titulo: "Reporte ST", icono: "tabla" },
       { ruta: "/reportes/g12", titulo: "G12", icono: "calendario" },
     ],
   },

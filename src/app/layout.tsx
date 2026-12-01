@@ -14,6 +14,7 @@ import "@/estilos/secciones.css";
 import "@/estilos/simulacion.css";
 import "@/estilos/atajos.css";
 import "@/estilos/leadtime.css";
+import "@/estilos/st.css";
 import "@/estilos/responsivo.css";
 
 /*

@@ -1,0 +1,164 @@
+/* ═══════════ Reporte ST: como el G12, con las vistas del panel de prueba y del Excel ═══════════ */
+
+/* La barra: forma, agenda, detalle y búsqueda; a la derecha la imagen y «Actualizar» (el único primario) */
+.st-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; }
+.st-barra .espacio { flex: 1; }
+.st-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--tinta-2); cursor: pointer; }
+.st-check input { accent-color: var(--primario); }
+.st-buscar { width: 220px; height: 34px; }
+.st-buscar svg.i { width: 15px; height: 15px; color: var(--tenue); }
+.st-generado { font-size: 12.5px; color: var(--apagado); }
+.st-avisos { display: grid; gap: 8px; margin-bottom: 12px; }
+.st-avisos .aviso-linea { margin: 0; }
+.st-caja { overflow: visible; }
+.st-cuerpo { padding: 12px; }
+.st-subtitulo { margin: 4px 2px 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--apagado); }
+.st-resumida { display: grid; grid-template-columns: minmax(0, 1fr); }
+.st-resumida .st-fechas-caja { margin-bottom: 4px; }
+.st-resumida .st-res-caja { margin-bottom: 20px; }
+
+/* Quién actualiza y cuánto lleva */
+.st-progreso { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--primario-borde); border-radius: var(--r-2); background: color-mix(in srgb, var(--primario-suave) 60%, var(--superficie)); font-size: 13px; }
+.st-progreso-barra { flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: var(--linea-2); overflow: hidden; }
+.st-progreso-barra i { display: block; height: 100%; border-radius: 3px; background: var(--primario); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.st-progreso-pct { font-variant-numeric: tabular-nums; }
+
+/* La tira de lo esencial */
+.st-resumen { display: grid; grid-template-columns: repeat(6, minmax(0, auto)); gap: 0; margin-bottom: 12px; border: 1px solid var(--linea); border-radius: var(--r-2); background: var(--superficie); overflow: hidden; }
+.st-resumen > div { display: grid; gap: 2px; padding: 9px 16px; min-width: 0; }
+.st-resumen > div + div { border-left: 1px solid var(--linea-2); }
+.st-resumen small { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+.st-resumen b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-resumen .tira { display: inline-flex; height: 10px; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.st-resumen .tira i { width: 12px; }
+
+.st-cod { display: inline-block; padding: 0 5px; border-radius: 5px; background: var(--superficie-2); border: 1px solid var(--linea-2); font-family: var(--f-mono, inherit); font-size: 10.5px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+
+/* ───────── Vista detallada: una celda por día con lo disponible ───────── */
+.st-det-caja { position: relative; }
+.st-det-scroll { overflow: auto; max-height: calc(calc(100vh / var(--escala)) - 230px); border: 1px solid var(--linea); border-radius: 12px; }
+.st-det { border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.st-det th, .st-det td { border-right: 1px solid var(--linea-2); border-bottom: 1px solid var(--linea-2); }
+.st-det thead th { position: sticky; top: 0; z-index: 2; height: 38px; min-width: 64px; padding: 0 4px; background: #1f2a44; color: #fff; font-size: 11.5px; font-weight: 700; text-align: center; line-height: 1.15; }
+html[data-tema="oscuro"] .st-det thead th { background: #0d1220; }
+.st-det thead th span { display: block; font-weight: 500; font-size: 10.5px; opacity: 0.7; text-transform: capitalize; }
+.st-det thead th.finde { background: #2c3958; }
+.st-det thead th.hoy { box-shadow: inset 0 -3px 0 var(--marca-coral); }
+.st-det .st-det-tienda { position: sticky; left: 0; z-index: 1; min-width: 230px; max-width: 230px; padding: 0 10px; background: var(--superficie); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--linea); }
+.st-det thead .st-det-tienda { z-index: 3; background: #1f2a44; }
+html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
+.st-det-nombre { margin-left: 6px; font-size: 12px; }
+.st-det-error, .st-det-sinmalla { margin-left: 6px; font-size: 10px; font-style: italic; color: var(--mal); }
+.st-det-sinmalla { color: var(--tenue); }
+.st-det tr.st-det-grupo td { height: 26px; background: var(--superficie-2); font-size: 11.5px; font-weight: 700; color: var(--tinta-2); }
+.st-det tr.st-det-grupo .st-det-tienda { background: var(--superficie-2); }
+.st-c { height: 34px; min-width: 64px; padding: 2px 4px; text-align: center; vertical-align: middle; line-height: 1.1; color: #12233a; cursor: default; transition: filter 0.12s; }
+.st-c b { display: block; font-size: 12.5px; font-weight: 700; }
+.st-c small { display: block; margin-top: 1px; font-size: 9.5px; opacity: 0.75; }
+.st-det.con-detalle .st-c { height: 40px; }
+.st-c:hover { filter: brightness(0.94); outline: 2px solid var(--primario); outline-offset: -2px; }
+.st-c.cerrada { background: var(--superficie-2); color: var(--tenue); }
+.st-c.vacia { background: var(--superficie); color: var(--linea); }
+.st-c.vacia:hover, .st-c.total:hover { outline: 0; filter: none; }
+/* Un día de evento: una esquina */
+.st-c.evento { background-image: linear-gradient(225deg, var(--primario) 7px, transparent 7px); }
+.st-det tr.st-det-total td { background: var(--superficie-2); color: var(--tinta); font-weight: 700; border-top: 1px solid var(--linea); }
+.st-det tr.st-det-total .st-det-tienda { background: var(--superficie-2); font-size: 11.5px; }
+.st-det tr.st-det-total.general td { background: color-mix(in srgb, var(--primario) 10%, var(--superficie-2)); }
+.st-c.total { color: var(--tinta); }
+
+/* ───────── El detalle al pasar el ratón ───────── */
+.st-tip { position: absolute; z-index: 20; width: 300px; transform: translate(-50%, 8px); padding: 12px 14px; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-2); box-shadow: var(--sombra-2); font-size: 12.5px; pointer-events: none; animation: st-tip 0.12s ease-out; }
+.st-tip.arriba { transform: translate(-50%, calc(-100% - 8px)); }
+@keyframes st-tip { from { opacity: 0; } }
+.st-tip-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-tip-cab b { font-size: 13px; font-weight: 600; }
+.st-tip-tienda { margin: 4px 0 8px; color: var(--tinta-2); }
+.st-tip-estado { height: 18px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.st-tip-estado.abierta { background: var(--bien-suave); color: var(--bien); }
+.st-tip-estado.cerrada { background: var(--superficie-2); color: var(--apagado); }
+.st-tip-estado.sin { background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
+.st-tip-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.st-tip-nums span { display: grid; gap: 1px; }
+.st-tip-nums small { font-size: 10.5px; color: var(--tenue); }
+.st-tip-nums b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.st-tip-nums b.mal { color: var(--mal); }
+.st-tip-uso { display: block; margin-top: 4px; color: var(--apagado); }
+.st-tip-sep { height: 1px; margin: 10px 0 8px; background: var(--linea-2); }
+.st-tip-malla { display: block; margin-bottom: 6px; font-weight: 600; color: var(--tinta-2); }
+.st-tip-vinculo { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-1); background: var(--superficie-2); }
+.st-tip-vinculo-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-bottom: 4px; font-size: 12px; }
+.st-tip-vinculo .st-tip-malla { font-weight: 500; font-size: 11px; color: var(--apagado); margin-bottom: 4px; }
+
+/* ───────── Vista resumida, como el Excel ───────── */
+.st-res-caja { position: relative; }
+.st-scroll { cursor: auto; }
+.st-pivot tbody td.st-tienda { background: var(--superficie); border-bottom: 1px solid var(--linea-2); font-weight: 400; }
+.st-pivot .st-nombre { margin-left: 6px; font-size: 12.5px; }
+.st-pivot tr.st-grupo td { height: 28px; background: var(--cedi); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; text-align: left; color: var(--tinta-2); border-bottom: 1px solid var(--linea); }
+.st-pivot tr.total.st-general td { background: color-mix(in srgb, var(--primario) 10%, var(--total)); border-top: 2px solid var(--linea-dia); }
+.st-pivot td.pct.con-calor { cursor: default; }
+
+/* Las fechas: teórica frente a real */
+.st-fechas-caja { overflow-x: auto; border: 1px solid var(--linea); border-radius: 14px; }
+.st-fechas { min-width: 980px; }
+.st-fechas td { vertical-align: top; }
+.st-fechas tr.st-fechas-grupo td { padding: 7px 14px; background: var(--superficie-2); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-2); }
+.st-fecha { font-variant-numeric: tabular-nums; font-weight: 500; }
+.st-fecha small { font-weight: 400; color: var(--apagado); }
+.st-malla { font-size: 12.5px; color: var(--tinta-2); }
+.st-agenda, .st-aviso { display: block; margin-top: 2px; font-size: 11.5px; color: var(--apagado); max-width: 260px; white-space: normal; }
+.st-aviso { color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
+.st-ajuste { display: inline-block; margin-left: 4px; padding: 0 7px; height: 19px; line-height: 19px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
+.st-ajuste.feriado { background: var(--primario-suave); color: var(--primario); }
+.st-dif { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-dif.bien { background: var(--bien-suave); color: var(--bien); }
+.st-dif.mal { background: var(--mal-suave); color: var(--mal); }
+.st-dif.alerta { background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
+
+/* ───────── Configuración (como la del G12) ───────── */
+.st-config { display: grid; gap: 14px; }
+.st-conf-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; }
+.st-conf-barra > div { display: grid; gap: 2px; }
+.st-conf-barra > div b { font-size: 14px; font-weight: 600; }
+.st-conf-barra > div .tenue { font-size: 12.5px; }
+.st-conf-barra .espacio { flex: 1; }
+.st-errores ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
+.st-conf { overflow: visible; }
+.st-conf-cab { padding: 14px 18px 10px; border-bottom: 1px solid var(--linea-2); }
+.st-conf-cab h3 { font-size: 15px; font-weight: 600; }
+.st-conf-cab p { margin-top: 3px; max-width: 100ch; font-size: 13px; color: var(--apagado); }
+.st-conf-cuerpo { padding: 14px 18px; }
+.st-conf-general { display: grid; grid-template-columns: 2fr 1fr repeat(5, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.st-grupo-conf { border-bottom: 1px solid var(--linea-2); }
+.st-grupo-cab { display: flex; align-items: center; gap: 10px; padding: 10px 18px; background: var(--superficie-2); }
+.st-grupo-nombre { width: 260px; height: 34px; font-weight: 600; }
+.st-grupo-cab .tenue { font-size: 12.5px; }
+.st-grupo-cab .espacio { flex: 1; }
+.st-desde { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--apagado); }
+.st-desde .num { width: 64px; height: 30px; }
+.st-tabla-conf { overflow-x: auto; }
+.st-tiendas th, .st-tiendas td { padding: 5px 6px; }
+.st-tiendas th:first-child, .st-tiendas td:first-child { padding-left: 18px; }
+.st-in { height: 30px; padding: 0 8px; border-radius: var(--r-1); border: 1px solid var(--linea); background: var(--campo); font: inherit; font-size: 12.5px; color: var(--tinta); outline: 0; transition: border-color 0.15s, box-shadow 0.15s; }
+.st-in:hover { border-color: var(--tenue); }
+.st-in:focus { border-color: var(--primario); background: var(--superficie); box-shadow: 0 0 0 3px var(--primario-suave); }
+.st-num { width: 60px !important; height: 30px; }
+.st-agregar { margin: 6px 12px 10px; }
+.st-grupo-nuevo { padding: 12px 18px; }
+.st-bloqueos td { padding-top: 7px; padding-bottom: 7px; }
+.st-bloqueo-nuevo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 18px; border-top: 1px solid var(--linea-2); }
+.st-conf-pie { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; background: color-mix(in srgb, var(--superficie) 92%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--linea); border-radius: var(--r-2); box-shadow: var(--sombra-2); }
+.st-conf-pie .tenue { font-size: 12.5px; }
+.st-conf-pie .espacio { flex: 1; }
+
+@media (max-width: 1100px) { .st-conf-general { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); } .st-resumen > div:nth-child(4) { border-left: 0; } }
+@media (max-width: 760px) {
+  .st-buscar { width: 100%; }
+  .st-det .st-det-tienda { min-width: 130px; max-width: 130px; }
+  .st-det-tienda .st-cod { display: none; }
+  .st-pivot col:first-child { width: 128px !important; }
+  .st-pivot .st-tienda .st-cod { display: none; }
+  .st-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-tip { width: 260px; }
+}

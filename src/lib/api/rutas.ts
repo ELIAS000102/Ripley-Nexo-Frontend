@@ -530,6 +530,163 @@ export const notificaciones = {
   marcarLeida: (id: string) => api.post<unknown>(`/notificaciones/${id}/leida`),
 };
 
+/* ───────── Reporte ST (como el G12: en segundo plano, igual para todos) ───────── */
+
+export interface DiaSt {
+  fecha: string;
+  activa: boolean;
+  asignado: number;
+  utilizado: number;
+  disponible: number;
+  porcentaje: number | null;
+}
+export interface VinculoSt {
+  fecha: string;
+  etiqueta: string;
+  malla: string;
+  dia: DiaSt | null;
+}
+export interface DiaRecepcionSt extends DiaSt {
+  malla: string | null;
+  transferencias: VinculoSt[];
+}
+export interface DiaTransferenciaSt extends DiaSt {
+  malla: string | null;
+  recepcion: VinculoSt | null;
+}
+export interface AgendaReporteSt<D> {
+  nombre: string;
+  servicio: string | null;
+  dias: (D | null)[];
+  error?: string;
+}
+export interface FechasTiendaSt {
+  malla: string | null;
+  transferencia: string | null;
+  recepcionTeorica: string | null;
+  ajuste: { tipo: "inventario" | "feriado"; desde: string; hasta: string; original: string } | null;
+  despachoTeorico: string | null;
+  despachoReal: string | null;
+  agendaReal: string | null;
+  difReal: number | null;
+  ltDias: number | null;
+  avisoTeorica: string | null;
+  avisoReal: string | null;
+}
+export interface TiendaReporteSt {
+  codigo: string;
+  nombre: string;
+  malla: { tienda: string; desfase: number; transfiere: string[] } | null;
+  eventos: { nombre: string; desde: string; hasta: string }[];
+  origen: { code: string | null; nombre: string } | null;
+  destino: { code: string | null; nombre: string };
+  recepcion: AgendaReporteSt<DiaRecepcionSt>;
+  transferencia: AgendaReporteSt<DiaTransferenciaSt>;
+  recepcionDesde: string;
+  fechas: FechasTiendaSt;
+}
+export interface TotalDiaSt extends Omit<DiaSt, "activa"> {
+  abiertas: number;
+}
+export type VistaSt = "recepcion" | "transferencia";
+export type TotalesSt = Record<VistaSt, TotalDiaSt[]>;
+export interface ReporteSt {
+  parametros: { pais: string; hoy: string; semanas: number; fechas: string[] };
+  generado: string;
+  usuarioEmail: string | null;
+  actualizacionId: string | null;
+  malla: {
+    cargada: boolean;
+    base: string;
+    grupo: { id: string; nombre: string } | null;
+    archivo?: string | null;
+    cargadaEn?: string;
+    aviso?: string;
+    eventos: { nombre: string; cargadaEn: string; tiendas: number }[];
+  };
+  grupos: { nombre: string; tiendas: TiendaReporteSt[]; totales: TotalesSt }[];
+  totales: TotalesSt;
+  cobertura: { tiendas: number; fallidas: { codigo: string; agenda: string; error: string }[]; caida: boolean; idsGuardados: number; idsConsultados: number };
+}
+export interface ActualizacionSt {
+  id: string;
+  pais: string;
+  estado: "en_curso" | "terminada" | "cancelada" | "abandonada" | "fallida";
+  usuarioEmail: string | null;
+  inicio: string;
+  fin: string | null;
+  hechas: number;
+  total: number;
+  actual: string | null;
+  error: string | null;
+}
+export interface EstadoSt {
+  enCurso: ActualizacionSt | null;
+  ultima: ActualizacionSt | null;
+  version: string | null;
+}
+
+/* La configuración: con códigos y nombres, como el G12 (los ids de Ripley van aparte) */
+export interface TiendaCfgSt {
+  codigo: string;
+  nombre: string;
+  agendaRecepcion: string;
+  origen: string;
+  agendaTransferencia: string;
+  region: string;
+  provincia: string;
+  distrito: string;
+  recepcionDesde: number | null;
+}
+export interface GrupoCfgSt {
+  nombre: string;
+  recepcionDesde: number | null;
+  tiendas: TiendaCfgSt[];
+}
+export interface BloqueoSt {
+  codigo: string;
+  tipo: "inventario" | "feriado";
+  desde: string;
+  hasta: string;
+  nota?: string | null;
+}
+export interface ConfiguracionSt {
+  version: 2;
+  grupoLeadtimeId: string | null;
+  semanas: number;
+  simulacion: { almacen: string; sku: string; metodo: string; servicio: string; canal: string } | null;
+  bloqueos: BloqueoSt[];
+  grupos: GrupoCfgSt[];
+}
+export interface LecturaConfigSt {
+  pais: string;
+  configuracion: ConfiguracionSt;
+  actualizadoPor: string | null;
+  actualizadoEn: string | null;
+  gruposLeadtime: { id: string; nombre: string }[];
+  ids: { tiendas: number; conIds: number; porConsultar: number };
+}
+
+export const reporteSt = {
+  ver: (pais: Pais) => api.get<{ reporte: ReporteSt | null }>("/reportes/st", { pais }),
+  estado: (pais: Pais) => api.get<EstadoSt>("/reportes/st/estado", { pais }),
+  actualizar: (pais: Pais) => api.post<ActualizacionSt>("/reportes/st/actualizaciones", {}, { params: { pais } }),
+  cancelar: (pais: Pais, id: string) => api.post<unknown>(`/reportes/st/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
+  configuracion: (pais: Pais) => api.get<LecturaConfigSt>("/reportes/st/configuracion", { pais }),
+  /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */
+  guardar: (pais: Pais, c: ConfiguracionSt, version: string | null, forzar = false) =>
+    api.put<{ actualizadoEn: string; grupos: number; tiendas: number }>("/reportes/st/configuracion", c, {
+      params: { pais, version: !forzar ? (version ?? undefined) : undefined, forzar: forzar ? "true" : undefined },
+    }),
+  exportar: (pais: Pais, c: ConfiguracionSt) => descargar("POST", "/reportes/st/configuracion/exportar", { params: { pais }, body: c }, `Reporte-ST-configuracion-${pais}.xlsx`),
+  importar: (pais: Pais, archivo: File) => {
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    return api.subir<{ configuracion: ConfiguracionSt; errores: string[] }>("/reportes/st/configuracion/importar", datos, { params: { pais } });
+  },
+  olvidarIds: (pais: Pais) => api.post<{ olvidados: number }>("/reportes/st/ids/olvidar", {}, { params: { pais } }),
+};
+
 /* ───────── Configuración: servicios por OPL ───────── */
 
 export interface ServicioOpl {
