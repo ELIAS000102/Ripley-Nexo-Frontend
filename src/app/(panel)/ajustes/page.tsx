@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Interruptor, Segmento } from "@/componentes/controles";
 import { Icono, type NombreIcono } from "@/componentes/icono";
+import { Marca } from "@/componentes/marca";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
@@ -14,7 +15,8 @@ import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Pe
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
 import { fechaNovedad, NOVEDADES, VERSION } from "@/lib/novedades";
-import { avisoSistema, pedirPermiso, sonar, usePermisoSistema, usePreferenciasAvisos, type PermisoSistema } from "@/lib/avisos-monitoreo";
+import { avisoSistema, pedirPermiso, SONIDOS, sonar, usePermisoSistema, usePreferenciasAvisos, type IdSonido, type PermisoSistema, type PreferenciasAvisos, type Volumen } from "@/lib/avisos-monitoreo";
+import type { NivelMonitorG12 } from "@/lib/api/rutas";
 
 /*
  * Ajustes, con la forma de siempre de una página de configuración: un índice
@@ -360,9 +362,10 @@ function SeccionAvisos() {
           </ol>
         </div>
       )}
-      <Fila titulo="Sonido" texto="Unas notas cortas cuando se abre una alerta o sube de nivel, y en cada recordatorio.">
+      <Fila titulo="Sonido" texto="Suena cuando se abre una alerta o sube de nivel, y en cada recordatorio. Cuanto más grave la alerta, más veces se repite.">
         <Interruptor etiqueta="Sonido" activo={prefs.sonido} onCambio={(v) => guardar({ sonido: v })} />
       </Fila>
+      {prefs.sonido && <CatalogoSonidos tono={prefs.tono} volumen={prefs.volumen} onCambio={guardar} />}
       <Fila titulo="Recordar cada" texto="Mientras una alerta siga sin «Enterado», se vuelve a avisar. «Enterado» la calla hasta que suba de nivel.">
         <Segmento opciones={CADA} valor={String(prefs.recordatorio)} onCambio={(v) => guardar({ recordatorio: Number(v) })} etiqueta="Recordar cada" />
       </Fila>
@@ -373,6 +376,87 @@ function SeccionAvisos() {
         </button>
       </Fila>
     </Seccion>
+  );
+}
+
+/** El catálogo de sonidos: elegir uno lo hace sonar; abajo, el volumen y cómo suena en cada nivel */
+const VOLUMENES: { valor: Volumen; texto: string }[] = [
+  { valor: "bajo", texto: "Bajo" },
+  { valor: "medio", texto: "Medio" },
+  { valor: "alto", texto: "Alto" },
+];
+const NIVELES: { nivel: NivelMonitorG12; texto: string }[] = [
+  { nivel: "vigilancia", texto: "Vigilancia" },
+  { nivel: "critico", texto: "Crítico" },
+  { nivel: "lleno", texto: "Lleno" },
+];
+function CatalogoSonidos({ tono, volumen, onCambio }: { tono: IdSonido; volumen: Volumen; onCambio: (p: Partial<PreferenciasAvisos>) => void }) {
+  const [sonando, setSonando] = useState<string | null>(null);
+  const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const escuchar = (id: IdSonido, nivel: NivelMonitorG12 = "vigilancia", vol = volumen) => {
+    sonar(nivel, { tono: id, volumen: vol });
+    setSonando(`${id}:${nivel}`);
+    clearTimeout(reloj.current);
+    const veces = nivel === "lleno" ? 3 : nivel === "critico" ? 2 : 1;
+    reloj.current = setTimeout(() => setSonando(null), (SONIDOS[id].largo + 0.12) * veces * 1000 + 300);
+  };
+  useEffect(() => () => clearTimeout(reloj.current), []);
+
+  return (
+    <div className="aj-sonidos-caja">
+      <div className="aj-sonidos" role="radiogroup" aria-label="Sonido de las alertas">
+        {(Object.keys(SONIDOS) as IdSonido[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={tono === id}
+            className={`aj-sonido${sonando?.startsWith(`${id}:`) ? " sonando" : ""}`}
+            onClick={() => {
+              onCambio({ tono: id });
+              escuchar(id);
+            }}
+          >
+            <span className="aj-sonido-ondas" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="aj-sonido-texto">
+              <b>{SONIDOS[id].nombre}</b>
+              <small>{SONIDOS[id].descripcion}</small>
+            </span>
+            <span className="aj-sonido-radio" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <div className="aj-sonidos-pie">
+        <div className="aj-sonidos-grupo">
+          <span>Volumen</span>
+          <Segmento
+            etiqueta="Volumen"
+            valor={volumen}
+            opciones={VOLUMENES}
+            onCambio={(v) => {
+              onCambio({ volumen: v });
+              escuchar(tono, "vigilancia", v);
+            }}
+          />
+        </div>
+        <div className="aj-sonidos-grupo">
+          <span>Escuchar en</span>
+          <div className="aj-sonidos-niveles">
+            {NIVELES.map((n) => (
+              <button key={n.nivel} type="button" className={`btn secundario chico nivel-${n.nivel}${sonando === `${tono}:${n.nivel}` ? " sonando" : ""}`} onClick={() => escuchar(tono, n.nivel)}>
+                <i aria-hidden="true" />
+                {n.texto}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -526,18 +610,72 @@ function SeccionSesion({ perfil }: { perfil?: Perfil }) {
 
 /* ───────── Acerca de Nexo ───────── */
 
+/** "5 novedades y 3 mejoras" */
+function resumenCambios(cambios: { tipo: string }[]) {
+  const cuenta = (t: string) => cambios.filter((c) => c.tipo === t).length;
+  const partes = [
+    [cuenta("nuevo"), "novedad", "novedades"],
+    [cuenta("mejora"), "mejora", "mejoras"],
+    [cuenta("arreglo"), "corrección", "correcciones"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, uno, varios]) => `${n} ${n === 1 ? uno : varios}`);
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}` : (partes[0] ?? "—");
+}
+
 function SeccionAcerca() {
   const ultima = NOVEDADES[0];
+  const primera = NOVEDADES[NOVEDADES.length - 1];
+  const destacados = ultima.cambios.slice(0, 4);
   return (
-    <Seccion id="acerca" titulo="Acerca de Nexo" texto="La versión del panel sube con cada mejora que se publica.">
-      <Fila titulo="Versión" texto={`${ultima.titulo} · ${fechaNovedad(ultima.fecha)}`}>
-        <span className="aj-version">
-          <b>v{VERSION}</b>
-          <Link href={`/notificaciones?ver=novedades&version=${VERSION}`} className="btn secundario chico">
-            Ver novedades
-          </Link>
-        </span>
-      </Fila>
+    <Seccion id="acerca" titulo="Acerca de Nexo" texto="La versión que usas y lo que trae. Sube cada vez que se publica una mejora.">
+      <div className="aj-acerca">
+        <div className="aj-acerca-id">
+          <Marca variante="simbolo" alto={48} clase="aj-acerca-logo" />
+          <div className="aj-acerca-nombre">
+            <b>Ripley Nexo</b>
+            <span>Capacidades, reportes y monitoreo de la operación</span>
+          </div>
+          <span className="aj-acerca-v">v{VERSION}</span>
+        </div>
+        <dl className="aj-acerca-datos">
+          <div>
+            <dt>Publicada</dt>
+            <dd>{fechaNovedad(ultima.fecha)}</dd>
+          </div>
+          <div>
+            <dt>En esta versión</dt>
+            <dd>{resumenCambios(ultima.cambios)}</dd>
+          </div>
+          <div>
+            <dt>Historial</dt>
+            <dd>
+              {NOVEDADES.length} versiones desde el {fechaNovedad(primera.fecha)}
+            </dd>
+          </div>
+        </dl>
+        <div className="aj-acerca-nuevo">
+          <div className="aj-acerca-nuevo-cab">
+            <div>
+              <span className="aj-acerca-etiqueta">Lo nuevo en la {VERSION}</span>
+              <b>{ultima.titulo}</b>
+            </div>
+            <Link href={`/notificaciones?ver=novedades&version=${VERSION}`} className="btn secundario chico">
+              Ver todas las novedades
+              <Icono nombre="derecha" />
+            </Link>
+          </div>
+          <ul>
+            {destacados.map((c) => (
+              <li key={c.titulo} className={c.tipo}>
+                <b>{c.titulo}</b>
+                <span>{c.texto}</span>
+              </li>
+            ))}
+          </ul>
+          {ultima.cambios.length > destacados.length && <p className="aj-acerca-mas">Y {ultima.cambios.length - destacados.length} cambios más en esta versión.</p>}
+        </div>
+      </div>
     </Seccion>
   );
 }

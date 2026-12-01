@@ -8,7 +8,7 @@ import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
 import { notificaciones, type Aviso } from "@/lib/api/rutas";
 import { anclaAviso, anclaNovedad, etiquetaAviso, tonoAviso } from "@/lib/avisos";
-import { fechaNovedad, marcarNovedadesVistas, NOVEDADES, useNovedadesSinVer, VERSION, type TipoCambio } from "@/lib/novedades";
+import { fechaNovedad, marcarNovedadesVistas, NOVEDADES, novedadesSinVer, useNovedadesSinVer, VERSION, type TipoCambio } from "@/lib/novedades";
 
 /*
  * Notificaciones: no está en el menú, se llega desde la campana («Ver todo» o
@@ -225,43 +225,102 @@ function Avisos({ consulta, destino }: { consulta: UseQueryResult<ListaAvisos>; 
 
 /* ───────── Novedades ───────── */
 
-const TIPO: Record<TipoCambio, string> = { nuevo: "Nuevo", mejora: "Mejora", arreglo: "Arreglo" };
+const GRUPOS: { tipo: TipoCambio; titulo: string }[] = [
+  { tipo: "nuevo", titulo: "Novedades" },
+  { tipo: "mejora", titulo: "Mejoras" },
+  { tipo: "arreglo", titulo: "Correcciones" },
+];
+const formatoCorto = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const fechaCorta = (iso: string) => formatoCorto.format(new Date(`${iso}T00:00:00Z`)).replace(".", "");
 
+/**
+ * Las versiones como notas de publicación: a la izquierda el índice (marca la
+ * que se está leyendo); a la derecha una línea de tiempo, de la más nueva a la
+ * primera, con los cambios agrupados en novedades, mejoras y correcciones.
+ */
 function Novedades({ destino }: { destino: string }) {
-  const sinVer = useNovedadesSinVer();
   // Lo que había sin ver al entrar sigue marcado mientras se mira
-  const [nuevas] = useState(() => new Set(sinVer.map((n) => n.version)));
+  const [nuevas] = useState(() => new Set(novedadesSinVer().map((n) => n.version)));
+  const [activa, setActiva] = useState(NOVEDADES[0].version);
   useEffect(() => {
     marcarNovedadesVistas();
   }, []);
   useIrAlDestino(destino, true);
 
+  useEffect(() => {
+    const obs = new IntersectionObserver(
+      (entradas) => {
+        const vista = entradas.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (vista) setActiva(vista.target.getAttribute("data-version") ?? NOVEDADES[0].version);
+      },
+      { rootMargin: "-90px 0px -60% 0px" },
+    );
+    document.querySelectorAll(".nov-version").forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+
+  const ir = (version: string) => document.getElementById(anclaNovedad(version))?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   return (
-    <ol className="ntf-novedades" aria-label="Novedades de Nexo">
-      {NOVEDADES.map((n, i) => (
-        <li key={n.version} id={anclaNovedad(n.version)} className={`bloque ntf-version${i === 0 ? " actual" : ""}`}>
-          <div className="ntf-version-lado">
-            <span className="ntf-version-n">v{n.version}</span>
-            <time dateTime={n.fecha}>{fechaNovedad(n.fecha)}</time>
-            {i === 0 && <span className="etiqueta primaria">Actual</span>}
-          </div>
-          <div className="ntf-version-cuerpo">
-            <h2>
-              {n.titulo}
-              {nuevas.has(n.version) && <span className="ntf-nueva">Nueva</span>}
-            </h2>
-            {n.resumen && <p className="ntf-resumen">{n.resumen}</p>}
-            <ul className="ntf-cambios">
-              {n.cambios.map((c) => (
-                <li key={c.texto}>
-                  <span className={`ntf-cambio-tipo ${c.tipo}`}>{TIPO[c.tipo]}</span>
-                  <span>{c.texto}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <div className="nov">
+      <nav className="nov-indice" aria-label="Versiones">
+        <span className="nov-indice-titulo">Versiones</span>
+        {NOVEDADES.map((n) => (
+          <a
+            key={n.version}
+            href={`#${anclaNovedad(n.version)}`}
+            aria-current={activa === n.version ? "true" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              ir(n.version);
+            }}
+          >
+            <span className="nov-indice-v">{n.version}</span>
+            <span className="nov-indice-f">{fechaCorta(n.fecha)}</span>
+            {nuevas.has(n.version) && <i className="nov-indice-nueva" title="Nueva para ti" />}
+          </a>
+        ))}
+      </nav>
+
+      <ol className="nov-linea" aria-label="Novedades de Nexo">
+        {NOVEDADES.map((n, i) => (
+          <li key={n.version} id={anclaNovedad(n.version)} data-version={n.version} className={`nov-version${i === 0 ? " actual" : ""}`}>
+            <span className="nov-nodo" aria-hidden="true" />
+            <article className="bloque nov-tarjeta">
+              <header className="nov-cab">
+                <div className="nov-meta">
+                  <span className="nov-v">v{n.version}</span>
+                  {i === 0 && <span className="nov-chip actual">Última versión</span>}
+                  {nuevas.has(n.version) && <span className="nov-chip nueva">Nueva para ti</span>}
+                  <time dateTime={n.fecha}>{fechaNovedad(n.fecha)}</time>
+                </div>
+                <h2>{n.titulo}</h2>
+                <p>{n.resumen}</p>
+              </header>
+              {GRUPOS.map((g) => {
+                const lista = n.cambios.filter((c) => c.tipo === g.tipo);
+                if (!lista.length) return null;
+                return (
+                  <section key={g.tipo} className={`nov-grupo ${g.tipo}`} aria-label={g.titulo}>
+                    <h3>
+                      {g.titulo}
+                      <span>{lista.length}</span>
+                    </h3>
+                    <ul>
+                      {lista.map((c) => (
+                        <li key={c.titulo}>
+                          <b>{c.titulo}</b>
+                          <p>{c.texto}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </article>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

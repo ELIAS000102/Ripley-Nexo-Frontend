@@ -16,13 +16,16 @@ export interface PreferenciasAvisos {
   /** Avisos de Windows (o del sistema) cuando Nexo no está a la vista */
   sistema: boolean;
   sonido: boolean;
+  /** Cuál del catálogo de sonidos */
+  tono: IdSonido;
+  volumen: Volumen;
   /** Cada cuántos minutos se recuerda una alerta sin «Enterado» (0: nunca) */
   recordatorio: number;
 }
 const PREFS = "ripley-track:avisos-monitoreo";
 const ENTERADOS = "ripley-track:g12-enterados";
 const AVISADOS = "ripley-track:g12-avisados";
-const POR_DEFECTO: PreferenciasAvisos = { sistema: true, sonido: true, recordatorio: 10 };
+const POR_DEFECTO: PreferenciasAvisos = { sistema: true, sonido: true, tono: "campanilla", volumen: "medio", recordatorio: 10 };
 const CAMBIO = "ripley-track:avisos-cambio";
 
 function leer<T>(clave: string, defecto: T): T {
@@ -93,29 +96,128 @@ export function reclamarAviso(clave: string, ventana: number): boolean {
   return true;
 }
 
-/* ───────── El sonido: dos o tres notas cortas, sin archivos ───────── */
+/* ───────── Los sonidos: sintetizados al momento, sin archivos ───────── */
+
+/*
+ * Cada sonido es una pequeña frase. Cuanto más grave la alerta, más veces se
+ * repite: vigilancia una, crítico dos, lleno tres (y un poco más fuerte).
+ */
+export type IdSonido = "campanilla" | "marimba" | "pulso" | "gota" | "digital" | "sirena";
+export type Volumen = "bajo" | "medio" | "alto";
+const GANANCIA: Record<Volumen, number> = { bajo: 0.08, medio: 0.18, alto: 0.32 };
+
+type Nota = { f: number; en: number; dura: number; forma?: OscillatorType; hasta?: number; arm?: number };
+export const SONIDOS: Record<IdSonido, { nombre: string; descripcion: string; notas: Nota[]; largo: number }> = {
+  campanilla: {
+    nombre: "Campanilla",
+    descripcion: "Dos toques claros, como un timbre de mostrador.",
+    notas: [
+      { f: 1318, en: 0, dura: 0.9, arm: 2.76 },
+      { f: 1046, en: 0.16, dura: 1.1, arm: 2.76 },
+    ],
+    largo: 0.7,
+  },
+  marimba: {
+    nombre: "Marimba",
+    descripcion: "Tres notas de madera que suben. Suave, para oficina.",
+    notas: [
+      { f: 523, en: 0, dura: 0.35, arm: 4 },
+      { f: 659, en: 0.12, dura: 0.35, arm: 4 },
+      { f: 784, en: 0.24, dura: 0.5, arm: 4 },
+    ],
+    largo: 0.6,
+  },
+  pulso: {
+    nombre: "Pulso",
+    descripcion: "Dos pitidos cortos y firmes. Se oye bien con ruido.",
+    notas: [
+      { f: 880, en: 0, dura: 0.12, forma: "triangle" },
+      { f: 880, en: 0.18, dura: 0.12, forma: "triangle" },
+    ],
+    largo: 0.45,
+  },
+  gota: {
+    nombre: "Gota",
+    descripcion: "Un «blup» corto que cae. Discreto.",
+    notas: [{ f: 1400, hasta: 420, en: 0, dura: 0.22 }],
+    largo: 0.35,
+  },
+  digital: {
+    nombre: "Digital",
+    descripcion: "Tres destellos agudos, como un reloj electrónico.",
+    notas: [
+      { f: 1760, en: 0, dura: 0.06, forma: "square" },
+      { f: 1760, en: 0.1, dura: 0.06, forma: "square" },
+      { f: 2093, en: 0.2, dura: 0.09, forma: "square" },
+    ],
+    largo: 0.45,
+  },
+  sirena: {
+    nombre: "Sirena",
+    descripcion: "Un tono que sube y baja. El más insistente.",
+    notas: [
+      { f: 620, hasta: 980, en: 0, dura: 0.32, forma: "triangle" },
+      { f: 980, hasta: 620, en: 0.32, dura: 0.32, forma: "triangle" },
+    ],
+    largo: 0.75,
+  },
+};
 
 let audio: AudioContext | null = null;
-export async function sonar(nivel: NivelMonitorG12) {
+/**
+ * El navegador solo deja sonar una página después de que la persona la toca.
+ * Se llama en el primer clic o tecla: a partir de ahí las alertas suenan aunque
+ * lleguen con Nexo en segundo plano.
+ */
+export function desbloquearAudio() {
   try {
     audio ??= new AudioContext();
-    if (audio.state === "suspended") await audio.resume();
-    const notas = nivel === "lleno" ? [988, 784, 988] : nivel === "critico" ? [880, 660] : [660];
-    notas.forEach((f, i) => {
-      const o = audio!.createOscillator();
-      const g = audio!.createGain();
-      const t = audio!.currentTime + i * 0.2;
-      o.type = "sine";
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-      o.connect(g).connect(audio!.destination);
-      o.start(t);
-      o.stop(t + 0.2);
-    });
+    if (audio.state === "suspended") void audio.resume();
   } catch {
-    // Sin permiso para sonar (el navegador lo pide tras un clic): se avisa igual, en silencio
+    /* sin audio */
+  }
+}
+export const audioListo = () => audio?.state === "running";
+
+function tocar(id: IdSonido, veces: number, ganancia: number) {
+  const ctx = audio!;
+  const sonido = SONIDOS[id] ?? SONIDOS.campanilla;
+  const salida = ctx.createGain();
+  salida.gain.value = ganancia;
+  salida.connect(ctx.destination);
+  for (let v = 0; v < veces; v++) {
+    const base = ctx.currentTime + 0.02 + v * (sonido.largo + 0.12);
+    for (const n of sonido.notas) {
+      const t = base + n.en;
+      const parciales: [number, number][] = n.arm ? [[n.f, 1], [n.f * n.arm, 0.25]] : [[n.f, 1]];
+      for (const [f, peso] of parciales) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = n.forma ?? "sine";
+        o.frequency.setValueAtTime(f, t);
+        if (n.hasta) o.frequency.exponentialRampToValueAtTime(n.hasta * (f / n.f), t + n.dura);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(peso * (n.forma === "square" ? 0.35 : 1), t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + n.dura);
+        o.connect(g).connect(salida);
+        o.start(t);
+        o.stop(t + n.dura + 0.05);
+      }
+    }
+  }
+}
+
+/** Suena la alerta con el sonido y el volumen elegidos */
+export async function sonar(nivel: NivelMonitorG12, eleccion?: { tono?: IdSonido; volumen?: Volumen }) {
+  try {
+    desbloquearAudio();
+    if (audio!.state === "suspended") await audio!.resume();
+    const prefs = preferenciasAvisos();
+    const veces = nivel === "lleno" ? 3 : nivel === "critico" ? 2 : 1;
+    const ganancia = GANANCIA[eleccion?.volumen ?? prefs.volumen] * (nivel === "lleno" ? 1.25 : 1);
+    tocar(eleccion?.tono ?? prefs.tono, veces, ganancia);
+  } catch {
+    // Sin permiso para sonar (falta un clic en la página): se avisa igual, en silencio
   }
 }
 

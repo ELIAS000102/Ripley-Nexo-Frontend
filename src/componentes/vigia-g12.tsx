@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { useNotificar } from "./notas";
 import { NIVEL_MONITOR, rangoNivel } from "./g12/monitoreo";
 import { ApiError } from "@/lib/api/cliente";
 import { g12, type AlertaG12, type MonitoreoG12, type NivelMonitorG12 } from "@/lib/api/rutas";
-import { avisoSistema, marcarEnterado, marcarFavicon, marcarTitulo, pedirPermiso, permisoSistema, preferenciasAvisos, reclamarAviso, registroAvisos, sonar, useEnterados, usePermisoSistema } from "@/lib/avisos-monitoreo";
+import { avisoSistema, desbloquearAudio, marcarEnterado, marcarFavicon, marcarTitulo, pedirPermiso, permisoSistema, preferenciasAvisos, reclamarAviso, registroAvisos, sonar, useEnterados, usePermisoSistema, usePreferenciasAvisos } from "@/lib/avisos-monitoreo";
 
 /*
  * El vigía del monitoreo de capacidad del G12, en todo Nexo.
@@ -135,6 +135,21 @@ export function VigiaG12Provider({ children }: { children: ReactNode }) {
   }, [nivel]);
   useEffect(() => () => marcarTitulo(null), []);
 
+  // El navegador no deja sonar hasta el primer toque en la página: con él queda listo
+  useEffect(() => {
+    const quitar = () => {
+      removeEventListener("pointerdown", listo);
+      removeEventListener("keydown", listo);
+    };
+    const listo = () => {
+      desbloquearAudio();
+      quitar();
+    };
+    addEventListener("pointerdown", listo);
+    addEventListener("keydown", listo);
+    return quitar;
+  }, []);
+
   // Los botones del aviso del sistema llegan desde el service worker
   useEffect(() => {
     registroAvisos();
@@ -195,4 +210,101 @@ export function MarcaMenuG12() {
   const { nivel, pendientes } = useVigiaG12();
   if (!nivel) return null;
   return <i className={`menu-alerta ${nivel}${pendientes.length ? " pendiente" : ""}`} title={`Monitoreo de capacidad: ${NIVEL_MONITOR[nivel].toLowerCase()}`} />;
+}
+
+/* ───────── Nexo pide el permiso de los avisos por sí mismo ───────── */
+
+const POSPUESTO = "ripley-track:permisos-pospuesto";
+const POSPONER = 3 * 24 * 3600_000;
+const pospuestoHasta = () => {
+  try {
+    return Number(localStorage.getItem(POSPUESTO) ?? 0);
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Una tarjeta, arriba a la derecha, cuando a este navegador le falta el permiso
+ * para los avisos de Windows: «Activar avisos» lo pide (el navegador solo lo
+ * pregunta tras un clic). Si ya está bloqueado, explica cómo abrirlo. «Ahora
+ * no» la guarda tres días; en Ajustes se puede activar cuando se quiera.
+ */
+export function PermisosMonitoreo() {
+  const notificar = useNotificar();
+  const [prefs] = usePreferenciasAvisos();
+  const permiso = usePermisoSistema();
+  const [visible, setVisible] = useState(false);
+  const [pasos, setPasos] = useState(false);
+  const [pidiendo, setPidiendo] = useState(false);
+
+  // Aparece unos segundos después de entrar, no de golpe al cargar
+  useEffect(() => {
+    if (pospuestoHasta() > Date.now()) return;
+    const t = setTimeout(() => setVisible(true), 2500);
+    return () => clearTimeout(t);
+  }, []);
+
+  const falta = prefs.sistema && (permiso === "default" || permiso === "denied");
+  if (!visible || !falta) return null;
+  const bloqueado = permiso === "denied";
+
+  const posponer = () => {
+    localStorage.setItem(POSPUESTO, String(Date.now() + POSPONER));
+    setVisible(false);
+  };
+  const activar = async () => {
+    setPidiendo(true);
+    desbloquearAudio();
+    const p = await pedirPermiso();
+    setPidiendo(false);
+    if (p !== "granted") return setPasos(true);
+    if (prefs.sonido) sonar("vigilancia");
+    await avisoSistema("Avisos activados", "Así te llegará una alerta de DD Lima cuando no estés mirando Nexo.", { insistente: false, alertas: [], prueba: true }).catch(() => false);
+    notificar("Avisos del monitoreo activados", "Puedes cambiar el sonido y los recordatorios en Ajustes.", "bien");
+  };
+
+  return (
+    <aside className={`permisos-mon${bloqueado ? " bloqueado" : ""}`} role="dialog" aria-labelledby="permisos-mon-t">
+      <span className="permisos-mon-icono" aria-hidden="true">
+        <Icono nombre="campana" />
+      </span>
+      <div className="permisos-mon-cuerpo">
+        <b id="permisos-mon-t">{bloqueado ? "Los avisos de Nexo están bloqueados" : "Activa los avisos del monitoreo"}</b>
+        <p>
+          {bloqueado
+            ? "El navegador no deja que Nexo te avise fuera de esta pestaña. Si DD Lima se llena mientras trabajas en Excel, no te enterarás."
+            : "Así te enteras cuando DD Lima se esté llenando, aunque estés en Excel o en otra pestaña. El navegador te pedirá permiso una sola vez."}
+        </p>
+        {bloqueado && pasos && (
+          <ol className="permisos-mon-pasos">
+            <li>Pulsa el icono a la izquierda de la dirección de la página.</li>
+            <li>
+              En <b>Notificaciones</b>, elige <b>Permitir</b>.
+            </li>
+            <li>Vuelve a Nexo: esta tarjeta se cierra sola.</li>
+          </ol>
+        )}
+        <div className="permisos-mon-botones">
+          {bloqueado ? (
+            !pasos && (
+              <button type="button" className="btn primario chico" onClick={() => setPasos(true)}>
+                Cómo desbloquearlos
+              </button>
+            )
+          ) : (
+            <button type="button" className="btn primario chico" disabled={pidiendo} onClick={activar}>
+              {pidiendo ? "Esperando permiso…" : "Activar avisos"}
+            </button>
+          )}
+          <button type="button" className="btn fantasma chico" onClick={posponer}>
+            Ahora no
+          </button>
+        </div>
+      </div>
+      <button type="button" className="btn icono fantasma chico permisos-mon-cerrar" aria-label="Cerrar" onClick={posponer}>
+        <Icono nombre="cerrar" />
+      </button>
+    </aside>
+  );
 }

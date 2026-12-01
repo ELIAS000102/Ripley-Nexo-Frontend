@@ -15,58 +15,76 @@ import { useSyncExternalStore } from "react";
  */
 
 export type TipoCambio = "nuevo" | "mejora" | "arreglo";
+export interface Cambio {
+  tipo: TipoCambio;
+  /** Qué cambió, en pocas palabras */
+  titulo: string;
+  /** Qué significa para quien usa Nexo, en una o dos frases */
+  texto: string;
+}
 export interface Novedad {
   version: string;
   /** YYYY-MM-DD */
   fecha: string;
   titulo: string;
-  resumen?: string;
-  cambios: { tipo: TipoCambio; texto: string }[];
+  /** Por qué importa esta versión, en una frase */
+  resumen: string;
+  cambios: Cambio[];
 }
 
+/*
+ * Cómo escribirlas: para quien opera, no para quien programa. El título dice
+ * qué cambió; el texto, qué puedes hacer ahora o qué notarás. Sin nombres
+ * internos, sin «se ha implementado»: «ahora puedes…», «ya no…».
+ */
 export const NOVEDADES: Novedad[] = [
   {
     version: "1.3.0",
     fecha: "2026-12-01",
-    titulo: "Notificaciones y avisos del monitoreo en todo Nexo",
-    resumen: "Las alertas de capacidad del G12 te encuentran estés donde estés, y la campana tiene su propia página.",
+    titulo: "Las alertas del G12 te encuentran donde estés",
+    resumen: "Ya no hace falta tener el G12 abierto para saber que Despacho a domicilio Lima se está llenando.",
     cambios: [
-      { tipo: "nuevo", texto: "Página de Notificaciones: tus avisos completos y las novedades de cada versión. Se abre desde la campana con «Ver todo» o pulsando un aviso." },
-      { tipo: "nuevo", texto: "Las alertas de DD Lima se ven en cualquier apartado: un aviso fijo en la barra de arriba y una marca en «G12» del menú, con «Enterado» para dejar de insistir." },
-      { tipo: "nuevo", texto: "Si estás en otra pestaña o en otro programa, la pestaña de Nexo cambia de título e icono y sale un aviso de Windows con «Ver G12» y «Enterado»." },
-      { tipo: "nuevo", texto: "Ajustes › Avisos del monitoreo: avisos de Windows, sonido y cada cuánto recordar una alerta. También enseña la versión de Nexo." },
-      { tipo: "mejora", texto: "El Excel de carga consulta el G12 cada 15 minutos aunque no haya alerta, y cada 2 mientras vigila. Los totales (PQT Lima total) ya no alertan." },
-      { tipo: "mejora", texto: "El chat con Nora queda solo para conversar: los avisos salen de su lista." },
+      { tipo: "nuevo", titulo: "Alerta en la barra superior", texto: "Cuando un módulo de DD Lima pasa el 90 %, lo ves arriba en cualquier apartado de Nexo. «Enterado» lo silencia hasta que suba de nivel." },
+      { tipo: "nuevo", titulo: "Avisos de Windows", texto: "Si estás en Excel o en otra pestaña, la alerta aparece en la esquina de la pantalla y la pestaña de Nexo cambia de título e icono." },
+      { tipo: "nuevo", titulo: "Nexo pide los permisos por ti", texto: "La primera vez te muestra una tarjeta para activar los avisos en un clic, y te explica cómo desbloquearlos si el navegador los tenía bloqueados." },
+      { tipo: "nuevo", titulo: "Elige cómo suena", texto: "En Ajustes hay seis sonidos para las alertas, con volumen y vista previa por nivel: vigilancia, crítico y lleno." },
+      { tipo: "nuevo", titulo: "Página de notificaciones", texto: "En la campana, «Ver todo» abre tus avisos completos y lo nuevo de cada versión." },
+      { tipo: "mejora", titulo: "Medición constante", texto: "El Excel de carga revisa el G12 cada 15 minutos aunque no haya alertas, y cada 2 mientras haya una abierta." },
+      { tipo: "mejora", titulo: "Sin falsas alarmas por totales", texto: "La fila PQT Lima total ya no dispara alertas: solo cuentan los módulos." },
+      { tipo: "mejora", titulo: "Nora, solo para conversar", texto: "Los avisos de rutinas dejan de mezclarse con tus chats." },
     ],
   },
   {
     version: "1.2.0",
     fecha: "2026-11-30",
     titulo: "Simulación, Lead time y Atajos",
+    resumen: "Tres herramientas para planificar entregas sin salir de Nexo.",
     cambios: [
-      { tipo: "nuevo", texto: "Simulación: cuándo llegaría un pedido, con las fechas agrupadas por tipo de servicio y el recorrido del paquete hasta el destino." },
-      { tipo: "nuevo", texto: "Lead time: los grupos del país con sus matrices y mallas, y el lead time de todo el grupo para una fecha de venta." },
-      { tipo: "nuevo", texto: "Atajos: consultas guardadas (como «BT LIMA» con sus OPL y zonas) que se ejecutan en un clic." },
+      { tipo: "nuevo", titulo: "Simulación de entregas", texto: "Indica producto, destino y fecha de venta, y ves qué días podría llegar el pedido con cada tipo de servicio." },
+      { tipo: "nuevo", titulo: "Lead time", texto: "Consulta los tiempos de cada grupo de tiendas para una fecha de venta, con sus matrices y mallas." },
+      { tipo: "nuevo", titulo: "Atajos", texto: "Guarda las consultas que repites a diario, como «BT LIMA» con sus OPL y zonas, y ejecútalas en un clic." },
     ],
   },
   {
     version: "1.1.0",
     fecha: "2026-11-30",
-    titulo: "Monitoreo de capacidad del G12",
+    titulo: "El G12 vigila la capacidad de DD Lima",
+    resumen: "El reporte G12 empieza a avisar antes de que un módulo se quede sin cupo.",
     cambios: [
-      { tipo: "nuevo", texto: "El G12 vigila la capacidad de Despacho a domicilio Lima: avisa al 90 % y pide los datos al Excel de carga cada 2 minutos." },
-      { tipo: "mejora", texto: "«Copiar como imagen» sale cuadrado y con las fuentes de Nexo en los reportes de CDs, G12 y solicitudes." },
+      { tipo: "nuevo", titulo: "Monitoreo de capacidad", texto: "Al llegar al 90 %, el G12 marca el módulo y pide datos frescos al Excel de carga cada 2 minutos hasta que baje." },
+      { tipo: "mejora", titulo: "Capturas bien encuadradas", texto: "«Copiar como imagen» sale completo y con la tipografía de Nexo en los reportes de CDs, G12 y solicitudes." },
     ],
   },
   {
     version: "1.0.0",
     fecha: "2026-11-27",
-    titulo: "Primera versión de Nexo",
+    titulo: "Nace Ripley Nexo",
+    resumen: "Capacidades, reportes y configuración de la operación en una sola herramienta.",
     cambios: [
-      { tipo: "nuevo", texto: "Capacidades de picking, despacho, recepción y transferencia por tienda." },
-      { tipo: "nuevo", texto: "Reportes de centros de distribución y G12." },
-      { tipo: "nuevo", texto: "Configuración de servicios por OPL, activación masiva y transferencias." },
-      { tipo: "nuevo", texto: "Chat con Nora, que consulta y, con tu permiso, cambia capacidades." },
+      { tipo: "nuevo", titulo: "Capacidades", texto: "Consulta y ajusta picking, despacho, recepción y transferencia por tienda y por día, uno a uno o en grupo." },
+      { tipo: "nuevo", titulo: "Reportes", texto: "Centros de distribución y G12, listos para copiar como imagen y compartir." },
+      { tipo: "nuevo", titulo: "Configuración", texto: "Servicios por OPL, activación masiva y transferencias entre tiendas." },
+      { tipo: "nuevo", titulo: "Nora", texto: "Pregúntale por capacidades y agendas. Con tu permiso, también hace los cambios por ti." },
     ],
   },
 ];
@@ -100,11 +118,12 @@ export function versionMayor(a: string, b: string) {
  * Las novedades que esta persona aún no ha visto. Quien nunca miró ninguna
  * solo tiene pendiente la última: no se le enciende la campana con el historial.
  */
+const sinVerDesde = (vista: string | null) => (!vista ? NOVEDADES.slice(0, 1) : NOVEDADES.filter((n) => versionMayor(n.version, vista)));
 export function useNovedadesSinVer(): Novedad[] {
-  const vista = useSyncExternalStore(suscribir, leerVista, () => VERSION);
-  if (!vista) return NOVEDADES.slice(0, 1);
-  return NOVEDADES.filter((n) => versionMayor(n.version, vista));
+  return sinVerDesde(useSyncExternalStore(suscribir, leerVista, () => VERSION));
 }
+/** Lo mismo, leído en el momento (para quedarse con lo que había sin ver al entrar) */
+export const novedadesSinVer = () => sinVerDesde(leerVista());
 
 export function marcarNovedadesVistas() {
   if (leerVista() === VERSION) return;

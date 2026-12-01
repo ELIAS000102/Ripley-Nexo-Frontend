@@ -16,7 +16,7 @@ import { olvidarSesion } from "@/lib/api/sesion";
 import { buscarEnMenu, MENU } from "@/lib/menu";
 import { Marca } from "@/componentes/marca";
 import { Campana } from "@/componentes/campana";
-import { AvisoMonitoreo, MarcaMenuG12, VigiaG12Provider } from "@/componentes/vigia-g12";
+import { AvisoMonitoreo, MarcaMenuG12, PermisosMonitoreo, VigiaG12Provider } from "@/componentes/vigia-g12";
 
 /**
  * Todo lo que exige sesión. Sin sesión, a «Entrar» (y de vuelta aquí después).
@@ -119,6 +119,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
         <div className="contenido" key={ruta}>
           {children}
         </div>
+        <PermisosMonitoreo />
       </div>
     </div>
     </VigiaG12Provider>
