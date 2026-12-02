@@ -19,6 +19,7 @@ import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { ConfiguracionStVista } from "@/componentes/st/configuracion";
 import { SolicitudesSt } from "@/componentes/st/solicitudes";
+import { useMenuPicking } from "@/componentes/st/editar-picking";
 import {
   colorExcel,
   dePicking,
@@ -209,6 +210,13 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
       ? dePicking(r, tabla)
       : null;
   const cerrados = r ? diasCerrados(rp ?? r, tabla).size : 0;
+  // RT y DT: el clic derecho cambia el asignado o activa un día
+  const editar = useMenuPicking({
+    pais,
+    tabla: tabla === "pickingRt" || tabla === "pickingDt" ? tabla : null,
+    r: rp,
+    filtro,
+  });
 
   return (
     <>
@@ -390,6 +398,14 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
               r={r}
               picking={pestana === "st" ? undefined : (rp ?? false)}
             />
+            {editar.menu && !!rp?.grupos.length && (
+              <p className="st-pista">
+                <Icono nombre="info" />
+                Clic derecho en el día de una tienda para cambiar su asignado o
+                activarlo y desactivarlo; en la fecha de la columna, para
+                activarla en todas las tiendas.
+              </p>
+            )}
             <section
               className="bloque st-caja g12-entra"
               id="st-imagen"
@@ -415,6 +431,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                     vista={tabla}
                     filtro={filtro}
                     ocultarCerrados={!verCerrados}
+                    menu={editar.menu}
                   />
                 ) : pestana === "st" ? (
                   <div className="st-resumida">
@@ -438,6 +455,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                       filtro={filtro}
                       tabla={pestana === "rt" ? "pickingRt" : "pickingDt"}
                       ocultarCerrados={!verCerrados}
+                      menu={editar.menu}
                     />
                   </div>
                 )}
@@ -445,6 +463,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
             </section>
           </>
         ))}
+      {editar.vista}
     </>
   );
 }
@@ -484,6 +503,13 @@ function BarraEstado({
   // Sin reporte guardado, una parte sola no tiene con qué juntarse: se actualiza todo
   const sinReporte = !r;
   const u = e?.ultima;
+  // Un día de RT o DT cambiado desde el reporte después de la actualización
+  const editado = r?.editado && (
+    <span className="g12-estado-texto">
+      · {r.editado.tabla === "pickingRt" ? "RT" : "DT"} cambiado por{" "}
+      <b>{r.editado.por ?? "—"}</b> a las {hora(new Date(r.editado.en))}
+    </span>
+  );
   let estado: ReactNode;
   if (a)
     estado = (
@@ -527,6 +553,7 @@ function BarraEstado({
             ? ` · ${duracion(+new Date(u.fin) - +new Date(u.inicio))}`
             : ""}
         </span>
+        {editado}
         {errores > 0 && (
           <button
             type="button"
@@ -550,6 +577,7 @@ function BarraEstado({
         <span className="g12-estado-texto">
           por <b>{r.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(r.generado))}
         </span>
+        {editado}
       </>
     );
   else

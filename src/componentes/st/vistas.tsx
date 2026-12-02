@@ -21,6 +21,7 @@ import type {
 } from "@/lib/api/rutas";
 import { deIso, limpiar, nf } from "@/lib/formato";
 import { escala } from "@/lib/escala";
+import type { MenuPickingSt } from "@/componentes/st/editar-picking";
 
 /*
  * Las dos formas de ver el Reporte ST:
@@ -45,7 +46,7 @@ export function colorExcel(pct: number) {
         : 0;
   return `hsl(${tono}, 70%, 72%)`;
 }
-const diaSemana = (iso: string) =>
+export const diaSemana = (iso: string) =>
   deIso(iso).toLocaleDateString("es-PE", { weekday: "short" }).replace(".", "");
 export const ddmm = (iso: string | null) =>
   iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—";
@@ -295,15 +296,18 @@ function Celda({
   onEntrar,
   onSalir,
   evento,
+  onMenu,
 }: {
   d: DiaSt | null | undefined;
   onEntrar?: (e: MouseEvent<HTMLElement>) => void;
   onSalir?: () => void;
   evento?: boolean;
+  /** El clic derecho: el menú para cambiar el día (RT y DT) */
+  onMenu?: (e: MouseEvent<HTMLElement>) => void;
 }) {
   if (!d)
     return (
-      <td className="st-c vacia">
+      <td className="st-c vacia" onContextMenu={onMenu}>
         <b>—</b>
       </td>
     );
@@ -318,6 +322,7 @@ function Celda({
       }
       onMouseEnter={onEntrar}
       onMouseLeave={onSalir}
+      onContextMenu={onMenu}
     >
       <b>{nf(d.disponible)}</b>
       <small>
@@ -372,12 +377,15 @@ export function VistaDetallada({
   vista,
   filtro,
   ocultarCerrados = false,
+  menu,
 }: {
   r: ReporteSt;
   vista: TablaSt;
   filtro: string;
   /** Sin los días en que ninguna tienda tiene la agenda abierta */
   ocultarCerrados?: boolean;
+  /** RT y DT: el clic derecho en un día o en una fecha */
+  menu?: MenuPickingSt;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const fechas = r.parametros.fechas;
@@ -391,7 +399,7 @@ export function VistaDetallada({
   return (
     <div className="st-det-caja" ref={caja} onMouseLeave={ocultar}>
       <div className="st-det-scroll" onScroll={ocultar}>
-        <table className="st-det">
+        <table className={`st-det${menu ? " st-editable" : ""}`}>
           <thead>
             <tr>
               <th className="st-det-tienda">{TITULO[vista]} · tienda</th>
@@ -401,6 +409,12 @@ export function VistaDetallada({
                   <th
                     key={f}
                     className={`${f === hoy ? "hoy" : ""}${["sáb", "dom"].includes(diaSemana(f)) ? " finde" : ""}`}
+                    onContextMenu={menu?.alaFecha(i)}
+                    title={
+                      menu
+                        ? "Clic derecho: activar este día en todas las tiendas"
+                        : undefined
+                    }
                   >
                     <span>{diaSemana(f)}</span>
                     {ddmm(f)}
@@ -465,6 +479,7 @@ export function VistaDetallada({
                             }
                             onEntrar={d ? mostrar(t, vista, i) : undefined}
                             onSalir={ocultar}
+                            onMenu={menu?.alDia(t, i)}
                           />
                         );
                       })}
@@ -514,12 +529,15 @@ export function TablaResumen({
   filtro,
   tabla,
   ocultarCerrados = false,
+  menu,
 }: {
   r: ReporteSt;
   filtro: string;
   tabla: "recepcion" | "pickingRt" | "pickingDt";
   /** Sin los días en que ninguna tienda tiene la agenda abierta */
   ocultarCerrados?: boolean;
+  /** RT y DT: el clic derecho en un día o en una fecha */
+  menu?: MenuPickingSt;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const todas = r.grupos.flatMap((g) => g.tiendas);
@@ -564,13 +582,20 @@ export function TablaResumen({
     } | null,
     total: boolean,
     entrar?: (e: MouseEvent<HTMLElement>) => void,
+    alMenu?: (e: MouseEvent<HTMLElement>) => void,
   ): ReactNode => {
     if (!d)
       return (
         <>
-          <td className="apagada">—</td>
-          <td className="apagada">—</td>
-          <td className="pct sep apagada">—</td>
+          <td className="apagada" onContextMenu={alMenu}>
+            —
+          </td>
+          <td className="apagada" onContextMenu={alMenu}>
+            —
+          </td>
+          <td className="pct sep apagada" onContextMenu={alMenu}>
+            —
+          </td>
         </>
       );
     const cerrada = d.activa === false;
@@ -578,13 +603,18 @@ export function TablaResumen({
     const clase = cerrada ? "apagada" : "";
     return (
       <>
-        <td className={clase}>{nf(d.utilizado)}</td>
-        <td className={clase}>{nf(d.asignado)}</td>
+        <td className={clase} onContextMenu={alMenu}>
+          {nf(d.utilizado)}
+        </td>
+        <td className={clase} onContextMenu={alMenu}>
+          {nf(d.asignado)}
+        </td>
         <td
           className={`pct sep ${clase}${color ? " con-calor" : ""}`}
           style={color ? { background: colorExcel(d.porcentaje!) } : undefined}
           onMouseEnter={entrar}
           onMouseLeave={ocultar}
+          onContextMenu={alMenu}
         >
           {d.porcentaje === null ? "—" : `${d.porcentaje}%`}
         </td>
@@ -596,7 +626,7 @@ export function TablaResumen({
     <div className="st-res-caja" ref={caja} onMouseLeave={ocultar}>
       <div className="reporte-scroll st-scroll" onScroll={ocultar}>
         <table
-          className="pivot st-pivot"
+          className={`pivot st-pivot${menu ? " st-editable" : ""}`}
           style={{
             width: 230 + fechas.length * 182 + (esRecepcion ? ANCHO_FECHAS : 0),
           }}
@@ -627,8 +657,18 @@ export function TablaResumen({
                     ? "PICKING RT"
                     : "PICKING DT"}
               </th>
-              {fechas.map((f) => (
-                <th key={f} colSpan={3} className="sep">
+              {fechas.map((f, k) => (
+                <th
+                  key={f}
+                  colSpan={3}
+                  className="sep"
+                  onContextMenu={menu?.alaFecha(indices[k])}
+                  title={
+                    menu
+                      ? "Clic derecho: activar este día en todas las tiendas"
+                      : undefined
+                  }
+                >
                   <small>{diaSemana(f)}</small>
                   {ddmm(f)}
                 </th>
@@ -674,6 +714,7 @@ export function TablaResumen({
                               d,
                               false,
                               d ? mostrar(t, tabla, i) : undefined,
+                              menu?.alDia(t, i),
                             )}
                           </Fragment>
                         );

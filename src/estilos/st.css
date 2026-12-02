@@ -195,3 +195,23 @@ html[data-tema="oscuro"] .st-det thead th.st-fe { background: #0d1220; }
 .st-recorrido { max-height: 460px; overflow: auto; border: 1px solid var(--linea-2); border-radius: 8px; }
 .st-recorrido thead th { position: sticky; top: 0; z-index: 1; }
 .st-recorrido-vacio { margin: 4px 0; font-size: 12.5px; }
+
+/* RT y DT: el clic derecho cambia un día (el asignado, activarlo) o activa una fecha en todas */
+.st-pista { display: flex; align-items: center; gap: 6px; margin: -4px 2px 10px; font-size: 12.5px; color: var(--apagado); }
+.st-pista svg.i { width: 15px; height: 15px; flex: none; }
+.st-editable td, .st-editable thead th { cursor: context-menu; }
+.st-editable .st-menu-sobre { outline: 2px solid var(--primario); outline-offset: -2px; }
+.st-menu-picking .st-mp-cab { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px 4px; }
+.st-menu-picking .st-mp-cab b { font-size: 13.5px; font-weight: 600; }
+.st-menu-picking .st-mp-cab small { font-size: 12px; color: var(--apagado); }
+.st-menu-picking .st-mp-estado { margin: 0 10px 6px; padding-bottom: 8px; border-bottom: 1px solid var(--linea-2); font-size: 12.5px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.st-menu-picking .st-mp-estado b { color: var(--tinta); font-weight: 600; }
+.st-menu-picking .st-mp-estado .si { color: var(--bien); font-weight: 600; }
+.st-menu-picking .st-mp-estado .no { color: var(--mal); font-weight: 600; }
+.st-menu-picking .st-mp-nota { margin: 0 10px 8px; font-size: 12.5px; color: var(--apagado); }
+.st-mp-form { display: flex; flex-direction: column; gap: 5px; padding: 6px 10px 8px; }
+.st-mp-form label { font-size: 12px; color: var(--apagado); }
+.st-mp-fila { display: flex; gap: 6px; }
+.st-mp-fila input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border: 1px solid var(--linea); border-radius: 7px; background: var(--campo); color: var(--tinta); font-variant-numeric: tabular-nums; }
+.st-mp-fila input:focus { outline: none; border-color: var(--primario); box-shadow: 0 0 0 3px var(--primario-suave); }
+.st-mp-aviso { font-size: 11.5px; color: var(--alerta); }

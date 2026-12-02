@@ -609,12 +609,28 @@ export interface PickingsSt {
   pickingRt: PickingReporteSt;
   pickingDt: PickingReporteSt;
 }
+/** Un día de una tienda de RT o DT: su asignado, si está activo, o los dos */
+export interface CambioPickingSt {
+  codigo: string;
+  fecha: string;
+  asignado?: number;
+  activa?: boolean;
+}
+export interface ResultadoCambioPickingSt {
+  codigo: string;
+  fecha: string;
+  ok: boolean;
+  error?: string;
+  dia?: DiaSt;
+}
 /** Qué se actualiza: todo, solo las tiendas del ST o solo los pickings RT y DT */
 export type AlcanceSt = "todo" | "st" | "picking";
 export interface ReporteSt {
   /** Las tiendas del ST: desde hoy, tantas semanas como se pidieron al actualizar */
   parametros: { pais: string; hoy: string; semanas: number; fechas: string[]; generado?: string };
   generado: string;
+  /** El último cambio de días de RT o DT hecho desde el reporte, después de la última actualización */
+  editado?: { en: string; por: string | null; tabla: TablaPickingSt; dias: number } | null;
   usuarioEmail: string | null;
   actualizacionId: string | null;
   malla: {
@@ -753,6 +769,13 @@ export const reporteSt = {
     return api.subir<{ configuracion: ConfiguracionSt; errores: string[] }>("/reportes/st/configuracion/importar", datos, { params: { pais } });
   },
   olvidarIds: (pais: Pais) => api.post<{ olvidados: number }>("/reportes/st/ids/olvidar", {}, { params: { pais } }),
+  /** Cambia días de RT o DT en Ripley; el reporte guardado se corrige con los que se cambiaron (409 si alguien actualiza) */
+  editarPicking: (pais: Pais, tabla: TablaPickingSt, cambios: CambioPickingSt[]) =>
+    api.put<{ tabla: TablaPickingSt; cambiados: number; fallidos: number; resultados: ResultadoCambioPickingSt[]; generado: string | null }>(
+      "/reportes/st/picking",
+      { tabla, cambios },
+      { params: { pais } },
+    ),
   /* Solicitudes: cada actualización con sus peticiones a Ripley (30 días) */
   historial: (pais: Pais, dia?: string) => api.get<ActualizacionSt[]>("/reportes/st/actualizaciones", { pais, dia }),
   actualizacion: (id: string) => api.get<{ actualizacion: ActualizacionSt; peticiones: PeticionSt[] }>(`/reportes/st/actualizaciones/${id}`),
