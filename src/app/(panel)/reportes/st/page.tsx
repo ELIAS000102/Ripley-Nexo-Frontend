@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Segmento } from "@/componentes/controles";
+import { Desplegable, Segmento } from "@/componentes/controles";
+import {
+  Flotante,
+  navegarConFlechas,
+  useFlotante,
+} from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
@@ -26,6 +31,7 @@ import { useSesion } from "@/hooks/use-sesion";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import {
   reporteSt,
+  type AlcanceSt,
   type EstadoSt,
   type ReporteSt,
   type VistaSt,
@@ -44,11 +50,19 @@ import { pngDe } from "@/lib/imagen";
  * pickings), Solicitudes (cada petición a Ripley) y Configuración. Las tres
  * primeras se ven detalladas (día a día, como el panel de prueba) o resumidas
  * (como el Excel); en las dos, al pasar el ratón por un día se ve lo que lo une.
+ *
+ * Todo se lee desde hoy. Cuántas semanas (ST) y cuántos días (RT y DT) se
+ * eligen aquí, y «Actualizar» deja escoger qué parte: todo, solo el ST o solo
+ * los pickings (la otra se queda como estaba).
  */
 
 type Pestana = "st" | "rt" | "dt" | "solicitudes" | "config";
 type Forma = "detallada" | "resumida";
 const DEL_REPORTE = new Set<Pestana>(["st", "rt", "dt"]);
+const SEMANAS_MAXIMAS = 8;
+const DIAS_MAXIMOS = 30;
+const SEMANAS_POR_DEFECTO = 4;
+const DIAS_POR_DEFECTO = 7;
 const ESTADO_ACT: Record<string, string> = {
   terminada: "terminó",
   cancelada: "se canceló",
@@ -69,7 +83,8 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const [pestana, setPestana] = useState<Pestana>("st");
   const [forma, setForma] = useState<Forma>("detallada");
   const [vista, setVista] = useState<VistaSt>("recepcion");
-  const [detalle, setDetalle] = useState(true);
+  const [semanasElegidas, setSemanas] = useState<number | null>(null);
+  const [diasElegidos, setDias] = useState<number | null>(null);
   const [filtro, setFiltro] = useState("");
   const [lanzando, setLanzando] = useState(false);
   const [, setTic] = useState(0);
@@ -91,6 +106,10 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     placeholderData: (previo) => previo,
   });
   const r = reporte.data?.reporte ?? null;
+  // Las del último reporte, hasta que se elijan otras
+  const semanas =
+    semanasElegidas ?? r?.parametros.semanas ?? SEMANAS_POR_DEFECTO;
+  const dias = diasElegidos ?? r?.picking?.dias ?? DIAS_POR_DEFECTO;
 
   // «lleva 1 min 12 s»
   useEffect(() => {
@@ -131,10 +150,10 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
       );
   }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const actualizar = async () => {
+  const actualizar = async (alcance: AlcanceSt) => {
     setLanzando(true);
     try {
-      await reporteSt.actualizar(pais);
+      await reporteSt.actualizar(pais, { alcance, semanas, dias });
       await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
     } catch (err) {
       notificar("No se pudo actualizar", (err as Error).message, "mal");
@@ -204,6 +223,8 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
           reporte={DEL_REPORTE.has(pestana)}
           irA={setPestana}
           lanzando={lanzando}
+          semanas={semanas}
+          dias={dias}
           onActualizar={actualizar}
         >
           {DEL_REPORTE.has(pestana) && (
@@ -228,16 +249,39 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                   ]}
                 />
               )}
-              {forma === "detallada" && (
-                <label className="st-check">
-                  <input
-                    type="checkbox"
-                    checked={detalle}
-                    onChange={(x) => setDetalle(x.target.checked)}
+              <div
+                className="st-rango"
+                title={
+                  pestana === "st"
+                    ? "Cuántas semanas desde hoy se leen al actualizar el ST"
+                    : "Cuántos días desde hoy se leen al actualizar RT y DT"
+                }
+              >
+                {pestana === "st" ? (
+                  <Desplegable
+                    etiqueta="Semanas a leer"
+                    valor={String(semanas)}
+                    onCambio={(v) => setSemanas(Number(v))}
+                    opciones={Array.from(
+                      { length: SEMANAS_MAXIMAS },
+                      (_, i) => ({
+                        valor: String(i + 1),
+                        texto: i ? `${i + 1} semanas` : "1 semana",
+                      }),
+                    )}
                   />
-                  Detalle
-                </label>
-              )}
+                ) : (
+                  <Desplegable
+                    etiqueta="Días a leer"
+                    valor={String(dias)}
+                    onCambio={(v) => setDias(Number(v))}
+                    opciones={Array.from({ length: DIAS_MAXIMOS }, (_, i) => ({
+                      valor: String(i + 1),
+                      texto: i ? `${i + 1} días` : "1 día",
+                    }))}
+                  />
+                )}
+              </div>
               <div className="control st-buscar">
                 <Icono nombre="buscar" />
                 <input
@@ -326,12 +370,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                     </p>
                   </div>
                 ) : forma === "detallada" ? (
-                  <VistaDetallada
-                    r={rp ?? r}
-                    vista={tabla}
-                    detalle={detalle}
-                    filtro={filtro}
-                  />
+                  <VistaDetallada r={rp ?? r} vista={tabla} filtro={filtro} />
                 ) : pestana === "st" ? (
                   <div className="st-resumida">
                     <h3 className="st-subtitulo">Recepción ST</h3>
@@ -371,6 +410,8 @@ function BarraEstado({
   reporte,
   irA,
   lanzando,
+  semanas,
+  dias,
   onActualizar,
   children,
 }: {
@@ -380,10 +421,21 @@ function BarraEstado({
   reporte: boolean;
   irA: (p: Pestana) => void;
   lanzando: boolean;
-  onActualizar: () => void;
+  semanas: number;
+  dias: number;
+  onActualizar: (alcance: AlcanceSt) => void;
   children?: ReactNode;
 }) {
+  const menu = useFlotante();
   const a = e?.enCurso;
+  const sem = semanas === 1 ? "1 semana" : `${semanas} semanas`;
+  const di = dias === 1 ? "1 día" : `${dias} días`;
+  const elegir = (alcance: AlcanceSt) => {
+    menu.cerrar();
+    onActualizar(alcance);
+  };
+  // Sin reporte guardado, una parte sola no tiene con qué juntarse: se actualiza todo
+  const sinReporte = !r;
   const u = e?.ultima;
   let estado: ReactNode;
   if (a)
@@ -470,10 +522,12 @@ function BarraEstado({
         {children}
         <button
           type="button"
+          ref={menu.ancla}
           className="btn primario"
+          aria-haspopup="menu"
+          aria-expanded={menu.abierto}
           disabled={lanzando || !!a || !e}
-          onClick={onActualizar}
-          title="Lo hace el servidor: lo verá todo el equipo y mientras tanto nadie más puede actualizar"
+          onClick={menu.alternar}
         >
           {lanzando || a ? (
             <span className="giro-chico" />
@@ -481,7 +535,77 @@ function BarraEstado({
             <Icono nombre="recargar" />
           )}
           {a ? "Actualizando…" : "Actualizar"}
+          {!a && !lanzando && (
+            <Icono
+              nombre="abajo"
+              estilo={{ width: 15, height: 15, marginRight: -4 }}
+            />
+          )}
         </button>
+        <Flotante
+          abierto={menu.abierto}
+          onCerrar={menu.cerrar}
+          ancla={menu.ancla}
+          clase="panel-menu"
+          alinear="fin"
+          ancho={310}
+        >
+          <div
+            role="menu"
+            className="menu-flotante"
+            onKeyDown={(ev) => navegarConFlechas(ev, ".item")}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="item"
+              onClick={() => elegir("todo")}
+            >
+              <Icono nombre="recargar" />
+              <span>
+                <b>Todo</b>
+                <small>
+                  El ST ({sem}) y los pickings RT y DT ({di})
+                </small>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="item"
+              disabled={sinReporte}
+              onClick={() => elegir("st")}
+            >
+              <Icono nombre="tabla" />
+              <span>
+                <b>Solo ST</b>
+                <small>
+                  Recepción, transferencia y fechas, {sem}. RT y DT se quedan
+                  como están
+                </small>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="item"
+              disabled={sinReporte}
+              onClick={() => elegir("picking")}
+            >
+              <Icono nombre="calendario" />
+              <span>
+                <b>Solo RT y DT</b>
+                <small>Los pickings, {di}. El ST se queda como está</small>
+              </span>
+            </button>
+            <span className="separador" />
+            <p className="g12-menu-pie">
+              {sinReporte ? "La primera vez se actualiza todo. " : ""}
+              Todo se lee desde hoy. Lo hace el servidor: lo verá todo el equipo
+              y mientras tanto nadie más puede actualizar.
+            </p>
+          </div>
+        </Flotante>
       </div>
     </section>
   );
@@ -616,7 +740,8 @@ function Resumen({
   const enMalla = r.grupos
     .flatMap((g) => g.tiendas)
     .filter((t) => t.malla).length;
-  const f = r.parametros.fechas;
+  const base = picking || r;
+  const f = base.parametros.fechas;
   const rango = (
     <div>
       <small>Rango</small>
@@ -653,7 +778,7 @@ function Resumen({
         </div>
         <div>
           <small>Desde</small>
-          <b>Hoy, {ddmm(r.parametros.hoy)}</b>
+          <b>Hoy, {ddmm(base.parametros.hoy)}</b>
         </div>
         <div>
           <small>Sin respuesta</small>

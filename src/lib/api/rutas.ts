@@ -585,7 +585,6 @@ export interface TiendaReporteSt {
   /** Solo en las vistas de RT y DT, armadas desde `picking` (los pickings van aparte de las tiendas del ST) */
   pickingRt?: AgendaReporteSt<DiaSt> | null;
   pickingDt?: AgendaReporteSt<DiaSt> | null;
-  recepcionDesde: string;
   fechas: FechasTiendaSt;
 }
 export interface TotalDiaSt extends Omit<DiaSt, "activa"> {
@@ -601,8 +600,20 @@ export interface PickingReporteSt {
   grupos: { nombre: string; tiendas: { codigo: string; nombre: string; agenda: AgendaReporteSt<DiaSt> }[]; totales: TotalDiaSt[] }[];
   totales: TotalDiaSt[];
 }
+/** Los pickings RT y DT: aparte de las tiendas del ST, en días desde hoy */
+export interface PickingsSt {
+  hoy: string;
+  dias: number;
+  fechas: string[];
+  generado: string;
+  pickingRt: PickingReporteSt;
+  pickingDt: PickingReporteSt;
+}
+/** Qué se actualiza: todo, solo las tiendas del ST o solo los pickings RT y DT */
+export type AlcanceSt = "todo" | "st" | "picking";
 export interface ReporteSt {
-  parametros: { pais: string; hoy: string; semanas: number; fechas: string[] };
+  /** Las tiendas del ST: desde hoy, tantas semanas como se pidieron al actualizar */
+  parametros: { pais: string; hoy: string; semanas: number; fechas: string[]; generado?: string };
   generado: string;
   usuarioEmail: string | null;
   actualizacionId: string | null;
@@ -617,8 +628,8 @@ export interface ReporteSt {
   };
   grupos: { nombre: string; tiendas: TiendaReporteSt[]; totales: TotalesSt }[];
   totales: TotalesSt;
-  /** Los pickings RT y DT; un reporte de antes de la configuración v3 no lo trae */
-  picking?: Record<TablaPickingSt, PickingReporteSt>;
+  /** Los pickings RT y DT, con sus propias fechas (días desde hoy); un reporte de antes no los trae así */
+  picking?: PickingsSt | null;
   cobertura: { tiendas: number; fallidas: { codigo: string; agenda: string; error: string }[]; caida: boolean; idsGuardados: number; idsConsultados: number };
 }
 export interface ActualizacionSt {
@@ -683,11 +694,9 @@ export interface TiendaCfgSt {
   region: string;
   provincia: string;
   distrito: string;
-  recepcionDesde: number | null;
 }
 export interface GrupoCfgSt {
   nombre: string;
-  recepcionDesde: number | null;
   tiendas: TiendaCfgSt[];
 }
 /** Una tienda de un picking: van aparte de las del ST, agrupadas por su columna «grupo» */
@@ -705,9 +714,8 @@ export interface BloqueoSt {
   nota?: string | null;
 }
 export interface ConfiguracionSt {
-  version: 3;
+  version: 4;
   grupoLeadtimeId: string | null;
-  semanas: number;
   simulacion: { almacen: string; sku: string; metodo: string; servicio: string; canal: string } | null;
   bloqueos: BloqueoSt[];
   grupos: GrupoCfgSt[];
@@ -726,7 +734,9 @@ export interface LecturaConfigSt {
 export const reporteSt = {
   ver: (pais: Pais) => api.get<{ reporte: ReporteSt | null }>("/reportes/st", { pais }),
   estado: (pais: Pais) => api.get<EstadoSt>("/reportes/st/estado", { pais }),
-  actualizar: (pais: Pais) => api.post<ActualizacionSt>("/reportes/st/actualizaciones", {}, { params: { pais } }),
+  /** alcance: todo, solo el ST o solo RT y DT; semanas del ST y días de los pickings, desde hoy */
+  actualizar: (pais: Pais, o: { alcance: AlcanceSt; semanas: number; dias: number }) =>
+    api.post<ActualizacionSt>("/reportes/st/actualizaciones", {}, { params: { pais, ...o } }),
   cancelar: (pais: Pais, id: string) => api.post<unknown>(`/reportes/st/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
   configuracion: (pais: Pais) => api.get<LecturaConfigSt>("/reportes/st/configuracion", { pais }),
   /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */

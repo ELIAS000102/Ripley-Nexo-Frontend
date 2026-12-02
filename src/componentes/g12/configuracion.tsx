@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flotante, navegarConFlechas, useFlotante } from "../flotante";
@@ -15,6 +15,9 @@ import { fechaHora, nf } from "@/lib/formato";
 import { OracleConexion } from "./oracle";
 import { fechaG12 } from "./plantilla";
 import { NOMBRE_TIPO_G12 } from "./peticiones";
+import { CATALOGOS } from "../atajos/campos";
+import { CampoSugerido } from "../atajos/editor";
+import { AgendaDespachoCampo, AgendaPickingCampo, AgendaRecepcionCampo, CampoAlmacen, CampoOficina, CampoOperador, ZonaDespachoCampo } from "../agendas/campos-agenda";
 
 /*
  * La configuración del G12 de un país: las filas de cada cuadro y los bloques
@@ -83,6 +86,79 @@ const CAMPOS: Record<TipoBloqueG12, Campo[]> = {
   ],
   capacidad: ["lun", "mar", "mie", "jue", "vie", "sab", "dom"].map((d, i) => ({ clave: d, et: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"][i], entero: true })),
 };
+
+/** Picking, Recepción y Despacho se eligen como en su apartado: sus columnas no son una por campo */
+const COLUMNAS_BUSCADAS: Partial<Record<TipoBloqueG12, Campo[]>> = {
+  picking: [
+    { clave: "codigo", et: "Almacén", req: true },
+    { clave: "agenda", et: "Tipo de servicio" },
+  ],
+  recepcion: [
+    { clave: "codigo", et: "Oficina", req: true },
+    { clave: "agenda", et: "Agenda" },
+  ],
+  despacho: [
+    { clave: "codigo", et: "Operador logístico", req: true },
+    { clave: "zona", et: "Zona" },
+    { clave: "agenda", et: "Agenda" },
+  ],
+};
+
+type Poner = (cambios: Record<string, string | number | undefined>) => void;
+const texto = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+
+/**
+ * Las celdas de un ítem. El almacén, la oficina y el operador se buscan como
+ * en Picking, Recepción y Despacho, y su agenda se elige de la lista (que se
+ * pide al abrirla); la simulación sugiere como en Simulación; los cupos, a mano.
+ */
+function CeldasItem({ tipo, campos, pais, fila, poner }: { tipo: TipoBloqueG12; campos: Record<string, string | number>; pais: Pais; fila: string; poner: Poner }) {
+  const v = (c: string) => texto(campos[c]);
+  const de = (et: string) => `${et} de ${fila || "el ítem"}`;
+  const celdas: ReactNode[] = [];
+  if (tipo === "picking") {
+    celdas.push(<CampoAlmacen pais={pais} codigo={v("codigo")} onElegir={(o) => o.code !== v("codigo") && poner({ codigo: o.code, servicio: undefined, agenda: undefined })} />);
+    celdas.push(<AgendaPickingCampo pais={pais} almacen={v("codigo")} nombre={v("agenda")} servicio={v("servicio") || null} etiqueta={de("Tipo de servicio")} onElegir={(a) => poner({ servicio: a.typeOfService ?? undefined, agenda: a.nombre })} />);
+  } else if (tipo === "recepcion") {
+    celdas.push(<CampoOficina pais={pais} codigo={v("codigo")} onElegir={(o) => o.code !== v("codigo") && poner({ codigo: o.code, servicio: undefined, agenda: undefined })} />);
+    celdas.push(<AgendaRecepcionCampo pais={pais} oficina={v("codigo")} nombre={v("agenda")} servicio={v("servicio") || null} etiqueta={de("Agenda")} onElegir={(a) => poner({ servicio: a.typeOfService ?? undefined, agenda: a.nombre })} />);
+  } else if (tipo === "despacho") {
+    celdas.push(<CampoOperador pais={pais} codigo={v("codigo")} onElegir={(o) => o.code !== v("codigo") && poner({ codigo: o.code, zona: undefined, agenda: undefined })} />);
+    celdas.push(<ZonaDespachoCampo pais={pais} operador={v("codigo")} zona={v("zona")} etiqueta={de("Zona")} onElegir={(z) => z.nombre !== v("zona") && poner({ zona: z.nombre, agenda: undefined })} onQuitar={() => poner({ zona: undefined, agenda: undefined })} />);
+    celdas.push(<AgendaDespachoCampo pais={pais} operador={v("codigo")} zona={v("zona")} nombre={v("agenda")} etiqueta={de("Agenda")} onElegir={(a) => poner({ agenda: a.nombre })} onQuitar={() => poner({ agenda: undefined })} />);
+  } else {
+    const contexto = { ...Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, texto(x)])), pais };
+    for (const c of CAMPOS[tipo])
+      celdas.push(
+        c.entero ? (
+          <input
+            key={`${c.clave}-${v(c.clave)}`}
+            className="g12-input num"
+            inputMode="numeric"
+            defaultValue={v(c.clave)}
+            aria-label={de(c.et)}
+            onBlur={(e) => {
+              const n = e.target.value.trim();
+              if (n !== v(c.clave)) poner({ [c.clave]: n === "" ? undefined : Number(n) });
+            }}
+          />
+        ) : (
+          <div className={c.ancho ? "g12-sugerido ancho" : "g12-sugerido"}>
+            <CampoSugerido valor={v(c.clave)} onCambio={(x) => poner({ [c.clave]: x.trim() === "" ? undefined : x })} catalogo={CATALOGOS.simulacion?.[c.clave]} clave={c.clave} contexto={contexto} etiqueta={de(c.et)} placeholder={c.req ? "" : "Opcional"} />
+          </div>
+        ),
+      );
+  }
+  return (
+    <>
+      {celdas.map((c, i) => (
+        <td key={i} className={tipo === "capacidad" ? undefined : "g12-celda-busca"}>
+          {c}
+        </td>
+      ))}
+    </>
+  );
+}
 
 const NOMBRE_TIPO_SOL: Record<TipoSolicitud, string> = { picking: "Picking", recepcion: "Recepción", despacho: "Despacho" };
 const VENTANAS: Record<string, string> = {
@@ -694,7 +770,7 @@ function CuadroEditor({ cu, config, cambiar, pais, porDefecto }: { cu: CuadroCon
             </div>
             {comp.bloques.map((b, i) => (
               <BloqueEditor
-                key={`${i}-${JSON.stringify(b)}`}
+                key={`${i}-${b.tipo}`}
                 i={i}
                 total={comp.bloques.length}
                 b={b}
@@ -738,7 +814,7 @@ function BloqueEditor({
   cu,
   filas,
   pais,
-  cambiar,
+  cambiar: cambiarBloque,
   onMover,
   onQuitar,
 }: {
@@ -754,7 +830,12 @@ function BloqueEditor({
 }) {
   const preguntar = usePreguntar();
   const [prueba, setPrueba] = useState<{ cargando?: boolean; r?: PruebaG12; error?: string } | null>(null);
-  const campos = CAMPOS[b.tipo];
+  // La clave del bloque es estable (si no, escribir en un campo lo vuelve a montar y pierde el foco): un cambio borra la prueba
+  const cambiar = (fn: (b: BloqueConfigG12) => void) => {
+    setPrueba(null);
+    cambiarBloque(fn);
+  };
+  const columnas = COLUMNAS_BUSCADAS[b.tipo] ?? CAMPOS[b.tipo];
 
   const probar = async () => {
     if (!b.items.length) return;
@@ -791,7 +872,7 @@ function BloqueEditor({
             Nota <small className="tenue">(opcional)</small>
           </label>
           <div className="control">
-            <input maxLength={120} defaultValue={b.nota ?? ""} placeholder="Para qué es este bloque" onBlur={(e) => cambiar((x) => (e.target.value.trim() ? (x.nota = e.target.value.trim()) : delete x.nota))} />
+            <input key={b.nota ?? ""} maxLength={120} defaultValue={b.nota ?? ""} placeholder="Para qué es este bloque" onBlur={(e) => cambiar((x) => (e.target.value.trim() ? (x.nota = e.target.value.trim()) : delete x.nota))} />
           </div>
         </div>
         {b.tipo === "simulacion" && !SIN_MUESTRA.has(cu.clave) && (
@@ -819,7 +900,7 @@ function BloqueEditor({
               <tr>
                 <th className="nu">#</th>
                 <th className="req">Fila</th>
-                {campos.map((c) => (
+                {columnas.map((c) => (
                   <th key={c.clave} className={c.req ? "req" : ""}>
                     {c.et}
                   </th>
@@ -829,7 +910,7 @@ function BloqueEditor({
             </thead>
             <tbody>
               {b.items.map((it, k) => (
-                <tr key={`${k}-${JSON.stringify(it)}`}>
+                <tr key={k}>
                   <td className="nu tenue">{k + 1}</td>
                   <td style={{ minWidth: 170 }}>
                     <Desplegable
@@ -841,25 +922,22 @@ function BloqueEditor({
                       ancho={240}
                     />
                   </td>
-                  {campos.map((c) => (
-                    <td key={c.clave}>
-                      <input
-                        className={`g12-input${c.ancho ? " ancho" : ""}${c.entero ? " num" : ""}`}
-                        inputMode={c.entero ? "numeric" : undefined}
-                        defaultValue={it.campos?.[c.clave] ?? ""}
-                        aria-label={c.et}
-                        onBlur={(e) => {
-                          const v = e.target.value.trim();
-                          cambiar((x) => {
-                            const campos2 = { ...(x.items[k].campos ?? {}) };
-                            if (v === "") delete campos2[c.clave];
-                            else campos2[c.clave] = c.entero ? Number(v) : v;
-                            x.items[k].campos = campos2;
-                          });
-                        }}
-                      />
-                    </td>
-                  ))}
+                  <CeldasItem
+                    tipo={b.tipo}
+                    campos={it.campos ?? {}}
+                    pais={pais}
+                    fila={it.fila}
+                    poner={(cambios) =>
+                      cambiar((x) => {
+                        const campos2 = { ...(x.items[k].campos ?? {}) };
+                        for (const [clave, valor] of Object.entries(cambios)) {
+                          if (valor === undefined || valor === "") delete campos2[clave];
+                          else campos2[clave] = valor;
+                        }
+                        x.items[k].campos = campos2;
+                      })
+                    }
+                  />
                   <td className="acciones">
                     <Mover
                       arriba={k > 0}

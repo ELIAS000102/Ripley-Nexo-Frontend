@@ -164,6 +164,14 @@ html[data-tema="oscuro"] .btn.peligro { color: #1a0d0b; }
 .g12-bloque-acciones { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .g12-muestra { display: inline-flex; align-items: center; gap: 8px; height: 38px; font-size: 12.5px; color: var(--tinta-2); cursor: pointer; }
 .g12-items { background: var(--superficie); border-radius: var(--r-1); }
+/* Los buscadores y las listas de agendas dentro de una tabla: del alto de una fila */
+.g12-items .control { height: 30px; padding: 0 8px; gap: 6px; font-size: 12.5px; }
+.g12-items .control.con-desplegable { padding: 0; }
+.g12-items .control .desplegable { padding: 0 8px; }
+.g12-items .control input { font-size: 12.5px; }
+.g12-items td.g12-celda-busca { min-width: 190px; }
+.g12-items .g12-sugerido { min-width: 110px; }
+.g12-items .g12-sugerido.ancho { min-width: 170px; }
 .g12-sin-items { font-size: 12.5px; color: var(--apagado); padding: 4px 2px; }
 .g12-prueba { display: grid; gap: 8px; padding: 10px; border-radius: var(--r-1); background: var(--superficie); border: 1px dashed var(--primario-borde); }
 .g12-prueba .btn { justify-self: start; }

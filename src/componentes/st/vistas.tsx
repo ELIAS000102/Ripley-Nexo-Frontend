@@ -77,18 +77,24 @@ export function filtrar(r: ReporteSt, q: string) {
 
 /**
  * Los pickings van aparte de las tiendas del ST: para enseñarlos con las mismas
- * tablas, se arma un reporte con sus grupos y sus tiendas. Un reporte de antes
- * de la versión 3 no los trae: null.
+ * tablas, se arma un reporte con sus grupos, sus tiendas y sus días (los que se
+ * pidieron al actualizar, desde hoy). Un reporte de antes de la versión 3 no
+ * los trae: null.
  */
 export function dePicking(
   r: ReporteSt,
   tabla: TablaPickingSt,
 ): ReporteSt | null {
-  const p = r.picking?.[tabla];
-  if (!p) return null;
-  const hoy = r.parametros.hoy;
+  const pk = r.picking;
+  const p = pk?.[tabla];
+  if (!pk || !p) return null;
   return {
     ...r,
+    parametros: {
+      ...r.parametros,
+      hoy: pk.hoy ?? r.parametros.hoy,
+      fechas: pk.fechas ?? r.parametros.fechas,
+    },
     grupos: p.grupos.map((g) => ({
       nombre: g.nombre,
       totales: { [tabla]: g.totales },
@@ -101,7 +107,6 @@ export function dePicking(
             eventos: [],
             origen: null,
             destino: { code: t.codigo, nombre: t.nombre },
-            recepcionDesde: hoy,
             [tabla]: t.agenda,
           }) as unknown as TiendaReporteSt,
       ),
@@ -273,13 +278,11 @@ function Detalle({ p }: { p: Punto }) {
 
 function Celda({
   d,
-  detalle,
   onEntrar,
   onSalir,
   evento,
 }: {
   d: DiaSt | null | undefined;
-  detalle: boolean;
   onEntrar?: (e: MouseEvent<HTMLElement>) => void;
   onSalir?: () => void;
   evento?: boolean;
@@ -303,15 +306,10 @@ function Celda({
       onMouseLeave={onSalir}
     >
       <b>{nf(d.disponible)}</b>
-      {detalle && (
-        <small>
-          {nf(d.utilizado)} / {nf(d.asignado)}
-        </small>
-      )}
     </td>
   );
 }
-function CeldaTotal({ d, detalle }: { d: TotalDiaSt; detalle: boolean }) {
+function CeldaTotal({ d }: { d: TotalDiaSt }) {
   if (!d.abiertas)
     return (
       <td className="st-c total vacia">
@@ -321,11 +319,6 @@ function CeldaTotal({ d, detalle }: { d: TotalDiaSt; detalle: boolean }) {
   return (
     <td className="st-c total">
       <b>{nf(d.disponible)}</b>
-      {detalle && (
-        <small>
-          {nf(d.utilizado)} / {nf(d.asignado)}
-        </small>
-      )}
     </td>
   );
 }
@@ -333,12 +326,10 @@ function CeldaTotal({ d, detalle }: { d: TotalDiaSt; detalle: boolean }) {
 export function VistaDetallada({
   r,
   vista,
-  detalle,
   filtro,
 }: {
   r: ReporteSt;
   vista: TablaSt;
-  detalle: boolean;
   filtro: string;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
@@ -348,7 +339,7 @@ export function VistaDetallada({
   return (
     <div className="st-det-caja" ref={caja} onMouseLeave={ocultar}>
       <div className="st-det-scroll" onScroll={ocultar}>
-        <table className={`st-det${detalle ? " con-detalle" : ""}`}>
+        <table className="st-det">
           <thead>
             <tr>
               <th className="st-det-tienda">{TITULO[vista]} · tienda</th>
@@ -409,7 +400,6 @@ export function VistaDetallada({
                           <Celda
                             key={f}
                             d={d}
-                            detalle={detalle}
                             evento={
                               !!d &&
                               "malla" in d &&
@@ -427,7 +417,7 @@ export function VistaDetallada({
                 <tr className="st-det-total">
                   <td className="st-det-tienda">Total {g.nombre}</td>
                   {(g.totales[vista] ?? []).map((d) => (
-                    <CeldaTotal key={d.fecha} d={d} detalle={detalle} />
+                    <CeldaTotal key={d.fecha} d={d} />
                   ))}
                 </tr>
               </Fragment>
@@ -436,7 +426,7 @@ export function VistaDetallada({
               <tr className="st-det-total general">
                 <td className="st-det-tienda">Total general</td>
                 {(r.totales[vista] ?? []).map((d) => (
-                  <CeldaTotal key={d.fecha} d={d} detalle={detalle} />
+                  <CeldaTotal key={d.fecha} d={d} />
                 ))}
               </tr>
             )}
@@ -451,12 +441,11 @@ export function VistaDetallada({
 /* ───────── Vista resumida, como el Excel ───────── */
 
 const DIAS_RESUMEN = 15;
-const DIAS_PICKING = 7;
 
 /**
  * Una tabla como las del Excel: utilizado, asignado y % por tienda y día, con
- * el total de cada grupo y el general. La recepción, 15 días desde el primero
- * que se lee (antes del de cada tienda, vacío); el picking RT y DT, 7 desde hoy.
+ * el total de cada grupo y el general. Todo desde hoy: la recepción, 15 días;
+ * el picking RT y DT, los días que se pidieron al actualizar.
  */
 export function TablaResumen({
   r,
@@ -470,21 +459,13 @@ export function TablaResumen({
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const todas = r.grupos.flatMap((g) => g.tiendas);
   const esRecepcion = tabla === "recepcion";
-  const primero = esRecepcion
-    ? todas.reduce(
-        (m, t) => (t.recepcionDesde < m ? t.recepcionDesde : m),
-        todas[0]?.recepcionDesde ?? r.parametros.hoy,
-      )
-    : r.parametros.hoy;
-  const desde = Math.max(0, r.parametros.fechas.indexOf(primero));
+  const desde = Math.max(0, r.parametros.fechas.indexOf(r.parametros.hoy));
   const indices = r.parametros.fechas
     .map((_, i) => i)
-    .slice(desde, desde + (esRecepcion ? DIAS_RESUMEN : DIAS_PICKING));
+    .slice(desde, esRecepcion ? desde + DIAS_RESUMEN : undefined);
   const fechas = indices.map((i) => r.parametros.fechas[i]);
   const dia = (t: TiendaReporteSt, i: number) =>
-    esRecepcion && r.parametros.fechas[i] < t.recepcionDesde
-      ? null
-      : (agendaDe(t, tabla)?.dias[i] ?? null);
+    agendaDe(t, tabla)?.dias[i] ?? null;
   const suma = (ts: TiendaReporteSt[], i: number) => {
     let a = 0,
       u = 0,

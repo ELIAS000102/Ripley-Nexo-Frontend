@@ -40,6 +40,11 @@ export function Desplegable({
   vacio = "Elige una opción",
   deshabilitado = false,
   ancho,
+  actual,
+  onAbrir,
+  cargando = false,
+  error,
+  etiqueta,
 }: {
   id?: string;
   opciones: Opcion[];
@@ -50,11 +55,18 @@ export function Desplegable({
   vacio?: string;
   deshabilitado?: boolean;
   ancho?: number;
+  /** Lo que se enseña mientras las opciones no han llegado (lo ya guardado) */
+  actual?: Opcion | null;
+  /** Para cargar las opciones solo al abrirlo */
+  onAbrir?: () => void;
+  cargando?: boolean;
+  error?: string | null;
+  etiqueta?: string;
 }) {
   const f = useFlotante();
   const caja = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLDivElement>(null);
-  const elegida = opciones.find((o) => o.valor === valor);
+  const elegida = opciones.find((o) => o.valor === valor) ?? actual ?? undefined;
 
   useEffect(() => {
     if (!f.abierto) return;
@@ -70,8 +82,12 @@ export function Desplegable({
       className={mini ? "desplegable mini" : "desplegable"}
       aria-haspopup="listbox"
       aria-expanded="false"
+      aria-label={etiqueta}
       disabled={deshabilitado}
-      onClick={f.alternar}
+      onClick={() => {
+        if (!f.abierto) onAbrir?.();
+        f.alternar();
+      }}
     >
       <span className="d-valor">{elegida ? <ContenidoOpcion op={elegida} /> : <span className="op-txt tenue">{vacio}</span>}</span>
       <Icono nombre="abajo" />
@@ -83,7 +99,13 @@ export function Desplegable({
       {mini ? boton : <div className="control con-desplegable" ref={caja} style={deshabilitado ? { opacity: 0.6, cursor: "default" } : undefined}>{boton}</div>}
       <Flotante abierto={f.abierto} onCerrar={f.cerrar} ancla={f.ancla} clase="panel-opciones" ancho={ancho ?? Math.max((caja.current ?? f.ancla.current)?.offsetWidth ?? 0, 140)}>
         <div role="listbox" className="opciones" ref={lista} onKeyDown={(e) => navegarConFlechas(e, ".opcion")}>
-          {opciones.length ? (
+          {error ? (
+            <div className="opciones-vacio" style={{ color: "var(--mal)" }}>
+              {error}
+            </div>
+          ) : cargando && !opciones.length ? (
+            <div className="opciones-vacio">Cargando…</div>
+          ) : opciones.length ? (
             opciones.map((o) => (
               <button
                 key={o.valor}
