@@ -96,7 +96,14 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
 .st-dif.alerta { background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
 
 /* ───────── La barra y el progreso son los del G12; esto es lo propio del ST ───────── */
-.st-estado-barra .g12-herramientas { flex-wrap: wrap; justify-content: flex-end; }
+/*
+ * Las herramientas ocupan todo lo que deja el estado, y el buscador se estira
+ * para llenarlo: cuando no caben junto al estado (en «Detallada» hay un control
+ * más) bajan a su propia línea y la recorren entera, sin dejar hueco a la derecha.
+ */
+.st-estado-barra .g12-herramientas { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+/* Parte de sus 220 px (con eso se decide si cabe junto al estado) y crece desde ahí */
+.st-estado-barra .st-buscar { flex: 1 1 auto; min-width: 180px; }
 .st-paso-cifra { margin-left: 2px; font-size: 11px; color: var(--apagado); font-variant-numeric: tabular-nums; }
 
 /* ───────── Configuración: la misma rejilla, índice y secciones del G12 ───────── */
