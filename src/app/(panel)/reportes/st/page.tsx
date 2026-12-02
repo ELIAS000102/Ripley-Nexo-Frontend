@@ -20,6 +20,7 @@ import { useNotificar } from "@/componentes/notas";
 import { ConfiguracionStVista } from "@/componentes/st/configuracion";
 import { SolicitudesSt } from "@/componentes/st/solicitudes";
 import { useMenuPicking } from "@/componentes/st/editar-picking";
+import { VistaMovilSt } from "@/componentes/st/movil";
 import {
   colorExcel,
   dePicking,
@@ -401,9 +402,16 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
             {editar.menu && !!rp?.grupos.length && (
               <p className="st-pista">
                 <Icono nombre="info" />
-                Clic derecho en el día de una tienda para cambiar su asignado o
-                activarlo y desactivarlo; en la fecha de la columna, para
-                activarla en todas las tiendas.
+                <span className="st-solo-escritorio">
+                  Clic derecho en el día de una tienda para cambiar su asignado
+                  o activarlo y desactivarlo; en la fecha de la columna, para
+                  activarla en todas las tiendas.
+                </span>
+                <span className="st-solo-movil">
+                  Mantén pulsada una tienda para cambiar su asignado o activar
+                  el día; mantén pulsado el día de arriba para activarlo en
+                  todas.
+                </span>
               </p>
             )}
             <section
@@ -425,39 +433,59 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                         : "Se generó cuando los pickings iban con las tiendas del ST. Pulsa «Actualizar» para leerlos con su propia lista de tiendas."}
                     </p>
                   </div>
-                ) : forma === "detallada" ? (
-                  <VistaDetallada
-                    r={rp ?? r}
-                    vista={tabla}
-                    filtro={filtro}
-                    ocultarCerrados={!verCerrados}
-                    menu={editar.menu}
-                  />
-                ) : pestana === "st" ? (
-                  <div className="st-resumida">
-                    <h3 className="st-subtitulo">Recepción ST</h3>
-                    <TablaResumen
-                      r={r}
-                      filtro={filtro}
-                      tabla="recepcion"
-                      ocultarCerrados={!verCerrados}
-                    />
-                  </div>
                 ) : (
-                  <div className="st-resumida">
-                    <h3 className="st-subtitulo">
-                      {pestana === "rt"
-                        ? "Picking RT: retiro en tienda"
-                        : "Picking DT: despacho"}
-                    </h3>
-                    <TablaResumen
-                      r={rp ?? r}
-                      filtro={filtro}
-                      tabla={pestana === "rt" ? "pickingRt" : "pickingDt"}
-                      ocultarCerrados={!verCerrados}
-                      menu={editar.menu}
-                    />
-                  </div>
+                  <>
+                    <div className="st-solo-movil">
+                      <VistaMovilSt
+                        key={tabla}
+                        r={rp ?? r}
+                        tabla={
+                          pestana === "st" && forma === "resumida"
+                            ? "recepcion"
+                            : tabla
+                        }
+                        filtro={filtro}
+                        ocultarCerrados={!verCerrados}
+                        menu={editar.menu}
+                      />
+                    </div>
+                    <div className="st-solo-escritorio">
+                      {forma === "detallada" ? (
+                        <VistaDetallada
+                          r={rp ?? r}
+                          vista={tabla}
+                          filtro={filtro}
+                          ocultarCerrados={!verCerrados}
+                          menu={editar.menu}
+                        />
+                      ) : pestana === "st" ? (
+                        <div className="st-resumida">
+                          <h3 className="st-subtitulo">Recepción ST</h3>
+                          <TablaResumen
+                            r={r}
+                            filtro={filtro}
+                            tabla="recepcion"
+                            ocultarCerrados={!verCerrados}
+                          />
+                        </div>
+                      ) : (
+                        <div className="st-resumida">
+                          <h3 className="st-subtitulo">
+                            {pestana === "rt"
+                              ? "Picking RT: retiro en tienda"
+                              : "Picking DT: despacho"}
+                          </h3>
+                          <TablaResumen
+                            r={rp ?? r}
+                            filtro={filtro}
+                            tabla={pestana === "rt" ? "pickingRt" : "pickingDt"}
+                            ocultarCerrados={!verCerrados}
+                            menu={editar.menu}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             </section>
@@ -1036,9 +1064,17 @@ function Pestanas({
 /** En pantalla las tablas se deslizan; en la imagen van enteras */
 function imagen() {
   const origen = document.querySelector<HTMLElement>("#st-imagen")!;
-  const tablas = [...origen.querySelectorAll<HTMLTableElement>("table")];
+  // Las de escritorio, también en el celular (donde no se ven): no las fichas del celular
+  const tablas = [
+    ...origen.querySelectorAll<HTMLTableElement>(".st-solo-escritorio table"),
+  ];
   const copia = document.createElement("div");
-  copia.style.width = `${Math.max(...tablas.map((t) => t.scrollWidth || t.offsetWidth))}px`;
+  const ancho = Math.max(
+    0,
+    ...tablas.map((t) => t.scrollWidth || t.offsetWidth),
+  );
+  // Ocultas no miden: la imagen toma su ancho
+  if (ancho) copia.style.width = `${ancho}px`;
   copia.style.display = "grid";
   copia.style.gap = "16px";
   tablas.forEach((t) => copia.append(t.cloneNode(true)));

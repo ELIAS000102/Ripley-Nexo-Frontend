@@ -222,3 +222,34 @@ html[data-tema="oscuro"] .st-det thead th.st-fe { background: #0d1220; }
 .st-mp-fila input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border: 1px solid var(--linea); border-radius: 7px; background: var(--campo); color: var(--tinta); font-variant-numeric: tabular-nums; }
 .st-mp-fila input:focus { outline: none; border-color: var(--primario); box-shadow: 0 0 0 3px var(--primario-suave); }
 .st-mp-aviso { font-size: 11.5px; color: var(--alerta); }
+
+/* ───────── El celular: un día a la vez, una ficha por grupo (como el reporte de CDs) ───────── */
+.st-solo-movil { display: none; }
+@media (max-width: 640px) {
+  .st-solo-escritorio { display: none !important; }
+  .st-solo-movil { display: block; }
+  .st-pista .st-solo-movil { display: inline; }
+  .st-cuerpo { padding: 10px; }
+}
+.st-pm { display: grid; gap: 12px; }
+.st-pm .pm-dias { position: sticky; top: 60px; z-index: 4; margin: -2px -2px 0; padding: 2px 2px 6px; background: var(--superficie); }
+.st-pm .pm-dias button.hoy:not([aria-selected="true"]) { border-color: var(--marca-coral); }
+.st-pm-tabla { table-layout: fixed; }
+.st-pm-tabla th:first-child { width: auto; }
+.st-pm-tabla th:not(:first-child) { width: 54px; padding-inline: 6px; }
+.st-pm-tabla th:last-child { width: 62px; }
+.st-pm-tabla.fechas th:not(:first-child) { width: 74px; }
+.st-pm-tabla.fechas th:last-child { width: 50px; }
+.st-pm-tabla.fechas td:not(:first-child) { text-align: center; }
+.st-pm-tabla.fechas th:not(:first-child) { text-align: center; }
+.st-pm-tabla td { padding-inline: 6px; white-space: nowrap; }
+.st-pm-tabla td:first-child { padding-left: 10px; overflow: hidden; text-overflow: ellipsis; }
+.st-pm-nombre { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.st-pm-cod { display: block; font-size: 10.5px; font-weight: 400; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.st-pm-tabla tr.apagada td { color: var(--tenue); font-style: italic; }
+.st-pm-tabla .st-fe-fecha small { margin-right: 2px; color: var(--apagado); font-size: 10.5px; text-transform: capitalize; }
+.st-pm-tabla .st-dif { min-width: 30px; padding: 1px 7px; font-size: 11.5px; }
+.st-pm-apagado { text-align: center !important; color: var(--apagado); font-weight: 600; font-size: 11.5px; background: color-mix(in srgb, var(--apagado) 14%, var(--superficie)); }
+.st-pm-general header { border-bottom: 0; background: color-mix(in srgb, var(--primario) 8%, var(--superficie-2)); }
+.st-pm-vacio { padding: 24px 8px; text-align: center; color: var(--apagado); font-size: 13px; }
+.st-pm tbody tr { -webkit-touch-callout: none; }

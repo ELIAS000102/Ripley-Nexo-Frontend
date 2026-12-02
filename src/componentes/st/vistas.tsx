@@ -870,7 +870,13 @@ function CeldasFechas({
     </>
   );
 }
-function Fecha({ iso, aviso }: { iso: string | null; aviso: string | null }) {
+export function Fecha({
+  iso,
+  aviso,
+}: {
+  iso: string | null;
+  aviso: string | null;
+}) {
   if (!iso)
     return aviso ? (
       <span className="st-fe-falta">Falta</span>
@@ -883,7 +889,7 @@ function Fecha({ iso, aviso }: { iso: string | null; aviso: string | null }) {
     </span>
   );
 }
-function Desfase({ dif }: { dif: number | null }) {
+export function Desfase({ dif }: { dif: number | null }) {
   if (dif === null) return <span className="tenue">—</span>;
   const clase = dif === 0 ? "bien" : dif > 0 ? "mal" : "alerta";
   return <span className={`st-dif ${clase}`}>{dif > 0 ? `+${dif}` : dif}</span>;
