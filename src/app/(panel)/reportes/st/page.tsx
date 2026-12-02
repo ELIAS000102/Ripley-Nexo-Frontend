@@ -23,7 +23,6 @@ import {
   colorExcel,
   dePicking,
   ddmm,
-  TablaFechas,
   TablaResumen,
   VistaDetallada,
 } from "@/componentes/st/vistas";
@@ -375,10 +374,6 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                   <div className="st-resumida">
                     <h3 className="st-subtitulo">Recepción ST</h3>
                     <TablaResumen r={r} filtro={filtro} tabla="recepcion" />
-                    <h3 className="st-subtitulo">
-                      Fechas: teórica (Lead time) y real (simulador)
-                    </h3>
-                    <TablaFechas r={r} filtro={filtro} />
                   </div>
                 ) : (
                   <div className="st-resumida">

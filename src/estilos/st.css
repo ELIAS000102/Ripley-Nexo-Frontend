@@ -9,7 +9,6 @@
 .st-cuerpo { padding: 12px; }
 .st-subtitulo { margin: 4px 2px 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--apagado); }
 .st-resumida { display: grid; grid-template-columns: minmax(0, 1fr); }
-.st-resumida .st-fechas-caja { margin-bottom: 4px; }
 .st-resumida .st-res-caja { margin-bottom: 20px; }
 
 /* La tira de lo esencial */
@@ -88,17 +87,6 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
 .st-pivot td.pct.con-calor { cursor: default; }
 
 /* Las fechas: teórica frente a real */
-.st-fechas-caja { overflow-x: auto; border: 1px solid var(--linea); border-radius: 14px; }
-.st-fechas { min-width: 980px; }
-.st-fechas td { vertical-align: top; }
-.st-fechas tr.st-fechas-grupo td { padding: 7px 14px; background: var(--superficie-2); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-2); }
-.st-fecha { font-variant-numeric: tabular-nums; font-weight: 500; }
-.st-fecha small { font-weight: 400; color: var(--apagado); }
-.st-malla { font-size: 12.5px; color: var(--tinta-2); }
-.st-agenda, .st-aviso { display: block; margin-top: 2px; font-size: 11.5px; color: var(--apagado); max-width: 260px; white-space: normal; }
-.st-aviso { color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
-.st-ajuste { display: inline-block; margin-left: 4px; padding: 0 7px; height: 19px; line-height: 19px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
-.st-ajuste.feriado { background: var(--primario-suave); color: var(--primario); }
 .st-dif { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-dif.bien { background: var(--bien-suave); color: var(--bien); }
 .st-dif.mal { background: var(--mal-suave); color: var(--mal); }
@@ -158,3 +146,25 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
   .st-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-tip { width: 260px; }
 }
+
+/* ───────── Las fechas de cada tienda: teórica, real y desfase, fijas a la derecha como en el Excel ───────── */
+.st-fe { position: sticky; z-index: 1; padding: 0 6px; background: var(--superficie); text-align: center; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.st-fe.teo { right: 154px; width: 88px; min-width: 88px; box-shadow: inset 1px 0 0 var(--linea), -8px 0 10px -8px rgb(0 0 0 / 0.25); }
+.st-fe.real { right: 66px; width: 88px; min-width: 88px; }
+.st-fe.dif { right: 0; width: 66px; min-width: 66px; }
+thead .st-fe { z-index: 3; }
+.st-det thead th.st-fe { min-width: 0; background: #1f2a44; }
+html[data-tema="oscuro"] .st-det thead th.st-fe { background: #0d1220; }
+.st-det tr.st-det-grupo .st-fe { background: var(--superficie-2); }
+.st-det tr.st-det-total .st-fe { background: var(--superficie-2); }
+.st-det tr.st-det-total.general .st-fe { background: color-mix(in srgb, var(--primario) 10%, var(--superficie-2)); }
+.st-pivot tr.st-grupo .st-fe { background: var(--cedi); }
+.st-pivot tr.total .st-fe { background: var(--total); }
+.st-pivot tr.total.st-general .st-fe { background: color-mix(in srgb, var(--primario) 10%, var(--total)); }
+.st-fe[title] { cursor: help; }
+.st-fe-fecha small { margin-right: 1px; color: var(--apagado); font-size: 10.5px; text-transform: capitalize; }
+.st-fe-falta { font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--alerta) 70%, var(--tinta)); }
+.st-fe-ajuste { display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--alerta); vertical-align: middle; }
+.st-fe .st-dif { min-width: 30px; padding: 1px 7px; font-size: 11.5px; }
+.st-ajuste { display: inline-block; margin-left: 4px; padding: 0 7px; height: 19px; line-height: 19px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
+.st-ajuste.feriado { background: var(--primario-suave); color: var(--primario); }

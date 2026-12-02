@@ -306,6 +306,9 @@ function Celda({
       onMouseLeave={onSalir}
     >
       <b>{nf(d.disponible)}</b>
+      <small>
+        {nf(d.utilizado)} / {nf(d.asignado)}
+      </small>
     </td>
   );
 }
@@ -319,6 +322,9 @@ function CeldaTotal({ d }: { d: TotalDiaSt }) {
   return (
     <td className="st-c total">
       <b>{nf(d.disponible)}</b>
+      <small>
+        {nf(d.utilizado)} / {nf(d.asignado)}
+      </small>
     </td>
   );
 }
@@ -336,6 +342,8 @@ export function VistaDetallada({
   const fechas = r.parametros.fechas;
   const grupos = filtrar(r, filtro);
   const hoy = r.parametros.hoy;
+  // Las tiendas del ST llevan sus fechas; los pickings no
+  const conFechas = vista === "recepcion" || vista === "transferencia";
   return (
     <div className="st-det-caja" ref={caja} onMouseLeave={ocultar}>
       <div className="st-det-scroll" onScroll={ocultar}>
@@ -352,6 +360,7 @@ export function VistaDetallada({
                   {ddmm(f)}
                 </th>
               ))}
+              {conFechas && <CabeceraFechas />}
             </tr>
           </thead>
           <tbody>
@@ -360,6 +369,7 @@ export function VistaDetallada({
                 <tr className="st-det-grupo">
                   <td className="st-det-tienda">{g.nombre}</td>
                   <td colSpan={fechas.length} />
+                  {conFechas && <FechasVacias />}
                 </tr>
                 {g.tiendas.map((t) => {
                   const a = agendaDe(t, vista);
@@ -411,6 +421,7 @@ export function VistaDetallada({
                           />
                         );
                       })}
+                      {conFechas && <CeldasFechas f={t.fechas} />}
                     </tr>
                   );
                 })}
@@ -419,6 +430,7 @@ export function VistaDetallada({
                   {(g.totales[vista] ?? []).map((d) => (
                     <CeldaTotal key={d.fecha} d={d} />
                   ))}
+                  {conFechas && <FechasVacias />}
                 </tr>
               </Fragment>
             ))}
@@ -428,6 +440,7 @@ export function VistaDetallada({
                 {(r.totales[vista] ?? []).map((d) => (
                   <CeldaTotal key={d.fecha} d={d} />
                 ))}
+                {conFechas && <FechasVacias />}
               </tr>
             )}
           </tbody>
@@ -444,8 +457,9 @@ const DIAS_RESUMEN = 15;
 
 /**
  * Una tabla como las del Excel: utilizado, asignado y % por tienda y día, con
- * el total de cada grupo y el general. Todo desde hoy: la recepción, 15 días;
- * el picking RT y DT, los días que se pidieron al actualizar.
+ * el total de cada grupo y el general. Todo desde hoy: la recepción, 15 días,
+ * con la fecha teórica, la real y el desfase de cada tienda a la derecha; el
+ * picking RT y DT, los días que se pidieron al actualizar.
  */
 export function TablaResumen({
   r,
@@ -529,7 +543,9 @@ export function TablaResumen({
       <div className="reporte-scroll st-scroll" onScroll={ocultar}>
         <table
           className="pivot st-pivot"
-          style={{ width: 230 + fechas.length * 182 }}
+          style={{
+            width: 230 + fechas.length * 182 + (esRecepcion ? ANCHO_FECHAS : 0),
+          }}
         >
           <colgroup>
             <col style={{ width: 230 }} />
@@ -540,6 +556,13 @@ export function TablaResumen({
                 <col style={{ width: 58 }} />
               </Fragment>
             ))}
+            {esRecepcion && (
+              <>
+                <col style={{ width: 88 }} />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 66 }} />
+              </>
+            )}
           </colgroup>
           <thead>
             <tr>
@@ -556,6 +579,7 @@ export function TablaResumen({
                   {ddmm(f)}
                 </th>
               ))}
+              {esRecepcion && <CabeceraFechas filas={2} />}
             </tr>
             <tr>
               {fechas.map((f) => (
@@ -573,6 +597,7 @@ export function TablaResumen({
                 <tr className="st-grupo">
                   <td className="col-cd">{g.nombre}</td>
                   <td colSpan={fechas.length * 3} />
+                  {esRecepcion && <FechasVacias />}
                 </tr>
                 {g.tiendas.map((t) => {
                   const a = agendaDe(t, tabla);
@@ -599,6 +624,7 @@ export function TablaResumen({
                           </Fragment>
                         );
                       })}
+                      {esRecepcion && <CeldasFechas f={t.fechas} />}
                     </tr>
                   );
                 })}
@@ -609,6 +635,7 @@ export function TablaResumen({
                       {celdas(suma(g.tiendas, i), true)}
                     </Fragment>
                   ))}
+                  {esRecepcion && <FechasVacias />}
                 </tr>
               </Fragment>
             ))}
@@ -618,6 +645,7 @@ export function TablaResumen({
                 {indices.map((i) => (
                   <Fragment key={i}>{celdas(suma(todas, i), true)}</Fragment>
                 ))}
+                {esRecepcion && <FechasVacias />}
               </tr>
             )}
           </tbody>
@@ -628,111 +656,99 @@ export function TablaResumen({
   );
 }
 
-/** Lo que separa la real de la teórica */
-function Diferencia({ dif }: { dif: number | null }) {
-  if (dif === null) return <span className="tenue">—</span>;
-  const clase = dif === 0 ? "bien" : dif > 0 ? "mal" : "alerta";
-  return (
-    <span className={`st-dif ${clase}`}>
-      {dif === 0
-        ? "A tiempo"
-        : `${dif > 0 ? "+" : ""}${dif} ${Math.abs(dif) === 1 ? "día" : "días"}`}
-    </span>
-  );
-}
-function Ajuste({ f }: { f: FechasTiendaSt }) {
-  if (!f.ajuste) return null;
-  return (
-    <span
-      className={`st-ajuste ${f.ajuste.tipo}`}
-      title={`Lead time la daba el ${ddmm(f.ajuste.original)}, en ${f.ajuste.tipo} del ${ddmm(f.ajuste.desde)} al ${ddmm(f.ajuste.hasta)}`}
-    >
-      {f.ajuste.tipo === "inventario" ? "Inventario" : "Feriado"}
-    </span>
-  );
-}
+/* ───────── Las fechas de cada tienda, a la derecha de su fila (como el Excel) ───────── */
 
-/** La fecha teórica (Lead time) frente a la real (simulador), tienda por tienda */
-export function TablaFechas({ r, filtro }: { r: ReporteSt; filtro: string }) {
-  const fecha = (iso: string | null) =>
-    iso ? (
-      <span className="st-fecha">
-        <small>{diaSemana(iso)}</small> {ddmm(iso)}
-      </span>
+const ANCHO_FECHAS = 88 + 88 + 66;
+
+/**
+ * Teórica: Lead time para una venta de hoy, con la malla vinculada (y los
+ * inventarios y feriados encima). Real: la del simulador. Desfase: la real
+ * menos la teórica, en días. Lo demás (la malla, cuándo transfiere, por qué
+ * falta una) va en el título de la celda.
+ */
+function CabeceraFechas({ filas = 1 }: { filas?: number }) {
+  return (
+    <>
+      <th
+        rowSpan={filas}
+        className="st-fe teo"
+        title="Lead time para una venta de hoy, con la malla vinculada y los inventarios y feriados"
+      >
+        F. teórica
+      </th>
+      <th rowSpan={filas} className="st-fe real" title="La del simulador">
+        F. real
+      </th>
+      <th
+        rowSpan={filas}
+        className="st-fe dif"
+        title="La real menos la teórica, en días"
+      >
+        Desfase
+      </th>
+    </>
+  );
+}
+function FechasVacias() {
+  return (
+    <>
+      <td className="st-fe teo" />
+      <td className="st-fe real" />
+      <td className="st-fe dif" />
+    </>
+  );
+}
+function CeldasFechas({ f }: { f: FechasTiendaSt }) {
+  const teo = [
+    f.malla && `Malla ${f.malla}`,
+    f.transferencia && `Transfiere el ${ddmm(f.transferencia)}`,
+    f.recepcionTeorica && `Recepción teórica el ${ddmm(f.recepcionTeorica)}`,
+    f.ajuste &&
+      `Corrida por ${f.ajuste.tipo}: Lead time la daba el ${ddmm(f.ajuste.original)}`,
+    f.avisoTeorica,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const real = [f.agendaReal && `Agenda ${f.agendaReal}`, f.avisoReal]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <>
+      <td className="st-fe teo" title={teo || undefined}>
+        <Fecha iso={f.despachoTeorico} aviso={f.avisoTeorica} />
+        {f.ajuste && (
+          <i
+            className="st-fe-ajuste"
+            aria-label={
+              f.ajuste.tipo === "inventario" ? "Inventario" : "Feriado"
+            }
+          />
+        )}
+      </td>
+      <td className="st-fe real" title={real || undefined}>
+        <Fecha iso={f.despachoReal} aviso={f.avisoReal} />
+      </td>
+      <td className="st-fe dif">
+        <Desfase dif={f.difReal} />
+      </td>
+    </>
+  );
+}
+function Fecha({ iso, aviso }: { iso: string | null; aviso: string | null }) {
+  if (!iso)
+    return aviso ? (
+      <span className="st-fe-falta">Falta</span>
     ) : (
       <span className="tenue">—</span>
     );
   return (
-    <div className="st-fechas-caja">
-      <table className="dias st-fechas">
-        <thead>
-          <tr>
-            <th>Tienda</th>
-            <th>Matriz</th>
-            <th>Transfiere</th>
-            <th>Recepción teórica</th>
-            <th>Despacho teórico</th>
-            <th>Despacho real</th>
-            <th>Diferencia</th>
-            <th className="der">Lead time</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtrar(r, filtro).map((g) => (
-            <Fragment key={g.nombre}>
-              <tr className="st-fechas-grupo">
-                <td colSpan={8}>{g.nombre}</td>
-              </tr>
-              {g.tiendas.map((t) => {
-                const f = t.fechas;
-                return (
-                  <tr key={t.codigo}>
-                    <td>
-                      <span className="st-cod">{t.codigo}</span> {t.nombre}
-                    </td>
-                    <td>
-                      {f.malla ? (
-                        <span className="st-malla">{f.malla}</span>
-                      ) : (
-                        <span className="tenue">—</span>
-                      )}
-                    </td>
-                    <td>{fecha(f.transferencia)}</td>
-                    <td>
-                      {fecha(f.recepcionTeorica)} <Ajuste f={f} />
-                    </td>
-                    <td>
-                      {fecha(f.despachoTeorico)}
-                      {f.avisoTeorica && (
-                        <small className="st-aviso">{f.avisoTeorica}</small>
-                      )}
-                    </td>
-                    <td>
-                      {fecha(f.despachoReal)}
-                      {f.agendaReal && f.despachoReal && (
-                        <small className="st-agenda">{f.agendaReal}</small>
-                      )}
-                      {f.avisoReal && (
-                        <small className="st-aviso">{f.avisoReal}</small>
-                      )}
-                    </td>
-                    <td>
-                      <Diferencia dif={f.difReal} />
-                    </td>
-                    <td className="der">
-                      {f.ltDias === null ? (
-                        <span className="tenue">—</span>
-                      ) : (
-                        `${f.ltDias} ${f.ltDias === 1 ? "día" : "días"}`
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <span className="st-fe-fecha">
+      <small>{diaSemana(iso)}</small> {ddmm(iso)}
+    </span>
   );
+}
+function Desfase({ dif }: { dif: number | null }) {
+  if (dif === null) return <span className="tenue">—</span>;
+  const clase = dif === 0 ? "bien" : dif > 0 ? "mal" : "alerta";
+  return <span className={`st-dif ${clase}`}>{dif > 0 ? `+${dif}` : dif}</span>;
 }
