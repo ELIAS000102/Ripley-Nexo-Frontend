@@ -11,6 +11,7 @@ import {
   type PeticionSt,
 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
+import { mensajeRipley } from "@/componentes/st/vistas";
 import { duracion, fechaHora, nf } from "@/lib/formato";
 
 /*
@@ -109,16 +110,19 @@ function Kpi({
 export function SolicitudesSt({
   pais,
   estado,
+  filtroInicial = "",
 }: {
   pais: Pais;
   estado: EstadoSt | undefined;
+  /** Con qué resultado se abre filtrada («error» desde el aviso del ST) */
+  filtroInicial?: string;
 }) {
   const actual = estado?.enCurso ?? estado?.ultima ?? null;
   const [dia, setDia] = useState("");
   const [vista, setVista] = useState<string>("actual");
   const [tipo, setTipo] = useState("");
   const [grupo, setGrupo] = useState("");
-  const [filtro, setFiltro] = useState("");
+  const [filtro, setFiltro] = useState(filtroInicial);
   const [buscar, setBuscar] = useState("");
 
   const historial = useQuery({
@@ -467,7 +471,11 @@ export function SolicitudesSt({
                               .filter(([, v]) => v !== null && v !== "")
                               .map(([k, v]) => (
                                 <span key={k} className="g12-etq">
-                                  <b>{ETIQUETA_PEDIDO[k] ?? k}</b>
+                                  <b>
+                                    {k === "distrito" && pais === "CL"
+                                      ? "Comuna"
+                                      : (ETIQUETA_PEDIDO[k] ?? k)}
+                                  </b>
                                   {String(v)}
                                 </span>
                               ))}
@@ -481,14 +489,10 @@ export function SolicitudesSt({
                           </span>
                         </td>
                         <td className="g12-lista-detalle">
-                          {p.mensaje ? (
-                            <span
-                              className={
-                                p.estado === "error" ? "g12-texto-error" : ""
-                              }
-                            >
-                              {p.mensaje}
-                            </span>
+                          {p.mensaje && p.estado === "error" ? (
+                            <Detalle mensaje={p.mensaje} />
+                          ) : p.mensaje ? (
+                            <span>{p.mensaje}</span>
                           ) : (
                             <span className="tenue">—</span>
                           )}
@@ -533,5 +537,16 @@ export function SolicitudesSt({
         </>
       )}
     </div>
+  );
+}
+
+/** El error: lo que dice Ripley arriba y, si venía en un JSON, el JSON entero debajo */
+function Detalle({ mensaje }: { mensaje: string }) {
+  const msg = mensajeRipley(mensaje);
+  return (
+    <span className="g12-texto-error st-sol-error">
+      <b>{msg}</b>
+      {msg !== mensaje && <small>{mensaje}</small>}
+    </span>
   );
 }

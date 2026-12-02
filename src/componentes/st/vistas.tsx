@@ -387,6 +387,7 @@ export function VistaDetallada({
   const hoy = r.parametros.hoy;
   // Las tiendas del ST llevan sus fechas; los pickings no
   const conFechas = vista === "recepcion" || vista === "transferencia";
+  const fallos = simulacionesFallidas(r);
   return (
     <div className="st-det-caja" ref={caja} onMouseLeave={ocultar}>
       <div className="st-det-scroll" onScroll={ocultar}>
@@ -467,7 +468,12 @@ export function VistaDetallada({
                           />
                         );
                       })}
-                      {conFechas && <CeldasFechas f={t.fechas} />}
+                      {conFechas && (
+                        <CeldasFechas
+                          f={t.fechas}
+                          fallo={fallos.get(t.codigo)}
+                        />
+                      )}
                     </tr>
                   );
                 })}
@@ -517,6 +523,7 @@ export function TablaResumen({
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const todas = r.grupos.flatMap((g) => g.tiendas);
+  const fallos = simulacionesFallidas(r);
   const esRecepcion = tabla === "recepcion";
   const desde = Math.max(0, r.parametros.fechas.indexOf(r.parametros.hoy));
   const cerrados = ocultarCerrados ? diasCerrados(r, tabla) : null;
@@ -671,7 +678,12 @@ export function TablaResumen({
                           </Fragment>
                         );
                       })}
-                      {esRecepcion && <CeldasFechas f={t.fechas} />}
+                      {esRecepcion && (
+                        <CeldasFechas
+                          f={t.fechas}
+                          fallo={fallos.get(t.codigo)}
+                        />
+                      )}
                     </tr>
                   );
                 })}
@@ -745,7 +757,32 @@ function FechasVacias() {
     </>
   );
 }
-function CeldasFechas({ f }: { f: FechasTiendaSt }) {
+/**
+ * Lo que dice Ripley, sin el JSON alrededor: de
+ * `{"msg":"La obtención de prioridades ha fallado","data":…}` queda el `msg`.
+ */
+export function mensajeRipley(error: string): string {
+  const msg = /"msg"\s*:\s*"([^"]+)"/.exec(error)?.[1];
+  return msg ?? error;
+}
+
+/** Las tiendas cuya simulación falló, con su error */
+export function simulacionesFallidas(r: ReporteSt): Map<string, string> {
+  return new Map(
+    r.cobertura.fallidas
+      .filter((x) => x.agenda === "simulacion")
+      .map((x) => [x.codigo, x.error]),
+  );
+}
+
+function CeldasFechas({
+  f,
+  fallo,
+}: {
+  f: FechasTiendaSt;
+  /** El error de la simulación: la fecha real y el desfase salen apagados */
+  fallo?: string;
+}) {
   const teo = [
     f.malla && `Malla ${f.malla}`,
     f.transferencia && `Transfiere el ${ddmm(f.transferencia)}`,
@@ -756,9 +793,11 @@ function CeldasFechas({ f }: { f: FechasTiendaSt }) {
   ]
     .filter(Boolean)
     .join("\n");
-  const real = [f.agendaReal && `Agenda ${f.agendaReal}`, f.avisoReal]
-    .filter(Boolean)
-    .join("\n");
+  const real = fallo
+    ? `La simulación falló: ${mensajeRipley(fallo)}\nEl detalle, en «Solicitudes».`
+    : [f.agendaReal && `Agenda ${f.agendaReal}`, f.avisoReal]
+        .filter(Boolean)
+        .join("\n");
   return (
     <>
       <td className="st-fe teo" title={teo || undefined}>
@@ -772,11 +811,18 @@ function CeldasFechas({ f }: { f: FechasTiendaSt }) {
           />
         )}
       </td>
-      <td className="st-fe real" title={real || undefined}>
-        <Fecha iso={f.despachoReal} aviso={f.avisoReal} />
+      <td
+        className={`st-fe real${fallo ? " apagada" : ""}`}
+        title={real || undefined}
+      >
+        {fallo ? (
+          <span className="st-fe-fallo">Falló</span>
+        ) : (
+          <Fecha iso={f.despachoReal} aviso={f.avisoReal} />
+        )}
       </td>
-      <td className="st-fe dif">
-        <Desfase dif={f.difReal} />
+      <td className={`st-fe dif${fallo ? " apagada" : ""}`}>
+        {fallo ? <span>—</span> : <Desfase dif={f.difReal} />}
       </td>
     </>
   );

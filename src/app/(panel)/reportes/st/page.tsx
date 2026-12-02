@@ -81,6 +81,12 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const { sesion } = useSesion();
   const yo = sesion?.usuario.email ?? null;
   const [pestana, setPestana] = useState<Pestana>("st");
+  // Al ir a «Solicitudes» desde el aviso de errores, se abre con solo los errores
+  const [soloErrores, setSoloErrores] = useState(false);
+  const irA = (p: Pestana, errores = false) => {
+    setSoloErrores(errores);
+    setPestana(p);
+  };
   const [forma, setForma] = useState<Forma>("detallada");
   const [vista, setVista] = useState<VistaSt>("recepcion");
   const [semanasElegidas, setSemanas] = useState<number | null>(null);
@@ -216,7 +222,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
           </p>
         </div>
       </div>
-      <Pestanas pestanas={pestanas} valor={pestana} onCambio={setPestana} />
+      <Pestanas pestanas={pestanas} valor={pestana} onCambio={irA} />
 
       {pestana !== "config" && (
         <BarraEstado
@@ -344,7 +350,13 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
           }
         />
       )}
-      {pestana === "solicitudes" && <SolicitudesSt pais={pais} estado={e} />}
+      {pestana === "solicitudes" && (
+        <SolicitudesSt
+          pais={pais}
+          estado={e}
+          filtroInicial={soloErrores ? "error" : ""}
+        />
+      )}
 
       {DEL_REPORTE.has(pestana) &&
         (!r ? (
@@ -368,7 +380,11 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
         ) : (
           <>
             {pestana === "st" && (
-              <Avisos r={r} irAConfig={() => setPestana("config")} />
+              <Avisos
+                r={r}
+                irAConfig={() => irA("config")}
+                irASolicitudes={() => irA("solicitudes", true)}
+              />
             )}
             <Resumen
               r={r}
@@ -851,7 +867,23 @@ function Resumen({
   );
 }
 
-function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
+/** Qué se leía en cada petición, para contar las que fallaron */
+const QUE_FALLO: Record<string, [string, string]> = {
+  simulacion: ["simulación", "simulaciones"],
+  recepcion: ["recepción", "recepciones"],
+  transferencia: ["transferencia", "transferencias"],
+};
+
+function Avisos({
+  r,
+  irAConfig,
+  irASolicitudes,
+}: {
+  r: ReporteSt;
+  irAConfig: () => void;
+  irASolicitudes: () => void;
+}) {
+  const chile = r.parametros.pais === "CL";
   const fallidas = r.cobertura.fallidas;
   const sinSim = r.grupos
     .flatMap((g) => g.tiendas)
@@ -881,7 +913,7 @@ function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
           <Icono nombre="info" estilo={{ width: 16 }} />
           <span>
             {sinSim} {sinSim === 1 ? "tienda sin" : "tiendas sin"} fecha real:
-            falta la simulación o su región y distrito.{" "}
+            falta la simulación o su región y {chile ? "comuna" : "distrito"}.{" "}
             <button type="button" className="enlace-mini" onClick={irAConfig}>
               Configurar
             </button>
@@ -894,17 +926,34 @@ function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
           <span>
             {r.cobertura.caida ? "La API de Ripley dejó de responder. " : ""}
             {fallidas.length}{" "}
-            {fallidas.length === 1 ? "lectura falló" : "lecturas fallaron"}:{" "}
-            {fallidas
-              .slice(0, 3)
-              .map((x) => `${x.codigo} (${x.agenda}): ${x.error}`)
-              .join(" · ")}
-            {fallidas.length > 3 ? " …" : ""}
+            {fallidas.length === 1 ? "lectura falló" : "lecturas fallaron"} (
+            {porTipo(fallidas)}). Las tiendas con la simulación fallida salen
+            con la fecha real apagada.{" "}
+            <button
+              type="button"
+              className="enlace-mini"
+              onClick={irASolicitudes}
+            >
+              Ver el detalle en «Solicitudes»
+            </button>
           </span>
         </div>
       )}
     </div>
   );
+}
+
+/** «2 simulaciones, 1 recepción» */
+function porTipo(fallidas: { agenda: string }[]) {
+  const cuentas = new Map<string, number>();
+  for (const x of fallidas)
+    cuentas.set(x.agenda, (cuentas.get(x.agenda) ?? 0) + 1);
+  return [...cuentas]
+    .map(([agenda, n]) => {
+      const [uno, varios] = QUE_FALLO[agenda] ?? [agenda, agenda];
+      return `${n} ${n === 1 ? uno : varios}`;
+    })
+    .join(", ");
 }
 
 /* Las pestañas, con la misma raya que se desliza del G12 */
