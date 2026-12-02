@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Desplegable, Segmento, SelectorFecha } from "@/componentes/controles";
+import {
+  Desplegable,
+  Segmento,
+  SelectorFecha,
+  SelectorHora,
+} from "@/componentes/controles";
 import {
   Flotante,
   navegarConFlechas,
@@ -931,16 +936,14 @@ function General({
           </div>
           <div className="campo">
             <label htmlFor="st-corte">Hora de corte del ST</label>
-            <div className="control">
-              <input
-                id="st-corte"
-                type="time"
-                value={b.horaCorte ?? ""}
-                onChange={(e) =>
-                  cambiar((c) => (c.horaCorte = e.target.value || null))
-                }
-              />
-            </div>
+            <SelectorHora
+              id="st-corte"
+              valor={b.horaCorte ?? null}
+              vacio="Sin hora de corte"
+              ahora={hora}
+              quitar="Sin hora de corte"
+              onCambio={(v) => cambiar((c) => (c.horaCorte = v))}
+            />
           </div>
           <div className="st-reloj" aria-label={`Hora de ${NOMBRE_PAIS[pais]}`}>
             <small>Hora de {NOMBRE_PAIS[pais]}</small>

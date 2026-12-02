@@ -170,3 +170,12 @@ table.dias { table-layout: auto; }
   .dias .uso .pista { display: none; }
   .dias td:nth-child(7) { width: auto; }
 }
+
+/* Selector de hora: horas y minutos en cuadrícula, como el calendario */
+.sh-cab { align-items: baseline; }
+.sh-cab b { font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.sh-titulo { display: block; margin: 6px 2px 4px; font-size: 10.5px; font-weight: 600; color: var(--apagado); text-transform: uppercase; letter-spacing: 0.05em; }
+.sh-rejilla { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.sh-rejilla .cp-dia { height: 30px; font-variant-numeric: tabular-nums; }
+.sh-valor { font-variant-numeric: tabular-nums; font-weight: 600; }
+.desplegable .sh-vacio { color: var(--tenue); }

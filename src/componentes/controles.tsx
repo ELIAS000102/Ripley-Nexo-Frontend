@@ -247,6 +247,153 @@ export function SelectorFecha({ id, valor, onCambio }: { id?: string; valor: str
   );
 }
 
+/* ───────── Selector de hora ───────── */
+
+const HORAS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const MINUTOS = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+
+/**
+ * Una hora (HH:MM, 24 horas) en una cuadrícula de horas y otra de minutos de
+ * 5 en 5, con el estilo del calendario. `ahora` marca con un aro la hora de
+ * ahora; `quitar` deja vaciarla.
+ */
+export function SelectorHora({
+  id,
+  valor,
+  onCambio,
+  vacio = "Elige una hora",
+  ahora,
+  quitar,
+}: {
+  id?: string;
+  valor: string | null;
+  onCambio: (hora: string | null) => void;
+  vacio?: string;
+  /** La hora de ahora (HH:MM), para marcarla */
+  ahora?: string;
+  /** El texto del botón que la vacía; sin él no se puede vaciar */
+  quitar?: string;
+}) {
+  const f = useFlotante();
+  const panel = useRef<HTMLDivElement>(null);
+  const [h, m] = valor && /^\d{2}:\d{2}$/.test(valor) ? valor.split(":") : [null, null];
+  const horaAhora = ahora?.slice(0, 2);
+
+  useEffect(() => {
+    if (!f.abierto) return;
+    const t = setTimeout(
+      () =>
+        (
+          panel.current?.querySelector<HTMLElement>('.sh-hora[aria-pressed="true"]') ??
+          panel.current?.querySelector<HTMLElement>(".sh-hora.hoy") ??
+          panel.current?.querySelector<HTMLElement>(".sh-hora")
+        )?.focus({ preventScroll: true }),
+      30,
+    );
+    return () => clearTimeout(t);
+  }, [f.abierto]);
+
+  const cerrar = () =>
+    setTimeout(() => {
+      f.cerrar();
+      f.ancla.current?.focus();
+    }, 140);
+  // Elegir la hora deja los minutos que tenía (o :00); elegir los minutos cierra
+  const elegirHora = (hh: string) => onCambio(`${hh}:${m ?? "00"}`);
+  const elegirMinuto = (mm: string) => {
+    onCambio(`${h ?? horaAhora ?? "00"}:${mm}`);
+    cerrar();
+  };
+
+  return (
+    <>
+      <div className="control con-desplegable">
+        <button ref={f.ancla} id={id} type="button" className="desplegable fecha" aria-haspopup="dialog" aria-expanded="false" onClick={f.alternar}>
+          <Icono nombre="reloj" />
+          <span className="d-valor">
+            <span className={`op-txt${valor ? " sh-valor" : " sh-vacio"}`}>{valor || vacio}</span>
+          </span>
+          <Icono nombre="abajo" />
+        </button>
+      </div>
+      <Flotante abierto={f.abierto} onCerrar={f.cerrar} ancla={f.ancla} clase="panel-calendario panel-hora" ancho={288} alinear="inicio">
+        <div
+          ref={panel}
+          onKeyDown={(e) => {
+            const paso = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6 } as Record<string, number>)[e.key];
+            const activo = document.activeElement as HTMLElement | null;
+            const rejilla = activo?.closest(".sh-rejilla");
+            if (!paso || !rejilla) return;
+            e.preventDefault();
+            const botones = [...rejilla.querySelectorAll<HTMLElement>("button")];
+            const i = botones.indexOf(activo!);
+            botones[Math.min(botones.length - 1, Math.max(0, i + paso))]?.focus();
+          }}
+        >
+          <div className="cp-cab sh-cab">
+            <b>{h ? `${h}:${m}` : "--:--"}</b>
+            <span className="tenue">24 horas</span>
+          </div>
+          <small className="sh-titulo">Hora</small>
+          <div className="sh-rejilla">
+            {HORAS.map((hh) => (
+              <button
+                key={hh}
+                type="button"
+                className={`cp-dia sh-hora${hh === horaAhora ? " hoy" : ""}`}
+                aria-pressed={hh === h}
+                aria-label={`${hh} horas`}
+                onClick={() => elegirHora(hh)}
+              >
+                {hh}
+              </button>
+            ))}
+          </div>
+          <small className="sh-titulo">Minutos</small>
+          <div className="sh-rejilla">
+            {MINUTOS.map((mm) => (
+              <button
+                key={mm}
+                type="button"
+                className="cp-dia sh-minuto"
+                aria-pressed={mm === m}
+                aria-label={`${mm} minutos`}
+                onClick={() => elegirMinuto(mm)}
+              >
+                :{mm}
+              </button>
+            ))}
+          </div>
+          {(quitar || ahora) && (
+            <div className="cp-pie">
+              {quitar ? (
+                <button
+                  type="button"
+                  className="btn fantasma chico"
+                  disabled={!valor}
+                  onClick={() => {
+                    onCambio(null);
+                    cerrar();
+                  }}
+                >
+                  {quitar}
+                </button>
+              ) : (
+                <span />
+              )}
+              {ahora && (
+                <span className="tenue" style={{ fontSize: 12 }}>
+                  Ahora: {ahora}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </Flotante>
+    </>
+  );
+}
+
 /* ───────── Buscador con sugerencias ───────── */
 export interface Sugerencia {
   valor: string;
