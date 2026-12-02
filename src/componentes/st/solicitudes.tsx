@@ -489,10 +489,11 @@ export function SolicitudesSt({
                           </span>
                         </td>
                         <td className="g12-lista-detalle">
-                          {p.mensaje && p.estado === "error" ? (
-                            <Detalle mensaje={p.mensaje} />
-                          ) : p.mensaje ? (
-                            <span>{p.mensaje}</span>
+                          {p.mensaje ? (
+                            <Detalle
+                              mensaje={p.mensaje}
+                              error={p.estado === "error"}
+                            />
                           ) : (
                             <span className="tenue">—</span>
                           )}
@@ -540,13 +541,21 @@ export function SolicitudesSt({
   );
 }
 
-/** El error: lo que dice Ripley arriba y, si venía en un JSON, el JSON entero debajo */
-function Detalle({ mensaje }: { mensaje: string }) {
+/**
+ * El mensaje: lo que dice Ripley y, si venía en un JSON, la respuesta entera
+ * plegada debajo (sin espacios, no se partía y descuadraba la tabla).
+ */
+function Detalle({ mensaje, error }: { mensaje: string; error: boolean }) {
   const msg = mensajeRipley(mensaje);
   return (
-    <span className="g12-texto-error st-sol-error">
-      <b>{msg}</b>
-      {msg !== mensaje && <small>{mensaje}</small>}
+    <span className={`st-sol-msg${error ? " g12-texto-error" : ""}`}>
+      <span>{msg}</span>
+      {msg !== mensaje && (
+        <details>
+          <summary>Respuesta completa</summary>
+          <code>{mensaje}</code>
+        </details>
+      )}
     </span>
   );
 }

@@ -811,19 +811,21 @@ function CeldasFechas({
           />
         )}
       </td>
-      <td
-        className={`st-fe real${fallo ? " apagada" : ""}`}
-        title={real || undefined}
-      >
-        {fallo ? (
-          <span className="st-fe-fallo">Falló</span>
-        ) : (
-          <Fecha iso={f.despachoReal} aviso={f.avisoReal} />
-        )}
-      </td>
-      <td className={`st-fe dif${fallo ? " apagada" : ""}`}>
-        {fallo ? <span>—</span> : <Desfase dif={f.difReal} />}
-      </td>
+      {fallo ? (
+        // La fecha real y el desfase, en una sola celda apagada
+        <td className="st-fe real apagada" colSpan={2} title={real}>
+          <span className="st-fe-fallo">Apagado</span>
+        </td>
+      ) : (
+        <>
+          <td className="st-fe real" title={real || undefined}>
+            <Fecha iso={f.despachoReal} aviso={f.avisoReal} />
+          </td>
+          <td className="st-fe dif">
+            <Desfase dif={f.difReal} />
+          </td>
+        </>
+      )}
     </>
   );
 }
