@@ -69,11 +69,18 @@ function Simulacion({ pais }: { pais: Pais }) {
   const [cantidad, setCantidad] = useState("1");
   const [fecha, setFecha] = useState(hoyIso);
   const [hora, setHora] = useState(horaAhora);
+  // Perú va de Departamento a Provincia y Distrito; Chile, de la Región a la Comuna
+  const chile = pais === "CL";
 
   const metodos = useQuery({ queryKey: ["sim-metodos", pais], queryFn: () => simulacion.metodos(pais), staleTime: 3600_000 });
   const regiones = useQuery({ queryKey: ["sim-regiones", pais], queryFn: () => simulacion.regiones(pais), staleTime: 3600_000 });
-  const provincias = useQuery({ queryKey: ["sim-provincias", pais, region], queryFn: () => simulacion.provincias(region!, pais), enabled: !!region, staleTime: 3600_000 });
-  const distritos = useQuery({ queryKey: ["sim-distritos", pais, region, provincia], queryFn: () => simulacion.distritos(region!, provincia!, pais), enabled: !!region && !!provincia, staleTime: 3600_000 });
+  const provincias = useQuery({ queryKey: ["sim-provincias", pais, region], queryFn: () => simulacion.provincias(region!, pais), enabled: !!region && !chile, staleTime: 3600_000 });
+  const distritos = useQuery({
+    queryKey: ["sim-distritos", pais, region, chile ? null : provincia],
+    queryFn: () => simulacion.distritos(region!, chile ? null : provincia, pais),
+    enabled: !!region && (chile || !!provincia),
+    staleTime: 3600_000,
+  });
 
   const buscarAlmacen = useCallback(async (q: string) => (await simulacion.almacenes(q, pais)).map((a) => ({ valor: a.id, cod: a.code, texto: a.nombre })), [pais]);
   const buscarOpl = useCallback(async (q: string) => (await simulacion.opl(q, pais)).map((o) => ({ valor: o.id, cod: o.code, texto: o.nombre })), [pais]);
@@ -82,7 +89,7 @@ function Simulacion({ pais }: { pais: Pais }) {
   const serviciosDelMetodo = metodos.data?.find((m) => m.code === metodo)?.servicios ?? [];
   const nombresServicio = Object.fromEntries((metodos.data ?? []).flatMap((m) => m.servicios.map((s) => [s.code, s.nombre])));
   const horaValida = !hora || HORA.test(hora);
-  const falta = [!sku && "SKU", !metodo && "método", !opl && "punto de entrega", !distrito && "distrito"].filter(Boolean) as string[];
+  const falta = [!sku && "SKU", !metodo && "método", !opl && "punto de entrega", !distrito && (chile ? "comuna" : "distrito")].filter(Boolean) as string[];
   const listo = !falta.length && horaValida;
 
   const simular = useMutation({
@@ -196,6 +203,36 @@ function Simulacion({ pais }: { pais: Pais }) {
             <legend>
               <span className="sim-grupo-n">3</span>Destino
             </legend>
+            {chile ? (
+              <div className="sim-fila">
+                <div className="campo">
+                  <label htmlFor="s-region">Región</label>
+                  <Desplegable
+                    id="s-region"
+                    valor={region}
+                    deshabilitado={!regiones.data?.length}
+                    vacio={regiones.isLoading ? "Cargando…" : "Elige una"}
+                    opciones={(regiones.data ?? []).map((r) => ({ valor: r.id, texto: r.nombre }))}
+                    onCambio={(v) => {
+                      setRegion(v);
+                      setDistrito(null);
+                    }}
+                  />
+                </div>
+                <div className="campo">
+                  <label htmlFor="s-distrito">Comuna</label>
+                  <Desplegable
+                    id="s-distrito"
+                    valor={distrito}
+                    deshabilitado={!distritos.data?.length}
+                    vacio={distritos.isLoading ? "Cargando…" : region ? "Elige una" : "—"}
+                    opciones={(distritos.data ?? []).map((d) => ({ valor: d.id, texto: d.nombre }))}
+                    onCambio={setDistrito}
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
             <div className="campo">
               <label htmlFor="s-region">Departamento</label>
               <Desplegable
@@ -238,6 +275,8 @@ function Simulacion({ pais }: { pais: Pais }) {
                 />
               </div>
             </div>
+              </>
+            )}
           </fieldset>
 
           <fieldset className="sim-grupo">

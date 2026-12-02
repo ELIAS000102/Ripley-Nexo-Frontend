@@ -71,8 +71,9 @@ export const CAMPOS_POR_TIPO: Record<TipoBloque, Campo[]> = {
     { clave: "operador", et: "Operador", tipo: "texto", ancho: true },
     { clave: "almacen", et: "Almacén", tipo: "texto" },
     { clave: "region", et: "Región", tipo: "texto" },
-    { clave: "provincia", et: "Provincia", tipo: "texto" },
-    { clave: "distrito", et: "Distrito", tipo: "texto", ancho: true },
+    // Chile va de la región a la comuna: allí la provincia se deja vacía
+    { clave: "provincia", et: "Provincia (Perú)", tipo: "texto" },
+    { clave: "distrito", et: "Distrito o comuna", tipo: "texto", ancho: true },
     { clave: "sku", et: "SKU", tipo: "texto", ancho: true },
     { clave: "cantidad", et: "Cantidad", tipo: "entero" },
     { clave: "fecha", et: "Fecha venta", tipo: "texto" },

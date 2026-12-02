@@ -861,7 +861,8 @@ export const simulacion = {
   opl: (q: string, pais: Pais) => api.get<{ id: string; code: string; nombre: string }[]>("/simulacion/opl", { q, pais }),
   regiones: (pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/regiones", { pais }),
   provincias: (regionId: string, pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/provincias", { regionId, pais }),
-  distritos: (regionId: string, provinciaId: string, pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/distritos", { regionId, provinciaId, pais }),
+  /** Sin provincia, todos los de la región: en Chile, sus comunas */
+  distritos: (regionId: string, provinciaId: string | null, pais: Pais) => api.get<LugarSimulacion[]>("/simulacion/distritos", { regionId, provinciaId, pais }),
   sku: (q: string, pais: Pais) => api.get<{ sku: number; nombre: string; descripcion: string }[]>("/simulacion/sku", { q, pais }),
   simular: (pedido: PedidoSimulacion) => api.post<ResultadoSimulacion>("/simulacion/simular", pedido),
 };

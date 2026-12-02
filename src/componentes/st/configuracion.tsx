@@ -145,6 +145,21 @@ const COL_SIMULACION: Col<TiendaCfgSt>[] = [
   },
 ];
 
+/**
+ * En Chile no hay provincias: se va de la región a la comuna (su código es
+ * de cinco cifras, 13101). En Perú, departamento, provincia y distrito.
+ */
+function columnasSimulacion(pais: Pais): Col<TiendaCfgSt>[] {
+  if (pais !== "CL") return COL_SIMULACION;
+  return COL_SIMULACION.filter((c) => c.clave !== "provincia").map((c) =>
+    c.clave === "region"
+      ? { ...c, ayuda: "Con el código de la comuna no hace falta" }
+      : c.clave === "distrito"
+        ? { ...c, et: "Comuna", ayuda: "Su nombre, o su código (13101)" }
+        : c,
+  );
+}
+
 type Seccion =
   | "general"
   | "ids"
@@ -542,7 +557,13 @@ function Editor({
       )}
 
       <div className="g12-config-rejilla">
-        <Indice seccion={seccion} onElegir={setSeccion} b={b} l={l} />
+        <Indice
+          seccion={seccion}
+          onElegir={setSeccion}
+          b={b}
+          l={l}
+          pais={pais}
+        />
         <div className="g12-config-contenido" key={seccion}>
           {seccion === "general" && <General b={b} l={l} cambiar={cambiar} />}
           {seccion === "recepcion" && (
@@ -689,11 +710,13 @@ function Indice({
   onElegir,
   b,
   l,
+  pais,
 }: {
   seccion: Seccion;
   onElegir: (s: Seccion) => void;
   b: ConfiguracionSt;
   l: LecturaConfigSt;
+  pais: Pais;
 }) {
   const g0 = l.configuracion;
   const grupoLt = l.gruposLeadtime.find(
@@ -763,7 +786,7 @@ function Indice({
           titulo="Simulación"
           sub={
             b.simulacion?.almacen
-              ? `Almacén ${b.simulacion.almacen} · ${conDistrito} de ${tiendas.length} con distrito`
+              ? `Almacén ${b.simulacion.almacen} · ${conDistrito} de ${tiendas.length} con ${pais === "CL" ? "comuna" : "distrito"}`
               : "Sin configurar: sin fecha real"
           }
           sucio={distinto(deSimulacion(b), deSimulacion(g0))}
@@ -1641,14 +1664,15 @@ function SeccionSimulacion({
           <h2>Simulación</h2>
           <p>
             La fecha real de cada tienda: el simulador de Ripley, desde el
-            almacén, hasta el distrito de la tienda. Los campos buscan como en
-            Simulación. Sin almacén ni SKU, el reporte sale sin fecha real.
+            almacén, hasta {pais === "CL" ? "la comuna" : "el distrito"} de la
+            tienda. Los campos buscan como en Simulación. Sin almacén ni SKU, el
+            reporte sale sin fecha real.
           </p>
         </div>
         <div className="g12-comp-cuentas">
           <span className="etiqueta neutra">
-            {tiendas.filter((t) => t.distrito).length} de {tiendas.length} con
-            distrito
+            {tiendas.filter((t) => t.distrito).length} de {tiendas.length} con{" "}
+            {pais === "CL" ? "comuna" : "distrito"}
           </span>
         </div>
       </header>
@@ -1683,13 +1707,14 @@ function SeccionSimulacion({
             <div className="g12-c-seccion-cab">
               <h4>{g.nombre || `Grupo ${gi + 1}`}</h4>
               <span>
-                Región, provincia y distrito del simulador. Con el código del
-                distrito (08314) no hace falta la región.
+                {pais === "CL"
+                  ? "Región y comuna del simulador. Con el código de la comuna (13101) no hace falta la región."
+                  : "Región, provincia y distrito del simulador. Con el código del distrito (08314) no hace falta la región."}
               </span>
             </div>
             <TablaFilas
               filas={g.tiendas}
-              columnas={COL_SIMULACION}
+              columnas={columnasSimulacion(pais)}
               pais={pais}
               onCampo={(i, k, v) =>
                 cambiar((c) => ((c.grupos[gi].tiendas[i][k] as string) = v))
