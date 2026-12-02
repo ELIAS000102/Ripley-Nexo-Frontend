@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useAlCambiar } from "@/hooks/use-al-cambiar";
 import { useQuery } from "@tanstack/react-query";
 import { Buscador, Desplegable, Interruptor, type Sugerencia } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
@@ -52,7 +53,8 @@ function Relaciones({ pais }: { pais: Pais }) {
     [relaciones.data, cambiadas],
   );
   const visibles = todas.filter((r) => (!fTransfiere || (fTransfiere === "si" ? r.canTransfer : !r.canTransfer)) && (!buscar.trim() || limpiar(r.destino ?? "").includes(limpiar(buscar.trim()))));
-  useEffect(() => setPagina(1), [buscar, fTransfiere, porPagina, sucursal]);
+  // Con otros filtros se vuelve a la primera página (al volver al apartado, no)
+  useAlCambiar([buscar, fTransfiere, porPagina, sucursal], () => setPagina(1));
   const total = Math.max(1, Math.ceil(visibles.length / porPagina));
   const desde = (pagina - 1) * porPagina;
   const habilitadas = todas.filter((r) => r.canTransfer).length;

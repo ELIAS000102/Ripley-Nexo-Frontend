@@ -183,11 +183,11 @@ const GRUPOS_INDICE: { titulo: string; claves: ClaveG12[] }[] = [
   { titulo: "Troncal y picking RC / SE", claves: ["dd_troncal", "retiro_cercano", "se_express"] },
 ];
 
-/** El índice de la configuración: cada sección con sus cifras, lo que le falta y si tiene cambios sin guardar */
-function IndiceConfig({ seccion, onElegir, config, guardada }: { seccion: Seccion; onElegir: (s: Seccion) => void; config: ConfiguracionG12; guardada: ConfiguracionG12 | null }) {
-  const cambio = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
-  const Item = ({ id, titulo, sub, color, alerta, sucio }: { id: Seccion; titulo: string; sub: string; color?: string; alerta?: number; sucio?: boolean }) => (
-    <button type="button" className={`g12-indice-item${color ? ` g12-${color}` : ""}`} aria-current={seccion === id ? "true" : undefined} onClick={() => onElegir(id)}>
+type PropsItemIndice = { id: Seccion; titulo: string; sub: string; color?: string; alerta?: number; sucio?: boolean; actual: Seccion; onElegir: (s: Seccion) => void };
+
+function Item({ id, titulo, sub, color, alerta, sucio, actual, onElegir }: PropsItemIndice) {
+  return (
+    <button type="button" className={`g12-indice-item${color ? ` g12-${color}` : ""}`} aria-current={actual === id ? "true" : undefined} onClick={() => onElegir(id)}>
       {color ? <span className="g12-indice-color" aria-hidden="true" /> : null}
       <span className="g12-indice-texto">
         <b>{titulo}</b>
@@ -201,11 +201,16 @@ function IndiceConfig({ seccion, onElegir, config, guardada }: { seccion: Seccio
       {sucio && <span className="g12-indice-sucio" title="Cambios sin guardar" />}
     </button>
   );
+}
+
+/** El índice de la configuración: cada sección con sus cifras, lo que le falta y si tiene cambios sin guardar */
+function IndiceConfig({ seccion, onElegir, config, guardada }: { seccion: Seccion; onElegir: (s: Seccion) => void; config: ConfiguracionG12; guardada: ConfiguracionG12 | null }) {
+  const cambio = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
   const s = config.solicitudes;
   return (
     <nav className="bloque g12-indice" aria-label="Secciones de la configuración">
       <div className="g12-indice-grupo">
-        <Item id="conexiones" titulo="Conexiones" sub="Excel del Oracle e ids de Ripley" />
+        <Item actual={seccion} onElegir={onElegir} id="conexiones" titulo="Conexiones" sub="Excel del Oracle e ids de Ripley" />
       </div>
       {GRUPOS_INDICE.map((g) => (
         <div className="g12-indice-grupo" key={g.titulo}>
@@ -220,6 +225,8 @@ function IndiceConfig({ seccion, onElegir, config, guardada }: { seccion: Seccio
             return (
               <Item
                 key={clave}
+                actual={seccion}
+                onElegir={onElegir}
                 id={clave}
                 titulo={cu.titulo}
                 sub={`${comp.filas.length} filas · ${items} ítems`}
@@ -233,8 +240,8 @@ function IndiceConfig({ seccion, onElegir, config, guardada }: { seccion: Seccio
       ))}
       <div className="g12-indice-grupo">
         <p>Plantilla y Solicitudes</p>
-        <Item id="resumen" titulo="Resumen de consumo" sub={`${config.resumen.length} líneas`} color="amarillo" sucio={!!guardada && cambio(config.resumen, guardada.resumen)} />
-        <Item id="solicitudes" titulo="Solicitudes" sub={`${s?.agendas.length ?? 0} agendas · umbrales y días`} sucio={!!guardada && cambio(config.solicitudes, guardada.solicitudes)} />
+        <Item actual={seccion} onElegir={onElegir} id="resumen" titulo="Resumen de consumo" sub={`${config.resumen.length} líneas`} color="amarillo" sucio={!!guardada && cambio(config.resumen, guardada.resumen)} />
+        <Item actual={seccion} onElegir={onElegir} id="solicitudes" titulo="Solicitudes" sub={`${s?.agendas.length ?? 0} agendas · umbrales y días`} sucio={!!guardada && cambio(config.solicitudes, guardada.solicitudes)} />
       </div>
     </nav>
   );

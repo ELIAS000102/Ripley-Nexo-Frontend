@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useAlCambiar } from "@/hooks/use-al-cambiar";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Desplegable, Segmento } from "@/componentes/controles";
@@ -80,7 +81,8 @@ function Masivo({ pais }: { pais: Pais }) {
         (!q || limpiar(`${a.opl} ${a.agenda} ${a.zona} ${a.typeOfService}`).includes(q)),
     );
   }, [agendas, buscar, fEstado, fCheckout]);
-  useEffect(() => setPagina(1), [buscar, fEstado, fCheckout, porPagina]);
+  // Con otros filtros se vuelve a la primera página (al volver al apartado, no)
+  useAlCambiar([buscar, fEstado, fCheckout, porPagina], () => setPagina(1));
   const total = Math.max(1, Math.ceil(visibles.length / porPagina));
   const desde = (pagina - 1) * porPagina;
   const pag = visibles.slice(desde, desde + porPagina);

@@ -157,9 +157,10 @@ export async function descargar(metodo: "GET" | "POST", ruta: string, op: Opcion
  */
 export async function* leerFlujo<E = Record<string, unknown>>(ruta: string, body: unknown, signal?: AbortSignal): AsyncGenerator<E> {
   const res = await llamar("POST", ruta, { body, signal });
-  if (!res.ok || !res.body) await comoJson(res);
+  if (!res.ok) await comoJson(res);
+  if (!res.body) throw new ApiError("El backend respondió sin contenido.", res.status);
 
-  const lector = res.body!.getReader();
+  const lector = res.body.getReader();
   const decodificador = new TextDecoder();
   let resto = "";
   for (;;) {

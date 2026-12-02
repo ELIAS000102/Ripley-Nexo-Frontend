@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
 import { TablaDias } from "./tabla-dias";
 import { aIso, DIAS_CORTOS, nf } from "@/lib/formato";
 import type { Semana } from "@/lib/api/rutas";
 import type { AgendaCargada, Cambio, Dia } from "./tipos";
+import { useAlCambiar } from "@/hooks/use-al-cambiar";
 
 /*
  * La página de una capacidad: los filtros, el resumen de la agenda con sus
@@ -54,13 +55,22 @@ export function PaginaCapacidad({
     }
   }, [cargar]);
 
-  useEffect(() => {
-    if (claveConsulta) consultar();
-    else {
-      vigente.current++;
-      setEstado({ tipo: "vacio" });
-    }
-  }, [claveConsulta]); // eslint-disable-line react-hooks/exhaustive-deps
+  /*
+   * Se consulta sola al montarse y cuando cambia lo elegido. Al volver a este
+   * apartado desde otro, no: los días siguen como se dejaron («Consultar» los
+   * trae de nuevo).
+   */
+  useAlCambiar(
+    [claveConsulta],
+    () => {
+      if (claveConsulta) consultar();
+      else {
+        vigente.current++;
+        setEstado({ tipo: "vacio" });
+      }
+    },
+    { alMontar: true },
+  );
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();

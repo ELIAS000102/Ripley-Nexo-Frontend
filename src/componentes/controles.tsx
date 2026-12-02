@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Flotante, navegarConFlechas, useFlotante } from "./flotante";
 import { Icono } from "./icono";
+import { useAlCambiar } from "@/hooks/use-al-cambiar";
 import { aIso, deIso, DIAS_CORTOS, fechaLarga, limpiar, mayuscula, MESES } from "@/lib/formato";
 
 /*
@@ -434,7 +435,7 @@ export function Buscador({
   const [error, setError] = useState<string | null>(null);
 
   // Lo elegido desde fuera (al cambiar de país, por ejemplo) se escribe en la caja
-  useEffect(() => setTexto(etiqueta(elegido)), [elegido?.valor]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAlCambiar([elegido?.valor], () => setTexto(etiqueta(elegido)));
 
   const q = texto.trim();
   const esElegido = !!elegido && q === etiqueta(elegido);

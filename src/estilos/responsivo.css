@@ -80,6 +80,7 @@
 @media (max-width: 1000px) {
   .aj { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .aj-indice { position: sticky; top: 60px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 0; background: color-mix(in srgb, var(--lienzo) 92%, transparent); backdrop-filter: blur(8px); }
+  html[data-efectos="ligeros"] .aj-indice { backdrop-filter: none; background: var(--lienzo); }
   .aj-indice a { flex: none; height: 34px; border: 1px solid var(--linea); background: var(--superficie); }
   .aj-seccion { scroll-margin-top: 120px; }
 }

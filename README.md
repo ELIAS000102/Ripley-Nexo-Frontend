@@ -3,7 +3,7 @@
 El panel web de Ripley Track en Next.js. Habla con el backend NestJS
 (`../../ripley-track-backend`) y reemplaza poco a poco al panel de prueba de un solo archivo
 (`Ripley-Track-v1.html`). De ese panel solo se toma cómo se comunica con el backend; el diseño
-es propio y está descrito en [DESIGN.md](DESIGN.md).
+es propio.
 
 ## Puesta en marcha
 
@@ -18,15 +18,33 @@ Si el backend corre en local en el puerto 3000, arranca el frontend en otro puer
 
 ## Qué hay
 
-| Ruta | Estado |
+| Ruta | Qué es |
 | --- | --- |
 | `/entrar` | Iniciar sesión y crear una cuenta |
-| `/agendas/picking` | Almacén, agenda, tira de capacidad por día y edición de un día |
-| `/ajustes` | Perfil y token de Ripley por país |
-| El resto del menú | Pantalla que dice que la sección aún no está aquí |
+| `/picking`, `/despacho`, `/recepcion`, `/transferencia` | Capacidad por día de cada agenda, con su edición |
+| `/reportes/cds`, `/reportes/st`, `/reportes/g12` | Reportes de centros de distribución, ST y G12 |
+| `/configuracion/*` | Servicios por OPL, activación masiva y transferencias entre sucursales |
+| `/herramientas/*` | Simulación, lead time y atajos |
+| `/nora` | Chat con el agente Nora |
+| `/ajustes` | Perfil, apariencia, avisos del monitoreo y token de Ripley por país |
 
-Arriba, en todas las pantallas: el país (Perú o Chile, se recuerda), la campana con los avisos
-de las rutinas (se consulta cada 15 s) y el menú de la cuenta.
+Arriba, en todas las pantallas: el país del apartado (Perú o Chile, cada apartado recuerda el
+suyo), el tema, la campana con los avisos y el menú de la cuenta.
+
+## Navegación sin recargas
+
+- Con `cacheComponents`, Next no desmonta el apartado que se deja: lo oculta (React
+  `<Activity>`) y al volver sigue como estaba (lo escrito, los filtros, la página de la tabla).
+  Guarda así los últimos apartados visitados.
+- Nora y Ajustes los pinta el propio panel (`src/componentes/panel.tsx`) y nunca se
+  desmontan: sus rutas devuelven `null`. Una respuesta de Nora que llega mientras se está en
+  otro apartado se ve al volver.
+- Como los efectos se repiten al volver a mostrar un apartado, lo que solo debe pasar cuando
+  algo cambia de verdad (consultar, volver a la página 1) usa `useAlCambiar`
+  (`src/hooks/use-al-cambiar.ts`).
+- Efectos visuales (Ajustes › Apariencia): en «Automático», un equipo sin aceleración gráfica o
+  con pocos núcleos o poca memoria usa los «Ligeros» (fondo quieto, sin desenfoque), que no
+  repintan la pantalla en cada cuadro (`src/lib/efectos.ts`).
 
 ## Cómo habla con el backend
 
@@ -46,9 +64,9 @@ ruta, en `src/lib/fechas.ts`.
 
 ## Pila
 
-Next.js 16 (App Router; la sesión vive en el navegador, así que las pantallas del panel son
-componentes de cliente), Tailwind CSS 4, shadcn/ui sobre Radix, Aceternity UI (riel lateral y
-fondo de la entrada), TanStack Query y la fuente Archivo.
+Next.js 16 (App Router con `cacheComponents`; la sesión vive en el navegador, así que las
+pantallas del panel son componentes de cliente), React 19, TanStack Query, CSS propio
+(`src/estilos/`) y la familia IBM Plex.
 
 ## Scripts
 

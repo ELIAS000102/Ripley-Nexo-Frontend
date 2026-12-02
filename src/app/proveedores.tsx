@@ -18,6 +18,9 @@ export function Proveedores({ children }: { children: React.ReactNode }) {
             // no se reintenta un error de validación ni de permisos
             retry: (intentos, error) => intentos < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
             staleTime: 5 * 60_000,
+            // Un apartado oculto (no desmontado) deja de observar sus datos: se guardan
+            // media hora para que al volver se vea al instante, sin «cargando»
+            gcTime: 30 * 60_000,
             refetchOnWindowFocus: false,
           },
         },

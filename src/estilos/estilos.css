@@ -161,6 +161,15 @@ svg.i { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentCo
 @keyframes luz3 { 0% { transform: translate(0, 0) scale(0.9); opacity: 0.6; } 50% { transform: translate(-22vw, 24vh) scale(1.15); opacity: 0.95; } 100% { transform: translate(18vw, 34vh) scale(1); opacity: 0.7; } }
 @keyframes luz4 { 0% { transform: translate(0, 0) scale(1); opacity: 0.5; } 50% { transform: translate(-18vw, 30vh) scale(1.2); opacity: 0.85; } 100% { transform: translate(-40vw, 12vh) scale(1); opacity: 0.55; } }
 .fondo .puntos { position: absolute; inset: 0; background-image: radial-gradient(var(--linea) 1px, transparent 1px); background-size: 22px 22px; opacity: 0.55; mask-image: linear-gradient(180deg, #000, transparent 70%); }
+/*
+ * Efectos ligeros (Ajustes › Apariencia, o detectado en equipos sin aceleración
+ * gráfica): el fondo queda quieto y sin desenfoque, y la barra es opaca. Así no
+ * se repinta la pantalla entera en cada cuadro.
+ */
+html[data-efectos="ligeros"] .fondo .luz { filter: none; animation: none; will-change: auto; }
+html[data-efectos="ligeros"] .barra { backdrop-filter: none; background: var(--lienzo); }
+html[data-efectos="ligeros"] .validando,
+html[data-efectos="ligeros"] .md-tabla-velo { backdrop-filter: none; }
 
 /* ───────── Botones y controles ───────── */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: var(--r-1); font-weight: 500; font-size: 13.5px; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }

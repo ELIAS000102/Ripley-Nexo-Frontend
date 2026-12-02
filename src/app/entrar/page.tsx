@@ -14,6 +14,16 @@ import { useSesion } from "@/hooks/use-sesion";
 import { hora } from "@/lib/formato";
 import { Marca } from "@/componentes/marca";
 
+/**
+ * A dónde volver después de entrar: solo una ruta de este mismo panel. Una
+ * dirección de otro sitio («https://…», «//…» o «/\…») se descarta para que un
+ * enlace preparado no saque a nadie del panel.
+ */
+function rutaInterna(volver: string | null) {
+  if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.startsWith("/\\")) return "/picking";
+  return volver;
+}
+
 export default function PaginaEntrar() {
   return (
     <Suspense>
@@ -39,7 +49,7 @@ function Entrar() {
   const params = useSearchParams();
   const notificar = useNotificar();
   const { sesion, lista } = useSesion();
-  const volver = params.get("volver") || "/picking";
+  const volver = rutaInterna(params.get("volver"));
 
   const [vista, setVista] = useState<"login" | "registro">("login");
   const [correo, setCorreo] = useState("");

@@ -61,6 +61,19 @@ const etiquetaActualizacion = (a: ActualizacionConResumen) => {
   return `${fechaHora(new Date(a.inicio))} → ${a.fin ? fechaHora(new Date(a.fin)).slice(-5) : "sin terminar"} · ${NOMBRE_TIPO_ACT[a.tipo] ?? a.tipo}${a.usuarioEmail ? ` · ${a.usuarioEmail}` : ""} · ${total} peticiones${errores ? ` · ${errores} con error` : ""}`;
 };
 
+type PropsKpi = { valor: number; et: string; tono?: string; estado?: string; sub?: string; titulo?: string; filtro: string; onFiltro: (f: string) => void };
+
+/** Una cifra del resumen; con «estado», al pulsarla filtra la lista por ese estado */
+function Kpi({ valor, et, tono = "", estado: e, sub, titulo, filtro, onFiltro }: PropsKpi) {
+  return (
+    <button type="button" className={`kpi g12-kpi-filtro${e !== undefined && filtro === e ? " activo" : ""}`} style={tono ? { ["--k" as string]: `var(--${tono})` } : undefined} disabled={e === undefined} title={titulo} onClick={() => e !== undefined && onFiltro(filtro === e ? "" : e)}>
+      <span>{et}</span>
+      <b>{nf(valor)}</b>
+      {sub && <small>{sub}</small>}
+    </button>
+  );
+}
+
 export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado: EstadoG12 | undefined; onReintentar: (claves: ClaveG12[]) => void }) {
   const notificar = useNotificar();
   const actual = (estado?.enCurso ?? estado?.ultima ?? null) as ActualizacionConResumen | null;
@@ -108,13 +121,6 @@ export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado:
       (!q || `${p.fila} ${textoPedido(p)} ${p.mensaje ?? ""}`.toLowerCase().includes(q)),
   );
 
-  const Kpi = ({ valor, et, tono = "", estado: e, sub, titulo }: { valor: number; et: string; tono?: string; estado?: string; sub?: string; titulo?: string }) => (
-    <button type="button" className={`kpi g12-kpi-filtro${e !== undefined && filtro === e ? " activo" : ""}`} style={tono ? { ["--k" as string]: `var(--${tono})` } : undefined} disabled={e === undefined} title={titulo} onClick={() => e !== undefined && setFiltro(filtro === e ? "" : e)}>
-      <span>{et}</span>
-      <b>{nf(valor)}</b>
-      {sub && <small>{sub}</small>}
-    </button>
-  );
 
   const [nombreEstado, tonoEstado] = a ? (NOMBRE_ESTADO_ACT[a.estado] ?? [a.estado, "neutra"]) : ["", ""];
   const segundos = a?.fin ? Math.round((+new Date(a.fin) - +new Date(a.inicio)) / 1000) : null;
@@ -234,14 +240,14 @@ export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado:
       ) : (
         <>
           <div className="kpis g12-kpis">
-            <Kpi valor={todas.length} et="Peticiones" estado="" />
-            <Kpi valor={cuenta((p) => p.estado === "ok")} et="Correctas" tono="bien" estado="ok" />
-            <Kpi valor={sinFecha} et="Sin fecha" tono={sinFecha ? "alerta" : "tenue"} estado="sin_fecha" />
-            <Kpi valor={cuenta((p) => p.estado === "omitida")} et="Omitidas" tono="tenue" estado="omitida" titulo="No se pidieron: la muestra del bloque no dio fecha, o (Site to store) la recepción SE de la tienda está cerrada o sin cupo hoy" />
-            <Kpi valor={errores} et="Con error" tono={errores ? "mal" : "tenue"} estado="error" />
-            <Kpi valor={reintentadas} et="Reintentadas" tono={reintentadas ? "alerta" : "tenue"} estado="reintentada" sub={con429 ? `${con429} por 429` : undefined} />
-            {llamadas !== null && <Kpi valor={llamadas} et="Llamadas a Ripley" tono="tenue" titulo="Llamadas que salieron de verdad a Ripley: una fila son varias (operador, zonas, agendas, capacidad)" />}
-            {esperaron > 0 && <Kpi valor={esperaron} et="Esperaron cupo" tono="alerta" titulo="Esperaron a que se abriera la ventana del cupo de Ripley (110 llamadas cada 60 s por token)" />}
+            <Kpi filtro={filtro} onFiltro={setFiltro} valor={todas.length} et="Peticiones" estado="" />
+            <Kpi filtro={filtro} onFiltro={setFiltro} valor={cuenta((p) => p.estado === "ok")} et="Correctas" tono="bien" estado="ok" />
+            <Kpi filtro={filtro} onFiltro={setFiltro} valor={sinFecha} et="Sin fecha" tono={sinFecha ? "alerta" : "tenue"} estado="sin_fecha" />
+            <Kpi filtro={filtro} onFiltro={setFiltro} valor={cuenta((p) => p.estado === "omitida")} et="Omitidas" tono="tenue" estado="omitida" titulo="No se pidieron: la muestra del bloque no dio fecha, o (Site to store) la recepción SE de la tienda está cerrada o sin cupo hoy" />
+            <Kpi filtro={filtro} onFiltro={setFiltro} valor={errores} et="Con error" tono={errores ? "mal" : "tenue"} estado="error" />
+            <Kpi filtro={filtro} onFiltro={setFiltro} valor={reintentadas} et="Reintentadas" tono={reintentadas ? "alerta" : "tenue"} estado="reintentada" sub={con429 ? `${con429} por 429` : undefined} />
+            {llamadas !== null && <Kpi filtro={filtro} onFiltro={setFiltro} valor={llamadas} et="Llamadas a Ripley" tono="tenue" titulo="Llamadas que salieron de verdad a Ripley: una fila son varias (operador, zonas, agendas, capacidad)" />}
+            {esperaron > 0 && <Kpi filtro={filtro} onFiltro={setFiltro} valor={esperaron} et="Esperaron cupo" tono="alerta" titulo="Esperaron a que se abriera la ventana del cupo de Ripley (110 llamadas cada 60 s por token)" />}
           </div>
 
           <section className="bloque">
