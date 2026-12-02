@@ -30,6 +30,7 @@ import {
 } from "@/componentes/agendas/campos-agenda";
 import { ApiError } from "@/lib/api/cliente";
 import {
+  leadTime,
   reporteSt,
   type BloqueoSt,
   type ConfiguracionSt,
@@ -43,6 +44,7 @@ import {
 import type { Pais } from "@/lib/api/sesion";
 import { aIso, fechaHora, hoy, nf } from "@/lib/formato";
 import { ddmm } from "./vistas";
+import { esBase, fechaLt } from "@/componentes/leadtime/comun";
 
 /*
  * La configuración del Reporte ST, con el diseño de la del G12: un índice a la
@@ -285,6 +287,7 @@ function Editor({
         "Configuración del Reporte ST guardada",
         `${r.grupos} ${r.grupos === 1 ? "grupo" : "grupos"} y ${r.tiendas} tiendas${r.idsGuardados ? `; ${r.idsGuardados} agendas elegidas ya tienen sus ids` : ""}. La próxima actualización ya la usa.`,
       );
+      if (r.avisoIds) notificar("Los ids no se guardaron", r.avisoIds, "mal");
       cliente.invalidateQueries({ queryKey: ["st-config", pais] });
       onGuardado();
     } catch (e) {
@@ -565,7 +568,9 @@ function Editor({
           pais={pais}
         />
         <div className="g12-config-contenido" key={seccion}>
-          {seccion === "general" && <General b={b} l={l} cambiar={cambiar} />}
+          {seccion === "general" && (
+            <General b={b} l={l} cambiar={cambiar} pais={pais} />
+          )}
           {seccion === "recepcion" && (
             <SeccionRecepcion {...parte} onElegir={elegir} />
           )}
@@ -831,24 +836,71 @@ function Indice({
 }
 
 /* ───────── General: el grupo de Lead time ───────── */
+const ZONA: Record<Pais, string> = {
+  PE: "America/Lima",
+  CL: "America/Santiago",
+};
+const NOMBRE_PAIS: Record<Pais, string> = { PE: "Perú", CL: "Chile" };
+const HORA_CORTE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** La hora y el día de ahora en el país, al segundo */
+function useAhoraEnPais(pais: Pais) {
+  const [ahora, setAhora] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setAhora(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const parte = (op: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: ZONA[pais], ...op }).format(
+      ahora,
+    );
+  return {
+    hoy: parte({ year: "numeric", month: "2-digit", day: "2-digit" }),
+    hora: parte({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    segundos: parte({
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }),
+  };
+}
+
+/** «2026-12-02» + 1 día */
+function manana(iso: string) {
+  const [a, m, d] = iso.split("-").map(Number);
+  const f = new Date(Date.UTC(a, m - 1, d + 1));
+  return f.toISOString().slice(0, 10);
+}
+
 function General({
   b,
   l,
   cambiar,
+  pais,
 }: {
   b: ConfiguracionSt;
   l: LecturaConfigSt;
   cambiar: Cambiar;
+  pais: Pais;
 }) {
+  const { hoy: hoyPais, hora, segundos } = useAhoraEnPais(pais);
+  const corte =
+    b.horaCorte && HORA_CORTE.test(b.horaCorte) ? b.horaCorte : null;
+  const pasado = !!corte && hora >= corte;
+  // Pasada la hora de corte, lo vendido cuenta como venta de mañana
+  const venta = pasado ? manana(hoyPais) : hoyPais;
+  const grupoId = b.grupoLeadtimeId ?? l.gruposLeadtime[0]?.id ?? null;
   return (
     <div className="g12-seccion">
       <header className="g12-seccion-cab">
         <div className="g12-seccion-titulo">
           <h2>General</h2>
           <p>
-            La malla y la fecha teórica salen del grupo de Lead time. Todo se
-            lee desde hoy: las semanas del ST y los días de RT y DT se eligen en
-            el panel, al actualizar.
+            La malla y la fecha teórica salen del grupo de Lead time, para una
+            venta de hoy (o de mañana, pasada la hora de corte). Todo se lee
+            desde hoy: las semanas del ST y los días de RT y DT se eligen en el
+            panel, al actualizar.
           </p>
         </div>
       </header>
@@ -877,8 +929,141 @@ function General({
               onCambio={(v) => cambiar((c) => (c.grupoLeadtimeId = v))}
             />
           </div>
+          <div className="campo">
+            <label htmlFor="st-corte">Hora de corte del ST</label>
+            <div className="control">
+              <input
+                id="st-corte"
+                type="time"
+                value={b.horaCorte ?? ""}
+                onChange={(e) =>
+                  cambiar((c) => (c.horaCorte = e.target.value || null))
+                }
+              />
+            </div>
+          </div>
+          <div className="st-reloj" aria-label={`Hora de ${NOMBRE_PAIS[pais]}`}>
+            <small>Hora de {NOMBRE_PAIS[pais]}</small>
+            <b>{segundos}</b>
+          </div>
         </div>
+        <p className={`st-corte-estado${pasado ? " pasado" : ""}`}>
+          {!corte
+            ? `Sin hora de corte: la fecha teórica es siempre la de una venta de hoy (${fechaLt(venta)}).`
+            : pasado
+              ? `Pasaron las ${corte} en ${NOMBRE_PAIS[pais]}: lo que se vende ahora cuenta como venta de mañana, ${fechaLt(venta)}.`
+              : `Hasta las ${corte} de ${NOMBRE_PAIS[pais]} la venta es de hoy, ${fechaLt(venta)}; desde esa hora, de mañana.`}
+        </p>
       </div>
+      <Recorrido b={b} grupoId={grupoId} venta={venta} />
+    </div>
+  );
+}
+
+/**
+ * El recorrido de cada tienda del ST para la venta de ahora: con qué versión
+ * del Lead time, cuándo transfiere, recepciona y despacha. Es lo que da la
+ * fecha teórica (sin inventarios ni feriados, que el reporte corre después).
+ */
+function Recorrido({
+  b,
+  grupoId,
+  venta,
+}: {
+  b: ConfiguracionSt;
+  grupoId: string | null;
+  venta: string;
+}) {
+  const r = useQuery({
+    queryKey: ["lt-calculo", grupoId, venta],
+    queryFn: () => leadTime.leadTime(grupoId!, venta),
+    enabled: !!grupoId,
+    staleTime: 60_000,
+  });
+  const porCodigo = useMemo(
+    () => new Map((r.data?.filas ?? []).map((f) => [f.codigo, f])),
+    [r.data],
+  );
+  const tiendas = b.grupos.flatMap((g) =>
+    g.tiendas.map((t) => ({ ...t, grupo: g.nombre })),
+  );
+  return (
+    <div className="g12-c-seccion">
+      <div className="g12-c-seccion-cab">
+        <h4>Recorrido de hoy</h4>
+        <span>
+          Venta del {fechaLt(venta)}: lo que da la fecha teórica de cada tienda.
+        </span>
+      </div>
+      {!grupoId ? (
+        <p className="tenue st-recorrido-vacio">
+          Elige el grupo de Lead time para ver el recorrido.
+        </p>
+      ) : r.error ? (
+        <p className="g12-texto-error st-recorrido-vacio">
+          {(r.error as Error).message}
+        </p>
+      ) : !tiendas.length ? (
+        <p className="tenue st-recorrido-vacio">
+          Todavía no hay tiendas: añádelas en «Recepción».
+        </p>
+      ) : (
+        <div className="st-recorrido">
+          <table className="lt-tabla">
+            <thead>
+              <tr>
+                <th className="izq">Código</th>
+                <th className="izq">Tienda</th>
+                <th className="izq">Con</th>
+                <th>Transfiere</th>
+                <th>Recepciona</th>
+                <th>Despacha</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tiendas.map((t, i) => {
+                const f = porCodigo.get(t.codigo);
+                return (
+                  <tr key={`${t.codigo}-${i}`}>
+                    <td className="izq mono">{t.codigo}</td>
+                    <td className="izq">{t.nombre || f?.nombre || "—"}</td>
+                    {r.isLoading ? (
+                      <td className="izq tenue" colSpan={4}>
+                        Calculando…
+                      </td>
+                    ) : !f ? (
+                      <td className="izq tenue" colSpan={4}>
+                        No está en el grupo de Lead time
+                      </td>
+                    ) : f.error ? (
+                      <td className="izq lt-error" colSpan={4}>
+                        {f.error}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="izq">
+                          <span
+                            className={`lt-con ${esBase(f.usada) ? "base" : "evento"}`}
+                          >
+                            {esBase(f.usada)
+                              ? `${f.usada} (base)`
+                              : `Evento ${f.usada}`}
+                          </span>
+                        </td>
+                        <td>{fechaLt(f.transferencia)}</td>
+                        <td>{fechaLt(f.recepcion)}</td>
+                        <td>
+                          <b>{fechaLt(f.despacho)}</b>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

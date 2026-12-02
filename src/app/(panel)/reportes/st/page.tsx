@@ -872,6 +872,10 @@ const QUE_FALLO: Record<string, [string, string]> = {
   simulacion: ["simulación", "simulaciones"],
   recepcion: ["recepción", "recepciones"],
   transferencia: ["transferencia", "transferencias"],
+  pickingRt: ["picking RT", "pickings RT"],
+  pickingDt: ["picking DT", "pickings DT"],
+  leadtime: ["Lead time", "Lead time"],
+  ids: ["guardado de ids", "guardados de ids"],
 };
 
 function Avisos({

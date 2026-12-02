@@ -185,3 +185,13 @@ html[data-tema="oscuro"] .st-det thead th.st-fe { background: #0d1220; }
 .st-sol-msg { display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .st-sol-msg details summary { cursor: pointer; color: var(--tenue); font-size: 11px; font-weight: 500; }
 .st-sol-msg details code { display: block; margin-top: 3px; padding: 6px 8px; border-radius: 6px; background: var(--superficie-2); color: var(--tenue); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+
+/* General: el reloj del país, la hora de corte y el recorrido de hoy */
+.st-reloj { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--linea); border-radius: 8px; background: var(--superficie-2); }
+.st-reloj small { font-size: 10.5px; color: var(--apagado); text-transform: uppercase; letter-spacing: 0.04em; }
+.st-reloj b { font-size: 16px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.st-corte-estado { margin: 10px 0 0; font-size: 12.5px; color: var(--tenue); }
+.st-corte-estado.pasado { color: color-mix(in srgb, var(--alerta) 75%, var(--tinta)); }
+.st-recorrido { max-height: 460px; overflow: auto; border: 1px solid var(--linea-2); border-radius: 8px; }
+.st-recorrido thead th { position: sticky; top: 0; z-index: 1; }
+.st-recorrido-vacio { margin: 4px 0; font-size: 12.5px; }

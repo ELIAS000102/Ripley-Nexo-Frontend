@@ -716,6 +716,8 @@ export interface BloqueoSt {
 export interface ConfiguracionSt {
   version: 4;
   grupoLeadtimeId: string | null;
+  /** La hora de corte del ST (HH:MM, en la hora del país): pasada, la venta es de mañana */
+  horaCorte?: string | null;
   simulacion: { almacen: string; sku: string; metodo: string; servicio: string; canal: string } | null;
   bloqueos: BloqueoSt[];
   grupos: GrupoCfgSt[];
@@ -741,7 +743,7 @@ export const reporteSt = {
   configuracion: (pais: Pais) => api.get<LecturaConfigSt>("/reportes/st/configuracion", { pais }),
   /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */
   guardar: (pais: Pais, c: ConfiguracionSt, version: string | null, forzar = false, ids: IdsElegidosSt[] = []) =>
-    api.put<{ actualizadoEn: string; grupos: number; tiendas: number; idsGuardados?: number }>("/reportes/st/configuracion", ids.length ? { ...c, ids } : c, {
+    api.put<{ actualizadoEn: string; grupos: number; tiendas: number; idsGuardados?: number; avisoIds?: string | null }>("/reportes/st/configuracion", ids.length ? { ...c, ids } : c, {
       params: { pais, version: !forzar ? (version ?? undefined) : undefined, forzar: forzar ? "true" : undefined },
     }),
   exportar: (pais: Pais, c: ConfiguracionSt) => descargar("POST", "/reportes/st/configuracion/exportar", { params: { pais }, body: c }, `Reporte-ST-configuracion-${pais}.xlsx`),
