@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { DiaSt, FechasTiendaSt, ReporteSt, TiendaReporteSt, TotalDiaSt, VinculoSt, VistaSt } from "@/lib/api/rutas";
+import type { DiaRecepcionSt, DiaSt, DiaTransferenciaSt, FechasTiendaSt, ReporteSt, TablaSt, TiendaReporteSt, TotalDiaSt, VinculoSt } from "@/lib/api/rutas";
 import { deIso, limpiar, nf } from "@/lib/formato";
 import { escala } from "@/lib/escala";
 
@@ -39,9 +39,13 @@ export function filtrar(r: ReporteSt, q: string) {
 
 /* ───────── El detalle al pasar el ratón ───────── */
 
+const TITULO: Record<TablaSt, string> = { recepcion: "Recepción", transferencia: "Transferencia", pickingRt: "Picking RT", pickingDt: "Picking DT" };
+/** La agenda de una tienda en esa tabla; null si no la tiene */
+const agendaDe = (t: TiendaReporteSt, vista: TablaSt) => t[vista] ?? null;
+
 interface Punto {
   t: TiendaReporteSt;
-  vista: VistaSt;
+  vista: TablaSt;
   i: number;
   x: number;
   y: number;
@@ -51,7 +55,7 @@ interface Punto {
 function useDetalle() {
   const caja = useRef<HTMLDivElement>(null);
   const [punto, setPunto] = useState<Punto | null>(null);
-  const mostrar = (t: TiendaReporteSt, vista: VistaSt, i: number) => (e: MouseEvent<HTMLElement>) => {
+  const mostrar = (t: TiendaReporteSt, vista: TablaSt, i: number) => (e: MouseEvent<HTMLElement>) => {
     const c = caja.current?.getBoundingClientRect();
     const r = e.currentTarget.getBoundingClientRect();
     if (!c) return;
@@ -99,13 +103,17 @@ function Vinculo({ v, flecha, texto }: { v: VinculoSt; flecha: string; texto: st
 
 function Detalle({ p }: { p: Punto }) {
   const { t, vista, i } = p;
-  const d = vista === "recepcion" ? t.recepcion.dias[i] : t.transferencia.dias[i];
+  const d = agendaDe(t, vista)?.dias[i];
   if (!d) return null;
+  const conMalla = "malla" in d;
+  // Solo la recepción y la transferencia se unen con la malla; el picking no
+  const rec = vista === "recepcion" ? (d as DiaRecepcionSt) : null;
+  const tra = vista === "transferencia" ? (d as DiaTransferenciaSt) : null;
   return (
     <div className={`st-tip${p.arriba ? " arriba" : ""}`} style={{ left: p.x, top: p.y }} role="tooltip">
       <div className="st-tip-cab">
         <b>
-          {vista === "recepcion" ? "Recepción" : "Transferencia"} · {fechaLarga(d.fecha)}
+          {TITULO[vista]} · {fechaLarga(d.fecha)}
         </b>
         <Estado d={d} />
       </div>
@@ -114,15 +122,15 @@ function Detalle({ p }: { p: Punto }) {
       </div>
       <Numeros d={d} />
       {d.porcentaje !== null && <small className="st-tip-uso">{d.porcentaje}% de uso</small>}
-      <div className="st-tip-sep" />
-      <small className="st-tip-malla">Matriz: {d.malla ?? "ninguna (la tienda no está en la malla)"}</small>
-      {"transferencias" in d &&
-        (d.transferencias.length ? (
-          d.transferencias.map((v) => <Vinculo key={v.fecha + v.etiqueta} v={v} flecha="←" texto="Lo alimenta la transferencia" />)
+      {conMalla && <div className="st-tip-sep" />}
+      {conMalla && <small className="st-tip-malla">Matriz: {(d as { malla: string | null }).malla ?? "ninguna (la tienda no está en la malla)"}</small>}
+      {rec &&
+        (rec.transferencias.length ? (
+          rec.transferencias.map((v) => <Vinculo key={v.fecha + v.etiqueta} v={v} flecha="←" texto="Lo alimenta la transferencia" />)
         ) : (
           <small className="tenue">Ninguna transferencia llega este día según la malla.</small>
         ))}
-      {"recepcion" in d && (d.recepcion ? <Vinculo v={d.recepcion} flecha="→" texto="Recepciona el" /> : <small className="tenue">Este día no transfiere según la malla.</small>)}
+      {tra && (tra.recepcion ? <Vinculo v={tra.recepcion} flecha="→" texto="Recepciona el" /> : <small className="tenue">Este día no transfiere según la malla.</small>)}
     </div>
   );
 }
@@ -172,7 +180,7 @@ function CeldaTotal({ d, detalle }: { d: TotalDiaSt; detalle: boolean }) {
   );
 }
 
-export function VistaDetallada({ r, vista, detalle, filtro }: { r: ReporteSt; vista: VistaSt; detalle: boolean; filtro: string }) {
+export function VistaDetallada({ r, vista, detalle, filtro }: { r: ReporteSt; vista: TablaSt; detalle: boolean; filtro: string }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const fechas = r.parametros.fechas;
   const grupos = filtrar(r, filtro);
@@ -183,7 +191,7 @@ export function VistaDetallada({ r, vista, detalle, filtro }: { r: ReporteSt; vi
         <table className={`st-det${detalle ? " con-detalle" : ""}`}>
           <thead>
             <tr>
-              <th className="st-det-tienda">{vista === "recepcion" ? "Recepción" : "Transferencia"} · tienda</th>
+              <th className="st-det-tienda">{TITULO[vista]} · tienda</th>
               {fechas.map((f) => (
                 <th key={f} className={`${f === hoy ? "hoy" : ""}${["sáb", "dom"].includes(diaSemana(f)) ? " finde" : ""}`}>
                   <span>{diaSemana(f)}</span>
@@ -200,17 +208,19 @@ export function VistaDetallada({ r, vista, detalle, filtro }: { r: ReporteSt; vi
                   <td colSpan={fechas.length} />
                 </tr>
                 {g.tiendas.map((t) => {
-                  const a = t[vista];
+                  const a = agendaDe(t, vista);
+                  const sinAgenda = !a || !a.nombre;
                   return (
                     <tr key={t.codigo}>
-                      <td className="st-det-tienda" title={a.error ?? `${a.nombre}${a.servicio ? ` · ${a.servicio}` : ""}`}>
+                      <td className="st-det-tienda" title={sinAgenda ? "Sin agenda configurada" : (a.error ?? `${a.nombre}${a.servicio ? ` · ${a.servicio}` : ""}`)}>
                         <span className="st-cod">{t.codigo}</span>
                         <span className="st-det-nombre">{t.nombre}</span>
-                        {a.error && <span className="st-det-error">no respondió</span>}
+                        {sinAgenda && <span className="st-det-sinmalla">sin agenda</span>}
+                        {a?.error && <span className="st-det-error">no respondió</span>}
                         {!t.malla && <span className="st-det-sinmalla" title="La tienda no está en la matriz base">sin malla</span>}
                       </td>
                       {fechas.map((f, i) => {
-                        const d = a.dias[i];
+                        const d = a?.dias[i] ?? null;
                         return <Celda key={f} d={d} detalle={detalle} evento={!!d && "malla" in d && !!d.malla && d.malla !== r.malla.base} onEntrar={d ? mostrar(t, vista, i) : undefined} onSalir={ocultar} />;
                       })}
                     </tr>
@@ -243,16 +253,22 @@ export function VistaDetallada({ r, vista, detalle, filtro }: { r: ReporteSt; vi
 /* ───────── Vista resumida, como el Excel ───────── */
 
 const DIAS_RESUMEN = 15;
+const DIAS_PICKING = 7;
 
-/** La recepción como el Excel: desde el primer día que se lee, 15 días; antes del suyo, vacío */
-export function TablaResumen({ r, filtro }: { r: ReporteSt; filtro: string }) {
+/**
+ * Una tabla como las del Excel: utilizado, asignado y % por tienda y día, con
+ * el total de cada grupo y el general. La recepción, 15 días desde el primero
+ * que se lee (antes del de cada tienda, vacío); el picking RT y DT, 7 desde hoy.
+ */
+export function TablaResumen({ r, filtro, tabla }: { r: ReporteSt; filtro: string; tabla: "recepcion" | "pickingRt" | "pickingDt" }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const todas = r.grupos.flatMap((g) => g.tiendas);
-  const primero = todas.reduce((m, t) => (t.recepcionDesde < m ? t.recepcionDesde : m), todas[0]?.recepcionDesde ?? r.parametros.hoy);
+  const esRecepcion = tabla === "recepcion";
+  const primero = esRecepcion ? todas.reduce((m, t) => (t.recepcionDesde < m ? t.recepcionDesde : m), todas[0]?.recepcionDesde ?? r.parametros.hoy) : r.parametros.hoy;
   const desde = Math.max(0, r.parametros.fechas.indexOf(primero));
-  const indices = r.parametros.fechas.map((_, i) => i).slice(desde, desde + DIAS_RESUMEN);
+  const indices = r.parametros.fechas.map((_, i) => i).slice(desde, desde + (esRecepcion ? DIAS_RESUMEN : DIAS_PICKING));
   const fechas = indices.map((i) => r.parametros.fechas[i]);
-  const dia = (t: TiendaReporteSt, i: number) => (r.parametros.fechas[i] < t.recepcionDesde ? null : t.recepcion.dias[i]);
+  const dia = (t: TiendaReporteSt, i: number) => (esRecepcion && r.parametros.fechas[i] < t.recepcionDesde ? null : (agendaDe(t, tabla)?.dias[i] ?? null));
   const suma = (ts: TiendaReporteSt[], i: number) => {
     let a = 0,
       u = 0,
@@ -308,7 +324,7 @@ export function TablaResumen({ r, filtro }: { r: ReporteSt; filtro: string }) {
           <thead>
             <tr>
               <th rowSpan={2} className="col-cd">
-                RECEPCIÓN ST
+                {esRecepcion ? "RECEPCIÓN ST" : tabla === "pickingRt" ? "PICKING RT" : "PICKING DT"}
               </th>
               {fechas.map((f) => (
                 <th key={f} colSpan={3} className="sep">
@@ -334,18 +350,21 @@ export function TablaResumen({ r, filtro }: { r: ReporteSt; filtro: string }) {
                   <td className="col-cd">{g.nombre}</td>
                   <td colSpan={fechas.length * 3} />
                 </tr>
-                {g.tiendas.map((t) => (
-                  <tr key={t.codigo}>
-                    <td className="col-cd st-tienda" title={t.recepcion.error ?? t.recepcion.nombre}>
-                      <span className="st-cod">{t.codigo}</span>
-                      <span className="st-nombre">{t.nombre}</span>
-                    </td>
-                    {indices.map((i) => {
-                      const d = dia(t, i);
-                      return <Fragment key={i}>{celdas(d, false, d ? mostrar(t, "recepcion", i) : undefined)}</Fragment>;
-                    })}
-                  </tr>
-                ))}
+                {g.tiendas.map((t) => {
+                  const a = agendaDe(t, tabla);
+                  return (
+                    <tr key={t.codigo}>
+                      <td className="col-cd st-tienda" title={!a ? "Sin agenda configurada" : (a.error ?? a.nombre)}>
+                        <span className="st-cod">{t.codigo}</span>
+                        <span className="st-nombre">{t.nombre}</span>
+                      </td>
+                      {indices.map((i) => {
+                        const d = dia(t, i);
+                        return <Fragment key={i}>{celdas(d, false, d ? mostrar(t, tabla, i) : undefined)}</Fragment>;
+                      })}
+                    </tr>
+                  );
+                })}
                 <tr className="total">
                   <td className="col-total">Total {g.nombre}</td>
                   {indices.map((i) => (

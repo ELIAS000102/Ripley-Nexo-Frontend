@@ -10,7 +10,7 @@ import { ConfiguracionStVista } from "@/componentes/st/configuracion";
 import { colorExcel, ddmm, TablaFechas, TablaResumen, VistaDetallada } from "@/componentes/st/vistas";
 import { useSesion } from "@/hooks/use-sesion";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
-import { reporteSt, type EstadoSt, type ReporteSt, type VistaSt } from "@/lib/api/rutas";
+import { reporteSt, type EstadoSt, type ReporteSt, type TablaSt } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora } from "@/lib/formato";
 import { hace } from "@/lib/fechas";
@@ -42,7 +42,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const yo = sesion?.usuario.email ?? null;
   const [pestana, setPestana] = useState<Pestana>("reporte");
   const [forma, setForma] = useState<Forma>("detallada");
-  const [vista, setVista] = useState<VistaSt>("recepcion");
+  const [vista, setVista] = useState<TablaSt>("recepcion");
   const [detalle, setDetalle] = useState(true);
   const [filtro, setFiltro] = useState("");
   const [lanzando, setLanzando] = useState(false);
@@ -130,8 +130,10 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                   valor={vista}
                   onCambio={setVista}
                   opciones={[
-                    { valor: "recepcion", texto: "Por recepción" },
-                    { valor: "transferencia", texto: "Por transferencia" },
+                    { valor: "recepcion", texto: "Recepción ST" },
+                    { valor: "transferencia", texto: "Transferencia" },
+                    { valor: "pickingRt", texto: "Picking RT" },
+                    { valor: "pickingDt", texto: "Picking DT" },
                   ]}
                 />
                 <label className="st-check">
@@ -190,8 +192,12 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                   <VistaDetallada r={r} vista={vista} detalle={detalle} filtro={filtro} />
                 ) : (
                   <div className="st-resumida">
+                    <h3 className="st-subtitulo">Picking RT</h3>
+                    <TablaResumen r={r} filtro={filtro} tabla="pickingRt" />
+                    <h3 className="st-subtitulo">Picking DT</h3>
+                    <TablaResumen r={r} filtro={filtro} tabla="pickingDt" />
                     <h3 className="st-subtitulo">Recepción ST</h3>
-                    <TablaResumen r={r} filtro={filtro} />
+                    <TablaResumen r={r} filtro={filtro} tabla="recepcion" />
                     <h3 className="st-subtitulo">Fechas: teórica (Lead time) y real (simulador)</h3>
                     <TablaFechas r={r} filtro={filtro} />
                   </div>

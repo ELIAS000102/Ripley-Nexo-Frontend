@@ -582,6 +582,9 @@ export interface TiendaReporteSt {
   destino: { code: string | null; nombre: string };
   recepcion: AgendaReporteSt<DiaRecepcionSt>;
   transferencia: AgendaReporteSt<DiaTransferenciaSt>;
+  /** El picking de retiro en tienda y el de despacho; null si la tienda no lo tiene configurado */
+  pickingRt: AgendaReporteSt<DiaSt> | null;
+  pickingDt: AgendaReporteSt<DiaSt> | null;
   recepcionDesde: string;
   fechas: FechasTiendaSt;
 }
@@ -589,7 +592,9 @@ export interface TotalDiaSt extends Omit<DiaSt, "activa"> {
   abiertas: number;
 }
 export type VistaSt = "recepcion" | "transferencia";
-export type TotalesSt = Record<VistaSt, TotalDiaSt[]>;
+/** Las cuatro agendas de cada tienda */
+export type TablaSt = VistaSt | "pickingRt" | "pickingDt";
+export type TotalesSt = Record<TablaSt, TotalDiaSt[]>;
 export interface ReporteSt {
   parametros: { pais: string; hoy: string; semanas: number; fechas: string[] };
   generado: string;
@@ -633,6 +638,8 @@ export interface TiendaCfgSt {
   agendaRecepcion: string;
   origen: string;
   agendaTransferencia: string;
+  agendaRt: string;
+  agendaDt: string;
   region: string;
   provincia: string;
   distrito: string;

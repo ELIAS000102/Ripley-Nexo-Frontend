@@ -7,7 +7,7 @@ import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { ApiError } from "@/lib/api/cliente";
-import { recepcion, reporteSt, transferencia, type BloqueoSt, type ConfiguracionSt, type GrupoCfgSt, type LecturaConfigSt, type TiendaCfgSt } from "@/lib/api/rutas";
+import { picking, recepcion, reporteSt, transferencia, type BloqueoSt, type ConfiguracionSt, type GrupoCfgSt, type LecturaConfigSt, type TiendaCfgSt } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { aIso, fechaHora, hoy } from "@/lib/formato";
 import { ddmm } from "./vistas";
@@ -20,7 +20,7 @@ import { ddmm } from "./vistas";
  * actualización y se guardan aparte.
  */
 
-const tiendaVacia = (): TiendaCfgSt => ({ codigo: "", nombre: "", agendaRecepcion: "", origen: "10095", agendaTransferencia: "", region: "", provincia: "", distrito: "", recepcionDesde: null });
+const tiendaVacia = (): TiendaCfgSt => ({ codigo: "", nombre: "", agendaRecepcion: "", origen: "10095", agendaTransferencia: "", agendaRt: "", agendaDt: "", region: "", provincia: "", distrito: "", recepcionDesde: null });
 const SEMANAS = Array.from({ length: 8 }, (_, i) => ({ valor: String(i + 1), texto: `${i + 1} ${i ? "semanas" : "semana"}` }));
 
 export function ConfiguracionStVista({ pais, onGuardado }: { pais: Pais; onGuardado: () => void }) {
@@ -199,7 +199,7 @@ function Editor({ pais, l, onGuardado, recargar }: { pais: Pais; l: LecturaConfi
         </div>
       </Seccion>
 
-      <Seccion titulo="Tiendas" texto="Por grupo, como el Excel. Escribe el código y el nombre de cada agenda tal como está en Ripley: al escribir te sugiere las que hay. Región, provincia y distrito son los del simulador (la provincia, solo si hay dos distritos con el mismo nombre).">
+      <Seccion titulo="Tiendas" texto="Por grupo, como el Excel. Escribe el código y el nombre de cada agenda tal como está en Ripley: al escribir te sugiere las que hay. La transferencia, el RT y el DT son opcionales. Región, provincia y distrito son los del simulador; el distrito puede ir con su código (08314) y entonces no hace falta la región.">
         {b.grupos.map((g, gi) => (
           <div className="st-grupo-conf" key={gi}>
             <div className="st-grupo-cab">
@@ -233,6 +233,8 @@ function Editor({ pais, l, onGuardado, recargar }: { pais: Pais; l: LecturaConfi
                     <th>Agenda de recepción</th>
                     <th>Origen</th>
                     <th>Agenda de transferencia</th>
+                    <th>Agenda RT</th>
+                    <th>Agenda DT</th>
                     <th>Región</th>
                     <th>Provincia</th>
                     <th>Distrito</th>
@@ -257,6 +259,12 @@ function Editor({ pais, l, onGuardado, recargar }: { pais: Pais; l: LecturaConfi
                       </td>
                       <td>
                         <CampoAgenda pais={pais} tipo="transferencia" t={t} valor={t.agendaTransferencia} onCambio={(v) => tienda(gi, ti, { agendaTransferencia: v })} />
+                      </td>
+                      <td>
+                        <CampoAgenda pais={pais} tipo="RT" t={t} valor={t.agendaRt} onCambio={(v) => tienda(gi, ti, { agendaRt: v })} />
+                      </td>
+                      <td>
+                        <CampoAgenda pais={pais} tipo="DT" t={t} valor={t.agendaDt} onCambio={(v) => tienda(gi, ti, { agendaDt: v })} />
                       </td>
                       <td>
                         <Texto valor={t.region} ancho={130} onCambio={(v) => tienda(gi, ti, { region: v })} />
@@ -346,20 +354,25 @@ function Texto({ valor, onCambio, ancho, numerico }: { valor: string; onCambio: 
 }
 
 /** El nombre de una agenda, con las que hay en Ripley como sugerencias (se piden al entrar al campo) */
-function CampoAgenda({ pais, tipo, t, valor, onCambio }: { pais: Pais; tipo: "recepcion" | "transferencia"; t: TiendaCfgSt; valor: string; onCambio: (v: string) => void }) {
+function CampoAgenda({ pais, tipo, t, valor, onCambio }: { pais: Pais; tipo: "recepcion" | "transferencia" | "RT" | "DT"; t: TiendaCfgSt; valor: string; onCambio: (v: string) => void }) {
   const id = useId();
   const [foco, setFoco] = useState(false);
-  const valida = /^\d{3,6}$/.test(t.codigo) && (tipo === "recepcion" || /^\d{3,6}$/.test(t.origen));
+  const valida = /^\d{3,6}$/.test(t.codigo) && (tipo !== "transferencia" || /^\d{3,6}$/.test(t.origen));
   const sugerencias = useQuery({
     queryKey: ["st-sugerencias", pais, tipo, t.codigo, tipo === "transferencia" ? t.origen : ""],
-    queryFn: async () => (tipo === "recepcion" ? (await recepcion.agendas(t.codigo, pais)).map((a) => a.nombre) : (await transferencia.agendas({ origen: t.origen, destino: t.codigo, pais })).map((a) => a.nombre)),
+    queryFn: async () =>
+      tipo === "recepcion"
+        ? (await recepcion.agendas(t.codigo, pais)).map((a) => a.nombre)
+        : tipo === "transferencia"
+          ? (await transferencia.agendas({ origen: t.origen, destino: t.codigo, pais })).map((a) => a.nombre)
+          : [...new Set((await picking.agendas(t.codigo, pais)).filter((a) => a.typeOfService === tipo).map((a) => a.nombre))],
     enabled: foco && valida,
     staleTime: 10 * 60_000,
     retry: false,
   });
   return (
     <>
-      <input className="st-in" style={{ width: 220 }} list={id} value={valor} onFocus={() => setFoco(true)} onChange={(e) => onCambio(e.target.value)} placeholder={sugerencias.isFetching ? "Buscando agendas…" : undefined} />
+      <input className="st-in" style={{ width: tipo === "RT" || tipo === "DT" ? 170 : 220 }} list={id} value={valor} onFocus={() => setFoco(true)} onChange={(e) => onCambio(e.target.value)} placeholder={sugerencias.isFetching ? "Buscando agendas…" : tipo === "recepcion" ? undefined : "Opcional"} />
       <datalist id={id}>
         {(sugerencias.data ?? []).map((n) => (
           <option key={n} value={n} />
