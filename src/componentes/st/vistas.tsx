@@ -813,7 +813,7 @@ function CeldasFechas({
       </td>
       {fallo ? (
         // La fecha real y el desfase, en una sola celda apagada
-        <td className="st-fe real apagada" colSpan={2} title={real}>
+        <td className="st-fe real st-fe-apagado" colSpan={2} title={real}>
           <span className="st-fe-fallo">Apagado</span>
         </td>
       ) : (

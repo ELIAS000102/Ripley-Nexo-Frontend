@@ -177,8 +177,8 @@ html[data-tema="oscuro"] .st-det thead th.st-fe { background: #0d1220; }
 
 /* La simulación falló: la fecha real y el desfase, apagados como una agenda cerrada */
 /* Junta la fecha real y el desfase: va pegada a la derecha con el ancho de las dos */
-.st-fe.real.apagada { right: 0; width: 154px; min-width: 154px; }
-.st-pivot tbody .st-fe.apagada, .st-det tbody .st-fe.apagada { background: color-mix(in srgb, var(--apagado) 16%, var(--superficie)); color: var(--apagado); }
+.st-fe.real.st-fe-apagado { right: 0; width: 154px; min-width: 154px; }
+.st-pivot tbody .st-fe.st-fe-apagado, .st-det tbody .st-fe.st-fe-apagado { text-align: center; font-style: normal; background: color-mix(in srgb, var(--apagado) 16%, var(--superficie)); color: var(--apagado); }
 .st-fe-fallo { font-size: 11.5px; font-weight: 600; color: var(--apagado); }
 
 /* Solicitudes: el mensaje de Ripley legible y, plegada, su respuesta entera */
