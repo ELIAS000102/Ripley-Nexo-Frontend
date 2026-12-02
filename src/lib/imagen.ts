@@ -99,7 +99,7 @@ function estiloRaiz() {
 }
 
 /** Un nodo armado aparte como PNG. Sin ancho fijo, toma el de su contenido */
-export async function pngDe(copia: HTMLElement, { escala = 2, margen = 16 } = {}): Promise<Blob> {
+export async function pngDe(copia: HTMLElement, { escala: pedida = 2, margen = 16 } = {}): Promise<Blob> {
   const css = cssDeLaPagina();
   const tema = document.documentElement.dataset.tema ?? "";
   const estilo = estiloRaiz();
@@ -119,6 +119,10 @@ export async function pngDe(copia: HTMLElement, { escala = 2, margen = 16 } = {}
   copia.style.cssText = `width:${ancho}px`;
   const xhtml = new XMLSerializer().serializeToString(copia);
   medida.remove();
+
+  // El navegador no dibuja lienzos de más de 16 384 px por lado ni de unos 268 M de píxeles: si no cabe, se baja la escala
+  const w = ancho + margen * 2, h = alto + margen * 2;
+  const escala = Math.max(1, Math.min(pedida, 16000 / w, 16000 / h, Math.sqrt(2.4e8 / (w * h))));
 
   // En la imagen nada se anima: una animación de entrada se quedaría en su primer fotograma (invisible)
   const reglas = `${await css}\n*{animation:none !important;transition:none !important}`.replace(/&/g, "&amp;").replace(/</g, "&lt;");

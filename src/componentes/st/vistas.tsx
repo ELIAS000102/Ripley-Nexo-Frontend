@@ -274,6 +274,20 @@ function Detalle({ p }: { p: Punto }) {
   );
 }
 
+/**
+ * Los días (posiciones en `parametros.fechas`) en que ninguna tienda tiene la
+ * agenda abierta: el panel los oculta, salvo que se pida verlos.
+ */
+export function diasCerrados(r: ReporteSt, tabla: TablaSt): Set<number> {
+  const tiendas = r.grupos.flatMap((g) => g.tiendas);
+  if (!tiendas.length) return new Set();
+  return new Set(
+    r.parametros.fechas
+      .map((_, i) => i)
+      .filter((i) => !tiendas.some((t) => agendaDe(t, tabla)?.dias[i]?.activa)),
+  );
+}
+
 /* ───────── Vista detallada ───────── */
 
 function Celda({
@@ -329,17 +343,46 @@ function CeldaTotal({ d }: { d: TotalDiaSt }) {
   );
 }
 
+/** Los totales de los días que se ven (van en el orden de las fechas) */
+function Totales({
+  dias,
+  indices,
+}: {
+  dias: TotalDiaSt[] | undefined;
+  indices: number[];
+}) {
+  if (!dias?.length) return null;
+  return (
+    <>
+      {indices.map((i) =>
+        dias[i] ? (
+          <CeldaTotal key={i} d={dias[i]} />
+        ) : (
+          <td key={i} className="st-c total vacia">
+            <b>—</b>
+          </td>
+        ),
+      )}
+    </>
+  );
+}
+
 export function VistaDetallada({
   r,
   vista,
   filtro,
+  ocultarCerrados = false,
 }: {
   r: ReporteSt;
   vista: TablaSt;
   filtro: string;
+  /** Sin los días en que ninguna tienda tiene la agenda abierta */
+  ocultarCerrados?: boolean;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const fechas = r.parametros.fechas;
+  const cerrados = ocultarCerrados ? diasCerrados(r, vista) : null;
+  const indices = fechas.map((_, i) => i).filter((i) => !cerrados?.has(i));
   const grupos = filtrar(r, filtro);
   const hoy = r.parametros.hoy;
   // Las tiendas del ST llevan sus fechas; los pickings no
@@ -351,15 +394,18 @@ export function VistaDetallada({
           <thead>
             <tr>
               <th className="st-det-tienda">{TITULO[vista]} · tienda</th>
-              {fechas.map((f) => (
-                <th
-                  key={f}
-                  className={`${f === hoy ? "hoy" : ""}${["sáb", "dom"].includes(diaSemana(f)) ? " finde" : ""}`}
-                >
-                  <span>{diaSemana(f)}</span>
-                  {ddmm(f)}
-                </th>
-              ))}
+              {indices.map((i) => {
+                const f = fechas[i];
+                return (
+                  <th
+                    key={f}
+                    className={`${f === hoy ? "hoy" : ""}${["sáb", "dom"].includes(diaSemana(f)) ? " finde" : ""}`}
+                  >
+                    <span>{diaSemana(f)}</span>
+                    {ddmm(f)}
+                  </th>
+                );
+              })}
               {conFechas && <CabeceraFechas />}
             </tr>
           </thead>
@@ -368,7 +414,7 @@ export function VistaDetallada({
               <Fragment key={g.nombre}>
                 <tr className="st-det-grupo">
                   <td className="st-det-tienda">{g.nombre}</td>
-                  <td colSpan={fechas.length} />
+                  <td colSpan={indices.length} />
                   {conFechas && <FechasVacias />}
                 </tr>
                 {g.tiendas.map((t) => {
@@ -404,11 +450,11 @@ export function VistaDetallada({
                             </span>
                           )}
                       </td>
-                      {fechas.map((f, i) => {
+                      {indices.map((i) => {
                         const d = a?.dias[i] ?? null;
                         return (
                           <Celda
-                            key={f}
+                            key={fechas[i]}
                             d={d}
                             evento={
                               !!d &&
@@ -427,9 +473,7 @@ export function VistaDetallada({
                 })}
                 <tr className="st-det-total">
                   <td className="st-det-tienda">Total {g.nombre}</td>
-                  {(g.totales[vista] ?? []).map((d) => (
-                    <CeldaTotal key={d.fecha} d={d} />
-                  ))}
+                  <Totales dias={g.totales[vista]} indices={indices} />
                   {conFechas && <FechasVacias />}
                 </tr>
               </Fragment>
@@ -437,9 +481,7 @@ export function VistaDetallada({
             {!filtro.trim() && (
               <tr className="st-det-total general">
                 <td className="st-det-tienda">Total general</td>
-                {(r.totales[vista] ?? []).map((d) => (
-                  <CeldaTotal key={d.fecha} d={d} />
-                ))}
+                <Totales dias={r.totales[vista]} indices={indices} />
                 {conFechas && <FechasVacias />}
               </tr>
             )}
@@ -465,18 +507,23 @@ export function TablaResumen({
   r,
   filtro,
   tabla,
+  ocultarCerrados = false,
 }: {
   r: ReporteSt;
   filtro: string;
   tabla: "recepcion" | "pickingRt" | "pickingDt";
+  /** Sin los días en que ninguna tienda tiene la agenda abierta */
+  ocultarCerrados?: boolean;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
   const todas = r.grupos.flatMap((g) => g.tiendas);
   const esRecepcion = tabla === "recepcion";
   const desde = Math.max(0, r.parametros.fechas.indexOf(r.parametros.hoy));
+  const cerrados = ocultarCerrados ? diasCerrados(r, tabla) : null;
   const indices = r.parametros.fechas
     .map((_, i) => i)
-    .slice(desde, esRecepcion ? desde + DIAS_RESUMEN : undefined);
+    .slice(desde, esRecepcion ? desde + DIAS_RESUMEN : undefined)
+    .filter((i) => !cerrados?.has(i));
   const fechas = indices.map((i) => r.parametros.fechas[i]);
   const dia = (t: TiendaReporteSt, i: number) =>
     agendaDe(t, tabla)?.dias[i] ?? null;

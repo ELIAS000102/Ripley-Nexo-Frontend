@@ -23,6 +23,7 @@ import {
   colorExcel,
   dePicking,
   ddmm,
+  diasCerrados,
   TablaResumen,
   VistaDetallada,
 } from "@/componentes/st/vistas";
@@ -85,6 +86,8 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const [semanasElegidas, setSemanas] = useState<number | null>(null);
   const [diasElegidos, setDias] = useState<number | null>(null);
   const [filtro, setFiltro] = useState("");
+  // Los días sin ninguna agenda abierta no se ven, salvo que se pidan
+  const [verCerrados, setVerCerrados] = useState(false);
   const [lanzando, setLanzando] = useState(false);
   const [, setTic] = useState(0);
 
@@ -199,6 +202,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     r && (tabla === "pickingRt" || tabla === "pickingDt")
       ? dePicking(r, tabla)
       : null;
+  const cerrados = r ? diasCerrados(rp ?? r, tabla).size : 0;
 
   return (
     <>
@@ -290,6 +294,27 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                   aria-label="Buscar tienda"
                 />
               </div>
+              <button
+                type="button"
+                className="btn icono secundario st-ver-cerrados"
+                aria-pressed={verCerrados}
+                disabled={!cerrados}
+                onClick={() => setVerCerrados((v) => !v)}
+                aria-label={
+                  verCerrados
+                    ? "Ocultar los días sin agendas activas"
+                    : "Mostrar los días sin agendas activas"
+                }
+                title={
+                  !cerrados
+                    ? "Todos los días tienen alguna agenda activa"
+                    : verCerrados
+                      ? "Ocultar los días sin agendas activas"
+                      : `Mostrar los días sin agendas activas (${cerrados})`
+                }
+              >
+                <Icono nombre="ojo" />
+              </button>
               <BotonImagen
                 modo="copiar"
                 soloIcono
@@ -369,11 +394,21 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                     </p>
                   </div>
                 ) : forma === "detallada" ? (
-                  <VistaDetallada r={rp ?? r} vista={tabla} filtro={filtro} />
+                  <VistaDetallada
+                    r={rp ?? r}
+                    vista={tabla}
+                    filtro={filtro}
+                    ocultarCerrados={!verCerrados}
+                  />
                 ) : pestana === "st" ? (
                   <div className="st-resumida">
                     <h3 className="st-subtitulo">Recepción ST</h3>
-                    <TablaResumen r={r} filtro={filtro} tabla="recepcion" />
+                    <TablaResumen
+                      r={r}
+                      filtro={filtro}
+                      tabla="recepcion"
+                      ocultarCerrados={!verCerrados}
+                    />
                   </div>
                 ) : (
                   <div className="st-resumida">
@@ -386,6 +421,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                       r={rp ?? r}
                       filtro={filtro}
                       tabla={pestana === "rt" ? "pickingRt" : "pickingDt"}
+                      ocultarCerrados={!verCerrados}
                     />
                   </div>
                 )}
@@ -925,5 +961,6 @@ function imagen() {
   copia.style.display = "grid";
   copia.style.gap = "16px";
   tablas.forEach((t) => copia.append(t.cloneNode(true)));
-  return pngDe(copia);
+  // Es ancha: a 3× se leen los números al pegarla
+  return pngDe(copia, { escala: 3 });
 }
