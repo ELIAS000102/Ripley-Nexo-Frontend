@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,7 +10,8 @@ import { BotonTema } from "@/componentes/boton-tema";
 import { useNotificar } from "@/componentes/notas";
 import { cerrarTodos } from "@/componentes/flotante";
 import { useSesion } from "@/hooks/use-sesion";
-import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
+import { NOMBRE_PAIS, usePais, usePaisDe } from "@/hooks/use-pais";
+import { Bandera } from "@/componentes/bandera";
 import { auth } from "@/lib/api/rutas";
 import { olvidarSesion } from "@/lib/api/sesion";
 import { buscarEnMenu, MENU } from "@/lib/menu";
@@ -77,6 +78,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
                   <Icono nombre={i.icono} />
                   {i.titulo}
                   {i.ruta === "/reportes/g12" && <MarcaMenuG12 />}
+                  {!i.sinPais && !g.pendiente && !i.pendiente && <PaisDelItem ruta={i.ruta} />}
                 </Link>
               ))}
             </div>
@@ -126,33 +128,65 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
   );
 }
 
+/**
+ * El país del apartado que se ve: cada uno recuerda el suyo. Al llegar a un
+ * apartado que está en otro país que el anterior, el selector se ilumina un
+ * momento para que se note el cambio.
+ */
 function SelectorPais() {
   const { pais, setPais } = usePais();
   const notificar = useNotificar();
+  const ruta = usePathname();
+  const antes = useRef<{ ruta: string; pais: string } | null>(null);
+  const [aviso, setAviso] = useState(false);
+
+  useEffect(() => {
+    const previo = antes.current;
+    antes.current = { ruta, pais };
+    if (!previo || previo.ruta === ruta || previo.pais === pais) return;
+    setAviso(true);
+    const t = setTimeout(() => setAviso(false), 1600);
+    return () => clearTimeout(t);
+  }, [ruta, pais]);
+
   return (
-    <Segmento
-      etiqueta="País"
-      valor={pais}
-      onCambio={(p) => {
-        if (p === pais) return;
-        setPais(p);
-        notificar(`Consultando ${NOMBRE_PAIS[p]}`, "Las búsquedas usan el token de Ripley de ese país.", "primario");
-      }}
-      opciones={[
-        { valor: "PE", texto: <TextoPais largo="Perú" corto="PE" /> },
-        { valor: "CL", texto: <TextoPais largo="Chile" corto="CL" /> },
-      ]}
-    />
+    <div className={`selector-pais pais-${pais.toLowerCase()}${aviso ? " cambio" : ""}`} title={`Este apartado consulta ${NOMBRE_PAIS[pais]}. Cada apartado recuerda su país.`}>
+      <Segmento
+        etiqueta="País de este apartado"
+        valor={pais}
+        onCambio={(p) => {
+          if (p === pais) return;
+          setPais(p);
+          notificar(`${buscarEnMenu(ruta)?.item.titulo ?? "Este apartado"} en ${NOMBRE_PAIS[p]}`, "Solo cambia este apartado; los demás siguen en el suyo.", "primario");
+        }}
+        opciones={[
+          { valor: "PE", texto: <TextoPais pais="PE" largo="Perú" corto="PE" /> },
+          { valor: "CL", texto: <TextoPais pais="CL" largo="Chile" corto="CL" /> },
+        ]}
+      />
+    </div>
   );
 }
 
 /** En el celular el país se abrevia (PE / CL) para que la barra quepa */
-const TextoPais = ({ largo, corto }: { largo: string; corto: string }) => (
-  <>
+const TextoPais = ({ pais, largo, corto }: { pais: "PE" | "CL"; largo: string; corto: string }) => (
+  <span className="texto-pais">
+    <Bandera pais={pais} ancho={15} />
     <span className="pais-largo">{largo}</span>
     <span className="pais-corto">{corto}</span>
-  </>
+  </span>
 );
+
+/** En el menú, el país de cada apartado: una bandera chica y su código */
+function PaisDelItem({ ruta }: { ruta: string }) {
+  const pais = usePaisDe(ruta);
+  return (
+    <span className={`menu-pais pais-${pais.toLowerCase()}`} title={`En ${NOMBRE_PAIS[pais]}`}>
+      <Bandera pais={pais} ancho={13} />
+      {pais}
+    </span>
+  );
+}
 
 function BotonSalir() {
   const router = useRouter();

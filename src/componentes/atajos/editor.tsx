@@ -6,7 +6,7 @@ import { Flotante, navegarConFlechas, useFlotante } from "../flotante";
 import { Icono } from "../icono";
 import { usePreguntar } from "../preguntar";
 import { atajos, type Atajo, type BloqueNuevo, type TipoBloque } from "@/lib/api/rutas";
-import { CAMPOS_POR_TIPO, CATALOGOS, camposParaGuardar, dependientesDe, itemDeTabla, itemVacio, NOMBRE_TIPO, TIPOS, type Campo, type CamposItem, type ItemEditor, type Sugerida } from "./campos";
+import { CAMPOS_POR_TIPO, CATALOGOS, camposParaGuardar, dependientesDe, itemDeTabla, itemVacio, NOMBRE_TIPO, TIPOS, type Campo, type Catalogo, type CamposItem, type ItemEditor, type Sugerida } from "./campos";
 
 /*
  * El editor de un atajo: nombre, descripción y sus bloques. Cada bloque es de
@@ -294,16 +294,35 @@ function CampoItem({ tipo, campo, campos, onCambio }: { tipo: TipoBloque; campo:
         <input inputMode="numeric" value={v} onChange={(e) => onCambio(e.target.value.replace(/\D/g, ""))} />
       </div>
     );
-  return <CampoSugerido valor={v} onCambio={onCambio} tipo={tipo} clave={campo.clave} contexto={campos} />;
+  return <CampoSugerido valor={v} onCambio={onCambio} catalogo={CATALOGOS[tipo]?.[campo.clave]} clave={campo.clave} contexto={campos} />;
 }
 
 /**
  * Texto libre con las coincidencias del catálogo de Ripley debajo. Se cargan al
  * entrar al campo (los grandes, con lo escrito) y se piden una vez por consulta.
- * Si el catálogo falla, el campo sigue aceptando lo escrito.
+ * Si el catálogo falla, el campo sigue aceptando lo escrito. Lo usan también
+ * otras pantallas (la configuración del Reporte ST) con sus propios catálogos;
+ * `onElegir` recibe la opción elegida de la lista, con sus datos.
  */
-function CampoSugerido({ valor, onCambio, tipo, clave, contexto }: { valor: string; onCambio: (v: string) => void; tipo: TipoBloque; clave: string; contexto: CamposItem }) {
-  const cat = CATALOGOS[tipo]?.[clave];
+export function CampoSugerido({
+  valor,
+  onCambio,
+  catalogo: cat,
+  clave,
+  contexto,
+  onElegir,
+  placeholder,
+  etiqueta,
+}: {
+  valor: string;
+  onCambio: (v: string) => void;
+  catalogo: Catalogo | undefined;
+  clave: string;
+  contexto: Record<string, string>;
+  onElegir?: (o: Sugerida) => void;
+  placeholder?: string;
+  etiqueta?: string;
+}) {
   const f = useFlotante<HTMLDivElement>();
   const lista = useRef<HTMLDivElement>(null);
   const [opciones, setOpciones] = useState<Sugerida[] | null>(null);
@@ -349,7 +368,7 @@ function CampoSugerido({ valor, onCambio, tipo, clave, contexto }: { valor: stri
       <div role="listbox" className="opciones" ref={lista} onKeyDown={(e) => navegarConFlechas(e, ".opcion")}>
         {vistas.map((o) => (
           <button
-            key={o.valor}
+            key={`${o.valor}|${o.texto ?? ""}`}
             type="button"
             role="option"
             className="opcion"
@@ -357,9 +376,10 @@ function CampoSugerido({ valor, onCambio, tipo, clave, contexto }: { valor: stri
             onMouseDown={(e) => {
               e.preventDefault();
               onCambio(o.valor);
+              onElegir?.(o);
               f.cerrar();
             }}
-            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), onCambio(o.valor), f.cerrar())}
+            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), onCambio(o.valor), onElegir?.(o), f.cerrar())}
           >
             <span className="op-txt">
               {o.valor}
@@ -376,7 +396,8 @@ function CampoSugerido({ valor, onCambio, tipo, clave, contexto }: { valor: stri
         <input
           value={valor}
           autoComplete="off"
-          placeholder={cat?.busca ? "Escribe para buscar" : ""}
+          aria-label={etiqueta}
+          placeholder={placeholder ?? (cat?.busca ? "Escribe para buscar" : "")}
           onFocus={() => cat && f.abrir()}
           onChange={(e) => {
             onCambio(e.target.value);

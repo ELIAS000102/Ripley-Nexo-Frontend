@@ -1,13 +1,9 @@
 /* ═══════════ Reporte ST: como el G12, con las vistas del panel de prueba y del Excel ═══════════ */
 
-/* La barra: forma, agenda, detalle y búsqueda; a la derecha la imagen y «Actualizar» (el único primario) */
-.st-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; }
-.st-barra .espacio { flex: 1; }
 .st-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--tinta-2); cursor: pointer; }
 .st-check input { accent-color: var(--primario); }
 .st-buscar { width: 220px; height: 34px; }
 .st-buscar svg.i { width: 15px; height: 15px; color: var(--tenue); }
-.st-generado { font-size: 12.5px; color: var(--apagado); }
 .st-avisos { display: grid; gap: 8px; margin-bottom: 12px; }
 .st-avisos .aviso-linea { margin: 0; }
 .st-caja { overflow: visible; }
@@ -16,12 +12,6 @@
 .st-resumida { display: grid; grid-template-columns: minmax(0, 1fr); }
 .st-resumida .st-fechas-caja { margin-bottom: 4px; }
 .st-resumida .st-res-caja { margin-bottom: 20px; }
-
-/* Quién actualiza y cuánto lleva */
-.st-progreso { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--primario-borde); border-radius: var(--r-2); background: color-mix(in srgb, var(--primario-suave) 60%, var(--superficie)); font-size: 13px; }
-.st-progreso-barra { flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: var(--linea-2); overflow: hidden; }
-.st-progreso-barra i { display: block; height: 100%; border-radius: 3px; background: var(--primario); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.st-progreso-pct { font-variant-numeric: tabular-nums; }
 
 /* La tira de lo esencial */
 .st-resumen { display: grid; grid-template-columns: repeat(6, minmax(0, auto)); gap: 0; margin-bottom: 12px; border: 1px solid var(--linea); border-radius: var(--r-2); background: var(--superficie); overflow: hidden; }
@@ -116,43 +106,45 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
 .st-dif.mal { background: var(--mal-suave); color: var(--mal); }
 .st-dif.alerta { background: var(--alerta-suave); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
 
-/* ───────── Configuración (como la del G12) ───────── */
-.st-config { display: grid; gap: 14px; }
-.st-conf-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; }
-.st-conf-barra > div { display: grid; gap: 2px; }
-.st-conf-barra > div b { font-size: 14px; font-weight: 600; }
-.st-conf-barra > div .tenue { font-size: 12.5px; }
-.st-conf-barra .espacio { flex: 1; }
-.st-errores ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
-.st-conf { overflow: visible; }
-.st-conf-cab { padding: 14px 18px 10px; border-bottom: 1px solid var(--linea-2); }
-.st-conf-cab h3 { font-size: 15px; font-weight: 600; }
-.st-conf-cab p { margin-top: 3px; max-width: 100ch; font-size: 13px; color: var(--apagado); }
-.st-conf-cuerpo { padding: 14px 18px; }
-.st-conf-general { display: grid; grid-template-columns: 2fr 1fr repeat(5, minmax(0, 1fr)); gap: 12px; align-items: end; }
-.st-grupo-conf { border-bottom: 1px solid var(--linea-2); }
-.st-grupo-cab { display: flex; align-items: center; gap: 10px; padding: 10px 18px; background: var(--superficie-2); }
-.st-grupo-nombre { width: 260px; height: 34px; font-weight: 600; }
-.st-grupo-cab .tenue { font-size: 12.5px; }
-.st-grupo-cab .espacio { flex: 1; }
-.st-desde { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--apagado); }
-.st-desde .num { width: 64px; height: 30px; }
-.st-tabla-conf { overflow-x: auto; }
-.st-tiendas th, .st-tiendas td { padding: 5px 6px; }
-.st-tiendas th:first-child, .st-tiendas td:first-child { padding-left: 18px; }
-.st-in { height: 30px; padding: 0 8px; border-radius: var(--r-1); border: 1px solid var(--linea); background: var(--campo); font: inherit; font-size: 12.5px; color: var(--tinta); outline: 0; transition: border-color 0.15s, box-shadow 0.15s; }
-.st-in:hover { border-color: var(--tenue); }
-.st-in:focus { border-color: var(--primario); background: var(--superficie); box-shadow: 0 0 0 3px var(--primario-suave); }
-.st-num { width: 60px !important; height: 30px; }
-.st-agregar { margin: 6px 12px 10px; }
-.st-grupo-nuevo { padding: 12px 18px; }
-.st-bloqueos td { padding-top: 7px; padding-bottom: 7px; }
-.st-bloqueo-nuevo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 18px; border-top: 1px solid var(--linea-2); }
-.st-conf-pie { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; background: color-mix(in srgb, var(--superficie) 92%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--linea); border-radius: var(--r-2); box-shadow: var(--sombra-2); }
-.st-conf-pie .tenue { font-size: 12.5px; }
-.st-conf-pie .espacio { flex: 1; }
+/* ───────── La barra y el progreso son los del G12; esto es lo propio del ST ───────── */
+.st-estado-barra .g12-herramientas { flex-wrap: wrap; justify-content: flex-end; }
+.st-paso-cifra { margin-left: 2px; font-size: 11px; color: var(--apagado); font-variant-numeric: tabular-nums; }
 
-@media (max-width: 1100px) { .st-conf-general { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); } .st-resumen > div:nth-child(4) { border-left: 0; } }
+/* ───────── Configuración: la misma rejilla, índice y secciones del G12 ───────── */
+.st-config { display: block; }
+.st-indice-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--superficie-2); border: 1px solid var(--linea-2); font-size: 11px; font-weight: 600; color: var(--apagado); font-variant-numeric: tabular-nums; flex: none; }
+.st-indice-anadir { margin: 4px 0 0 6px; }
+.st-conf-general { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.st-grupo-titulo { display: grid; gap: 4px; }
+.st-grupo-nombre { width: min(100%, 360px); height: 34px; padding: 0 8px; margin-left: -8px; border: 1px solid transparent; border-radius: var(--r-1); background: transparent; font: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--tinta); outline: 0; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+.st-grupo-nombre:hover { border-color: var(--linea); }
+.st-grupo-nombre:focus { border-color: var(--primario); background: var(--superficie); box-shadow: 0 0 0 3px var(--primario-suave); }
+.st-desde { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--apagado); white-space: nowrap; }
+.st-desliza { max-height: calc(70vh / var(--escala)); border: 1px solid var(--linea); border-radius: var(--r-2); }
+.st-tiendas-tabla thead th { position: sticky; top: 0; z-index: 2; }
+.st-tiendas-tabla td { padding: 3px 4px; }
+.st-tiendas-tabla td:first-child { padding-left: 8px; }
+.st-tiendas-tabla .at-control { width: 100%; min-width: 0; height: 30px; }
+.st-tiendas-tabla .at-control input { font-size: 12.5px; }
+.st-tiendas-tabla .g12-input.mini { min-width: 48px; width: 52px; }
+
+/* Los ids de cada tienda: un punto por agenda */
+.st-ids { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; cursor: help; }
+.st-ids i { width: 7px; height: 7px; border-radius: 50%; background: var(--alerta); }
+.st-ids i.guardado { background: var(--bien); }
+.st-ids i.elegido { background: var(--primario); }
+.st-ids small { margin-left: 3px; font-size: 11px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+
+.st-bloqueo-nuevo { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+
+/* El tipo de cada petición en «Solicitudes» */
+.st-tipo { display: inline-block; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; white-space: nowrap; background: var(--superficie-2); color: var(--tinta-2); }
+.st-tipo.recepcion { background: var(--primario-suave); color: var(--primario); }
+.st-tipo.transferencia { background: color-mix(in srgb, var(--bien) 14%, var(--superficie)); color: var(--bien); }
+.st-tipo.pickingRt, .st-tipo.pickingDt { background: color-mix(in srgb, var(--alerta) 16%, var(--superficie)); color: color-mix(in srgb, var(--alerta) 65%, var(--tinta)); }
+.st-tipo.simulacion { background: var(--superficie-2); color: var(--apagado); border: 1px solid var(--linea-2); }
+
+@media (max-width: 1100px) { .st-resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); } .st-resumen > div:nth-child(4) { border-left: 0; } }
 @media (max-width: 760px) {
   .st-buscar { width: 100%; }
   .st-det .st-det-tienda { min-width: 130px; max-width: 130px; }

@@ -624,6 +624,42 @@ export interface ActualizacionSt {
   total: number;
   actual: string | null;
   error: string | null;
+  /** Un paso por grupo de tiendas, con cuántas lleva */
+  pasos?: PasoSt[];
+  resumen?: { total: number; error: number; sinDatos: number; omitidas: number } | null;
+}
+export interface PasoSt {
+  clave: string;
+  titulo: string;
+  total: number;
+  hechas: number;
+  errores: number;
+}
+/** Una petición a Ripley de una actualización del Reporte ST */
+export interface PeticionSt {
+  orden: number;
+  grupo: string;
+  codigo: string;
+  tienda: string;
+  tipo: TablaSt | "simulacion";
+  pedido: Record<string, string | number | null>;
+  estado: "ok" | "sin_datos" | "omitida" | "error";
+  mensaje: string | null;
+  meta: { inicio: string; ms: number; ids: "guardados" | "consultados" | null } | null;
+}
+/** Por cada cosa de una tienda: ids guardados (true), se buscan al actualizar (false) o no la tiene (null) */
+export interface IdsDeTiendaSt {
+  recepcion: boolean;
+  transferencia: boolean | null;
+  pickingRt: boolean | null;
+  pickingDt: boolean | null;
+  simulacion: boolean | null;
+}
+/** Los ids de una agenda elegida de la lista: se guardan con la configuración */
+export interface IdsElegidosSt {
+  codigo: string;
+  tabla: TablaSt;
+  ids: { scheduleId: string; capacityId?: string | null; nombre: string; servicio?: string | null; origen?: { code: string | null; nombre: string } | null; destino?: { code: string | null; nombre: string } | null };
 }
 export interface EstadoSt {
   enCurso: ActualizacionSt | null;
@@ -671,7 +707,7 @@ export interface LecturaConfigSt {
   actualizadoPor: string | null;
   actualizadoEn: string | null;
   gruposLeadtime: { id: string; nombre: string }[];
-  ids: { tiendas: number; conIds: number; porConsultar: number };
+  ids: { tiendas: number; conIds: number; porConsultar: number; items?: number; guardados?: number; porTienda?: Record<string, IdsDeTiendaSt> };
 }
 
 export const reporteSt = {
@@ -681,8 +717,8 @@ export const reporteSt = {
   cancelar: (pais: Pais, id: string) => api.post<unknown>(`/reportes/st/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
   configuracion: (pais: Pais) => api.get<LecturaConfigSt>("/reportes/st/configuracion", { pais }),
   /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */
-  guardar: (pais: Pais, c: ConfiguracionSt, version: string | null, forzar = false) =>
-    api.put<{ actualizadoEn: string; grupos: number; tiendas: number }>("/reportes/st/configuracion", c, {
+  guardar: (pais: Pais, c: ConfiguracionSt, version: string | null, forzar = false, ids: IdsElegidosSt[] = []) =>
+    api.put<{ actualizadoEn: string; grupos: number; tiendas: number; idsGuardados?: number }>("/reportes/st/configuracion", ids.length ? { ...c, ids } : c, {
       params: { pais, version: !forzar ? (version ?? undefined) : undefined, forzar: forzar ? "true" : undefined },
     }),
   exportar: (pais: Pais, c: ConfiguracionSt) => descargar("POST", "/reportes/st/configuracion/exportar", { params: { pais }, body: c }, `Reporte-ST-configuracion-${pais}.xlsx`),
@@ -692,6 +728,9 @@ export const reporteSt = {
     return api.subir<{ configuracion: ConfiguracionSt; errores: string[] }>("/reportes/st/configuracion/importar", datos, { params: { pais } });
   },
   olvidarIds: (pais: Pais) => api.post<{ olvidados: number }>("/reportes/st/ids/olvidar", {}, { params: { pais } }),
+  /* Solicitudes: cada actualización con sus peticiones a Ripley (30 días) */
+  historial: (pais: Pais, dia?: string) => api.get<ActualizacionSt[]>("/reportes/st/actualizaciones", { pais, dia }),
+  actualizacion: (id: string) => api.get<{ actualizacion: ActualizacionSt; peticiones: PeticionSt[] }>(`/reportes/st/actualizaciones/${id}`),
 };
 
 /* ───────── Configuración: servicios por OPL ───────── */

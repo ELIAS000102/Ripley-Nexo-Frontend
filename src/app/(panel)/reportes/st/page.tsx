@@ -7,28 +7,31 @@ import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { ConfiguracionStVista } from "@/componentes/st/configuracion";
+import { SolicitudesSt } from "@/componentes/st/solicitudes";
 import { colorExcel, ddmm, TablaFechas, TablaResumen, VistaDetallada } from "@/componentes/st/vistas";
 import { useSesion } from "@/hooks/use-sesion";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
-import { reporteSt, type EstadoSt, type ReporteSt, type TablaSt } from "@/lib/api/rutas";
+import { reporteSt, type EstadoSt, type ReporteSt, type VistaSt } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { fechaHora } from "@/lib/formato";
-import { hace } from "@/lib/fechas";
+import { duracion, fechaHora, hora } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
 
 /*
  * Reporte ST, como el G12: lo arma el backend en segundo plano cuando alguien
  * pulsa «Actualizar» y lo ve igual todo el equipo. Cada panel abierto pregunta
- * por el estado (cada 3 s mientras alguien actualiza, cada 20 s si no) y, si
+ * por el estado (cada 2 s mientras alguien actualiza, cada 20 s si no) y, si
  * cambió la versión, vuelve a pedir el reporte.
  *
- * Dos formas de verlo: detallada (por recepción o por transferencia, como el
- * panel de prueba) y resumida (como el Excel: recepción y fechas). En las dos,
- * al pasar el ratón por un día se ve el de la otra agenda que lo une la malla.
+ * Pestañas: ST (recepción y transferencia, y las fechas), RT y DT (los
+ * pickings), Solicitudes (cada petición a Ripley) y Configuración. Las tres
+ * primeras se ven detalladas (día a día, como el panel de prueba) o resumidas
+ * (como el Excel); en las dos, al pasar el ratón por un día se ve lo que lo une.
  */
 
-type Pestana = "reporte" | "config";
+type Pestana = "st" | "rt" | "dt" | "solicitudes" | "config";
 type Forma = "detallada" | "resumida";
+const DEL_REPORTE = new Set<Pestana>(["st", "rt", "dt"]);
+const ESTADO_ACT: Record<string, string> = { terminada: "terminó", cancelada: "se canceló", abandonada: "se interrumpió", fallida: "falló" };
 
 export default function PaginaReporteSt() {
   const { pais } = usePais();
@@ -40,23 +43,31 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const notificar = useNotificar();
   const { sesion } = useSesion();
   const yo = sesion?.usuario.email ?? null;
-  const [pestana, setPestana] = useState<Pestana>("reporte");
+  const [pestana, setPestana] = useState<Pestana>("st");
   const [forma, setForma] = useState<Forma>("detallada");
-  const [vista, setVista] = useState<TablaSt>("recepcion");
+  const [vista, setVista] = useState<VistaSt>("recepcion");
   const [detalle, setDetalle] = useState(true);
   const [filtro, setFiltro] = useState("");
   const [lanzando, setLanzando] = useState(false);
+  const [, setTic] = useState(0);
 
   const estado = useQuery({
     queryKey: ["st-estado", pais],
     queryFn: () => reporteSt.estado(pais),
-    refetchInterval: (q) => ((q.state.data as EstadoSt | undefined)?.enCurso ? 3000 : 20_000),
+    refetchInterval: (q) => ((q.state.data as EstadoSt | undefined)?.enCurso ? 2000 : 20_000),
     refetchIntervalInBackground: false,
   });
   const e = estado.data;
-  const version = e?.version ?? null;
-  const reporte = useQuery({ queryKey: ["st-reporte", pais, version], queryFn: () => reporteSt.ver(pais), enabled: !!estado.data, staleTime: Infinity, placeholderData: (previo) => previo });
+  const a = e?.enCurso ?? null;
+  const reporte = useQuery({ queryKey: ["st-reporte", pais, e?.version ?? null], queryFn: () => reporteSt.ver(pais), enabled: !!e, staleTime: Infinity, placeholderData: (previo) => previo });
   const r = reporte.data?.reporte ?? null;
+
+  // «lleva 1 min 12 s»
+  useEffect(() => {
+    if (!a) return;
+    const t = setInterval(() => setTic((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [a]);
 
   // Avisa cuando termina una actualización (la mía, o la de otra persona si ya estaba mirando)
   const antes = useRef<EstadoSt | undefined>(undefined);
@@ -66,8 +77,8 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     if (!previo?.enCurso || e?.enCurso || !e?.ultima || e.ultima.id !== previo.enCurso.id) return;
     const u = e.ultima;
     const mia = u.usuarioEmail === yo;
-    if (u.estado === "terminada") notificar("Reporte ST actualizado", u.error ? `${u.error} Revisa los avisos.` : mia ? "Ya lo ve todo el equipo." : `Por ${u.usuarioEmail ?? "otra persona"}.`, u.error ? "alerta" : "bien");
-    else notificar(`La actualización ${u.estado === "cancelada" ? "se canceló" : u.estado === "abandonada" ? "se interrumpió" : "falló"}`, u.error ?? undefined, "alerta");
+    if (u.estado === "terminada") notificar("Reporte ST actualizado", u.error ? `${u.error} Revísalas en «Solicitudes».` : mia ? "Ya lo ve todo el equipo." : `Por ${u.usuarioEmail ?? "otra persona"}.`, u.error ? "alerta" : "bien");
+    else notificar(`La actualización ${ESTADO_ACT[u.estado] ?? u.estado}`, u.error ?? undefined, "alerta");
   }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const actualizar = async () => {
@@ -75,163 +86,259 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     try {
       await reporteSt.actualizar(pais);
       await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
-      notificar("Actualizando el Reporte ST", "Puedes seguir trabajando: el backend lo arma y lo verá todo el equipo.", "primario");
     } catch (err) {
       notificar("No se pudo actualizar", (err as Error).message, "mal");
     } finally {
       setLanzando(false);
     }
   };
-  const cancelar = async (id: string) => {
+  const cancelar = async () => {
+    if (!a) return;
     try {
-      await reporteSt.cancelar(pais, id);
-      cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
+      await reporteSt.cancelar(pais, a.id);
+      await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
+      notificar("Actualización cancelada", "La tienda en marcha termina; las demás no se piden.", "alerta");
     } catch (err) {
       notificar("No se pudo cancelar", (err as Error).message, "mal");
     }
   };
 
-  const fallidas = r?.cobertura.fallidas.length ?? 0;
+  const fallidas = r?.cobertura.fallidas ?? [];
+  const deTabla = (...agendas: string[]) => fallidas.filter((f) => agendas.includes(f.agenda)).length;
+  const cuenta = (n: number) => (n ? <span className="g12-p-cuenta mal">{n}</span> : null);
+  const conError = e?.ultima?.resumen?.error ?? 0;
   const pestanas: [Pestana, string, ReactNode?][] = [
-    ["reporte", "Reporte", fallidas ? <span className="g12-p-cuenta mal">{fallidas}</span> : null],
+    ["st", "ST", cuenta(deTabla("recepcion", "transferencia", "simulacion", "leadtime"))],
+    ["rt", "RT", cuenta(deTabla("pickingRt"))],
+    ["dt", "DT", cuenta(deTabla("pickingDt"))],
+    ["solicitudes", "Solicitudes", cuenta(conError)],
     ["config", "Configuración"],
   ];
+  const tabla = pestana === "rt" ? "pickingRt" : pestana === "dt" ? "pickingDt" : vista;
 
   return (
     <>
       <div className="cabecera">
         <div>
           <h1>Reporte ST</h1>
-          <p>Recepción y transferencia de las tiendas que abastece el CD, cruzadas con la malla de Lead time, y la fecha teórica frente a la real. La ve igual todo el equipo.</p>
+          <p>Recepción y transferencia de las tiendas, cruzadas con la malla de Lead time, sus pickings RT y DT, y la fecha teórica frente a la real. La ve igual todo el equipo.</p>
         </div>
       </div>
       <Pestanas pestanas={pestanas} valor={pestana} onCambio={setPestana} />
 
-      <Progreso e={e} yo={yo} onCancelar={cancelar} />
-
-      {pestana === "config" ? (
-        <ConfiguracionStVista pais={pais} onGuardado={() => cliente.invalidateQueries({ queryKey: ["st-estado", pais] })} />
-      ) : (
-        <>
-          <div className="bloque st-barra">
-            <Segmento
-              etiqueta="Forma"
-              valor={forma}
-              onCambio={setForma}
-              opciones={[
-                { valor: "detallada", texto: "Detallada" },
-                { valor: "resumida", texto: "Resumida" },
-              ]}
-            />
-            {forma === "detallada" && (
-              <>
+      {pestana !== "config" && (
+        <BarraEstado e={e} r={r} yo={yo} reporte={DEL_REPORTE.has(pestana)} irA={setPestana} lanzando={lanzando} onActualizar={actualizar}>
+          {DEL_REPORTE.has(pestana) && (
+            <>
+              <Segmento
+                etiqueta="Forma"
+                valor={forma}
+                onCambio={setForma}
+                opciones={[
+                  { valor: "detallada", texto: "Detallada" },
+                  { valor: "resumida", texto: "Resumida" },
+                ]}
+              />
+              {forma === "detallada" && pestana === "st" && (
                 <Segmento
                   etiqueta="Agenda"
                   valor={vista}
                   onCambio={setVista}
                   opciones={[
-                    { valor: "recepcion", texto: "Recepción ST" },
+                    { valor: "recepcion", texto: "Recepción" },
                     { valor: "transferencia", texto: "Transferencia" },
-                    { valor: "pickingRt", texto: "Picking RT" },
-                    { valor: "pickingDt", texto: "Picking DT" },
                   ]}
                 />
+              )}
+              {forma === "detallada" && (
                 <label className="st-check">
                   <input type="checkbox" checked={detalle} onChange={(x) => setDetalle(x.target.checked)} />
                   Detalle
                 </label>
-              </>
-            )}
-            <div className="control st-buscar">
-              <Icono nombre="buscar" />
-              <input value={filtro} onChange={(x) => setFiltro(x.target.value)} placeholder="Buscar tienda" aria-label="Buscar tienda" />
-            </div>
-            <span className="espacio" />
-            {r && (
-              <span className="st-generado" title={fechaHora(new Date(r.generado))}>
-                Generado {hace(r.generado)}
-                {r.usuarioEmail ? ` por ${r.usuarioEmail === yo ? "ti" : r.usuarioEmail.split("@")[0]}` : ""}
-              </span>
-            )}
-            <BotonImagen modo="copiar" soloIcono clase="btn icono secundario" deshabilitado={!r} generar={() => imagen()} aviso="Reporte copiado como imagen" />
-            <button type="button" className="btn primario" disabled={lanzando || !!e?.enCurso} onClick={actualizar}>
-              {lanzando || e?.enCurso ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
-              {e?.enCurso ? "Actualizando…" : "Actualizar"}
-            </button>
-          </div>
-
-          {r && <Avisos r={r} irAConfig={() => setPestana("config")} />}
-          {r && <Resumen r={r} />}
-
-          {estado.isError && (
-            <div className="aviso-linea error" role="alert">
-              <Icono nombre="info" estilo={{ width: 16 }} />
-              <span>{(estado.error as Error).message}</span>
-            </div>
-          )}
-
-          {!r ? (
-            <section className="bloque st-caja">
-              {reporte.isLoading || !estado.data ? (
-                <div style={{ display: "grid", gap: 8, padding: 14 }}>
-                  {Array.from({ length: 8 }, (_, k) => (
-                    <div key={k} className="esqueleto" style={{ height: 30 }} />
-                  ))}
-                </div>
-              ) : (
-                <div className="vacio" style={{ padding: "36px 16px" }}>
-                  <h2>Todavía no hay Reporte ST de {NOMBRE_PAIS[pais]}</h2>
-                  <p>Configura las tiendas en «Configuración» y pulsa «Actualizar». Lo verá todo el equipo.</p>
-                </div>
               )}
-            </section>
-          ) : (
-            <section className="bloque st-caja" id="st-imagen">
+              <div className="control st-buscar">
+                <Icono nombre="buscar" />
+                <input value={filtro} onChange={(x) => setFiltro(x.target.value)} placeholder="Buscar tienda" aria-label="Buscar tienda" />
+              </div>
+              <BotonImagen modo="copiar" soloIcono clase="btn icono secundario" deshabilitado={!r} generar={() => imagen()} aviso="Reporte copiado como imagen" />
+            </>
+          )}
+        </BarraEstado>
+      )}
+      <Progreso e={e} yo={yo} onCancelar={cancelar} />
+
+      {estado.isError && (
+        <div className="aviso-linea error" role="alert">
+          <Icono nombre="info" estilo={{ width: 16 }} />
+          <span>{(estado.error as Error).message}</span>
+        </div>
+      )}
+
+      {pestana === "config" && <ConfiguracionStVista pais={pais} onGuardado={() => cliente.invalidateQueries({ queryKey: ["st-estado", pais] })} />}
+      {pestana === "solicitudes" && <SolicitudesSt pais={pais} estado={e} />}
+
+      {DEL_REPORTE.has(pestana) &&
+        (!r ? (
+          <section className="bloque st-caja">
+            {reporte.isLoading || !e ? (
+              <div style={{ display: "grid", gap: 8, padding: 14 }}>
+                {Array.from({ length: 8 }, (_, k) => (
+                  <div key={k} className="esqueleto" style={{ height: 30 }} />
+                ))}
+              </div>
+            ) : (
+              <div className="vacio" style={{ padding: "36px 16px" }}>
+                <h2>Todavía no hay Reporte ST de {NOMBRE_PAIS[pais]}</h2>
+                <p>Configura las tiendas en «Configuración» y pulsa «Actualizar». Lo verá todo el equipo.</p>
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {pestana === "st" && <Avisos r={r} irAConfig={() => setPestana("config")} />}
+            <Resumen r={r} />
+            <section className="bloque st-caja g12-entra" id="st-imagen" key={pestana}>
               <div className="st-cuerpo">
                 {forma === "detallada" ? (
-                  <VistaDetallada r={r} vista={vista} detalle={detalle} filtro={filtro} />
-                ) : (
+                  <VistaDetallada r={r} vista={tabla} detalle={detalle} filtro={filtro} />
+                ) : pestana === "st" ? (
                   <div className="st-resumida">
-                    <h3 className="st-subtitulo">Picking RT</h3>
-                    <TablaResumen r={r} filtro={filtro} tabla="pickingRt" />
-                    <h3 className="st-subtitulo">Picking DT</h3>
-                    <TablaResumen r={r} filtro={filtro} tabla="pickingDt" />
                     <h3 className="st-subtitulo">Recepción ST</h3>
                     <TablaResumen r={r} filtro={filtro} tabla="recepcion" />
                     <h3 className="st-subtitulo">Fechas: teórica (Lead time) y real (simulador)</h3>
                     <TablaFechas r={r} filtro={filtro} />
                   </div>
+                ) : (
+                  <div className="st-resumida">
+                    <h3 className="st-subtitulo">{pestana === "rt" ? "Picking RT: retiro en tienda" : "Picking DT: despacho"}</h3>
+                    <TablaResumen r={r} filtro={filtro} tabla={pestana === "rt" ? "pickingRt" : "pickingDt"} />
+                  </div>
                 )}
               </div>
             </section>
-          )}
-        </>
-      )}
+          </>
+        ))}
     </>
   );
 }
 
-/** Quién actualiza y cuánto lleva: lo ven todos los paneles abiertos */
-function Progreso({ e, yo, onCancelar }: { e: EstadoSt | undefined; yo: string | null; onCancelar: (id: string) => void }) {
+/* ───────── La barra: el estado a la izquierda, las herramientas y un solo botón primario a la derecha ───────── */
+function BarraEstado({ e, r, yo, reporte, irA, lanzando, onActualizar, children }: { e: EstadoSt | undefined; r: ReporteSt | null; yo: string | null; reporte: boolean; irA: (p: Pestana) => void; lanzando: boolean; onActualizar: () => void; children?: ReactNode }) {
   const a = e?.enCurso;
-  if (!a) return null;
-  const pct = a.total ? Math.round((a.hechas / a.total) * 100) : 0;
-  const mia = a.usuarioEmail === yo;
+  const u = e?.ultima;
+  let estado: ReactNode;
+  if (a)
+    estado = (
+      <>
+        <span className="etiqueta primaria g12-chip-curso">Actualizando</span>
+        <span className="g12-estado-texto">{a.usuarioEmail === yo ? "El reporte cambia aquí cuando termina" : <>por <b>{a.usuarioEmail ?? "alguien"}</b>: nadie más puede actualizar mientras tanto</>}</span>
+      </>
+    );
+  else if (u) {
+    const errores = u.resumen?.error ?? 0;
+    const nombre = u.estado === "terminada" ? (u.error ? "Actualizado con errores" : "Actualizado") : ({ cancelada: "Cancelada", abandonada: "Interrumpida", fallida: "Falló" } as Record<string, string>)[u.estado] ?? u.estado;
+    const tono = u.estado === "terminada" ? (u.error ? "alerta" : "bien") : "mal";
+    estado = (
+      <>
+        <span className={`etiqueta ${tono}`}>{nombre}</span>
+        <span className="g12-estado-texto">
+          por <b>{u.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(u.fin ?? u.inicio))}
+          {u.fin ? ` · ${duracion(+new Date(u.fin) - +new Date(u.inicio))}` : ""}
+        </span>
+        {errores > 0 && (
+          <button type="button" className="g12-enlace" onClick={() => irA("solicitudes")}>
+            {errores} {errores === 1 ? "petición" : "peticiones"} con error
+          </button>
+        )}
+        {u.error && !errores && u.estado !== "terminada" && <span className="g12-estado-texto" style={{ color: "var(--mal)" }}>{u.error}</span>}
+      </>
+    );
+  } else if (r)
+    estado = (
+      <>
+        <span className="etiqueta bien">Generado</span>
+        <span className="g12-estado-texto">
+          por <b>{r.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(r.generado))}
+        </span>
+      </>
+    );
+  else estado = <span className="g12-estado-texto">Todavía nadie ha generado el Reporte ST de este país: pulsa «Actualizar». Lo verá todo el equipo.</span>;
+
   return (
-    <div className="st-progreso" role="status">
-      <span className="giro-chico" />
-      <span>
-        {mia ? "Estás actualizando" : `${a.usuarioEmail?.split("@")[0] ?? "Alguien"} está actualizando`} el reporte: <b>{a.hechas}</b> de {a.total} tiendas{a.actual ? ` · última ${a.actual}` : ""}
-      </span>
-      <span className="st-progreso-barra" aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </span>
-      <b className="st-progreso-pct">{pct}%</b>
-      {mia && (
-        <button type="button" className="btn fantasma chico" onClick={() => onCancelar(a.id)}>
-          Cancelar
+    <section className={`bloque g12-estado-barra st-estado-barra${reporte ? " con-herramientas" : ""}`}>
+      <div className="g12-estado">{estado}</div>
+      <div className="g12-herramientas">
+        {children}
+        <button type="button" className="btn primario" disabled={lanzando || !!a || !e} onClick={onActualizar} title="Lo hace el servidor: lo verá todo el equipo y mientras tanto nadie más puede actualizar">
+          {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
+          {a ? "Actualizando…" : "Actualizar"}
         </button>
-      )}
+      </div>
+    </section>
+  );
+}
+
+/* ───────── La actualización en curso, como en el G12: quién, desde cuándo, cada grupo ───────── */
+function Progreso({ e, yo, onCancelar }: { e: EstadoSt | undefined; yo: string | null; onCancelar: () => void }) {
+  const a = e?.enCurso ?? null;
+  const ultimo = useRef(a);
+  if (a) ultimo.current = a;
+  const x = a ?? ultimo.current;
+  if (!x) return <div className="g12-progreso cerrado" />;
+  const pasos = x.pasos ?? [];
+  const mio = x.usuarioEmail === yo;
+  const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
+  return (
+    <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
+      <div className="g12-progreso-dentro">
+        <div className="g12-progreso-cab">
+          <span className="giro-chico g12-giro" aria-hidden="true" />
+          <div className="g12-progreso-titulo">
+            <div>
+              {mio ? <b>Estás actualizando el Reporte ST</b> : <><b>{x.usuarioEmail ?? "Alguien"}</b> está actualizando el Reporte ST</>} <span className="etiqueta neutra">{x.pais}</span>
+            </div>
+            <small>
+              Desde las {hora(new Date(x.inicio))} · lleva {duracion(Date.now() - +new Date(x.inicio))}
+              {actual ? (
+                <>
+                  {" "}
+                  · ahora: <b>{actual.titulo}</b>
+                </>
+              ) : null}
+              {x.actual ? ` · última tienda: ${x.actual}` : ""}
+            </small>
+          </div>
+          <span className="g12-progreso-cifra" title="Tiendas terminadas">
+            {x.hechas}
+            <small>/{x.total}</small>
+          </span>
+          {mio && a && (
+            <button type="button" className="btn secundario chico g12-cancelar" onClick={onCancelar}>
+              Cancelar
+            </button>
+          )}
+        </div>
+        <div className="g12-progreso-barra" role="progressbar" aria-label="Tiendas terminadas" aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
+          <span style={{ width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%` }} />
+        </div>
+        {pasos.length > 0 && (
+          <ol className="g12-pasos">
+            {pasos.map((p) => {
+              const est = p.hechas >= p.total ? (p.errores ? "fallo" : "hecho") : p === actual ? "actual" : "pendiente";
+              return (
+                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total} tiendas${p.errores ? ` · ${p.errores} peticiones con error` : ""}`}>
+                  <i aria-hidden="true">
+                    {est === "hecho" && <Icono nombre="check" />}
+                    {est === "fallo" && <Icono nombre="cerrar" />}
+                  </i>
+                  {p.titulo} <span className="st-paso-cifra">{p.hechas}/{p.total}</span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <p className="g12-progreso-pie">Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina; las peticiones se ven en «Solicitudes» según avanza.</p>
+      </div>
     </div>
   );
 }

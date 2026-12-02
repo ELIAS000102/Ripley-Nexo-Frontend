@@ -89,10 +89,12 @@ export const CAMPOS_POR_TIPO: Record<TipoBloque, Campo[]> = {
 export interface Sugerida {
   valor: string;
   texto?: string;
+  /** Lo que devolvió Ripley de esa opción (una agenda con sus ids), para quien lo quiera guardar */
+  datos?: Record<string, unknown>;
 }
 type Contexto = Record<string, string>;
 type Lista = Record<string, unknown>[];
-interface Catalogo {
+export interface Catalogo {
   /** El campo del que depende (sin él no hay nada que ofrecer) */
   depende?: string;
   /** Se busca con lo escrito (catálogos grandes) en vez de listar todo */
@@ -101,7 +103,7 @@ interface Catalogo {
 }
 
 const cache = new Map<string, Promise<unknown>>();
-function pedir<T>(ruta: string, params: Record<string, string | undefined>): Promise<T> {
+export function pedir<T>(ruta: string, params: Record<string, string | undefined>): Promise<T> {
   const clave = `${ruta}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])}`;
   if (!cache.has(clave)) {
     const p = api.get<T>(ruta, params);
@@ -112,7 +114,7 @@ function pedir<T>(ruta: string, params: Record<string, string | undefined>): Pro
 }
 
 /** Exacto primero y luego por parecido: lo guardado puede ser «Chorrillos» y la zona «CT Chorrillos - 99 Min» */
-function porNombre<T extends { nombre?: string }>(lista: T[], nombre: string | undefined) {
+export function porNombre<T extends { nombre?: string }>(lista: T[], nombre: string | undefined) {
   if (!nombre) return null;
   const b = nombre.trim().toLowerCase();
   return lista.find((x) => x.nombre?.toLowerCase() === b) ?? lista.find((x) => x.nombre?.toLowerCase().includes(b)) ?? null;
