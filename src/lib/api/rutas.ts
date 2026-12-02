@@ -582,9 +582,9 @@ export interface TiendaReporteSt {
   destino: { code: string | null; nombre: string };
   recepcion: AgendaReporteSt<DiaRecepcionSt>;
   transferencia: AgendaReporteSt<DiaTransferenciaSt>;
-  /** El picking de retiro en tienda y el de despacho; null si la tienda no lo tiene configurado */
-  pickingRt: AgendaReporteSt<DiaSt> | null;
-  pickingDt: AgendaReporteSt<DiaSt> | null;
+  /** Solo en las vistas de RT y DT, armadas desde `picking` (los pickings van aparte de las tiendas del ST) */
+  pickingRt?: AgendaReporteSt<DiaSt> | null;
+  pickingDt?: AgendaReporteSt<DiaSt> | null;
   recepcionDesde: string;
   fechas: FechasTiendaSt;
 }
@@ -592,9 +592,15 @@ export interface TotalDiaSt extends Omit<DiaSt, "activa"> {
   abiertas: number;
 }
 export type VistaSt = "recepcion" | "transferencia";
-/** Las cuatro agendas de cada tienda */
-export type TablaSt = VistaSt | "pickingRt" | "pickingDt";
-export type TotalesSt = Record<TablaSt, TotalDiaSt[]>;
+export type TablaPickingSt = "pickingRt" | "pickingDt";
+/** Las cuatro agendas que se leen: las dos del ST y los dos pickings */
+export type TablaSt = VistaSt | TablaPickingSt;
+export type TotalesSt = Partial<Record<TablaSt, TotalDiaSt[]>>;
+/** Un picking del reporte: sus tiendas por grupo, con sus totales */
+export interface PickingReporteSt {
+  grupos: { nombre: string; tiendas: { codigo: string; nombre: string; agenda: AgendaReporteSt<DiaSt> }[]; totales: TotalDiaSt[] }[];
+  totales: TotalDiaSt[];
+}
 export interface ReporteSt {
   parametros: { pais: string; hoy: string; semanas: number; fechas: string[] };
   generado: string;
@@ -611,6 +617,8 @@ export interface ReporteSt {
   };
   grupos: { nombre: string; tiendas: TiendaReporteSt[]; totales: TotalesSt }[];
   totales: TotalesSt;
+  /** Los pickings RT y DT; un reporte de antes de la configuración v3 no lo trae */
+  picking?: Record<TablaPickingSt, PickingReporteSt>;
   cobertura: { tiendas: number; fallidas: { codigo: string; agenda: string; error: string }[]; caida: boolean; idsGuardados: number; idsConsultados: number };
 }
 export interface ActualizacionSt {
@@ -647,12 +655,10 @@ export interface PeticionSt {
   mensaje: string | null;
   meta: { inicio: string; ms: number; ids: "guardados" | "consultados" | null } | null;
 }
-/** Por cada cosa de una tienda: ids guardados (true), se buscan al actualizar (false) o no la tiene (null) */
+/** Por cada cosa de una tienda del ST: ids guardados (true), se buscan al actualizar (false) o no la tiene (null) */
 export interface IdsDeTiendaSt {
   recepcion: boolean;
   transferencia: boolean | null;
-  pickingRt: boolean | null;
-  pickingDt: boolean | null;
   simulacion: boolean | null;
 }
 /** Los ids de una agenda elegida de la lista: se guardan con la configuración */
@@ -674,8 +680,6 @@ export interface TiendaCfgSt {
   agendaRecepcion: string;
   origen: string;
   agendaTransferencia: string;
-  agendaRt: string;
-  agendaDt: string;
   region: string;
   provincia: string;
   distrito: string;
@@ -686,6 +690,13 @@ export interface GrupoCfgSt {
   recepcionDesde: number | null;
   tiendas: TiendaCfgSt[];
 }
+/** Una tienda de un picking: van aparte de las del ST, agrupadas por su columna «grupo» */
+export interface TiendaPickingSt {
+  grupo: string;
+  codigo: string;
+  nombre: string;
+  agenda: string;
+}
 export interface BloqueoSt {
   codigo: string;
   tipo: "inventario" | "feriado";
@@ -694,12 +705,14 @@ export interface BloqueoSt {
   nota?: string | null;
 }
 export interface ConfiguracionSt {
-  version: 2;
+  version: 3;
   grupoLeadtimeId: string | null;
   semanas: number;
   simulacion: { almacen: string; sku: string; metodo: string; servicio: string; canal: string } | null;
   bloqueos: BloqueoSt[];
   grupos: GrupoCfgSt[];
+  pickingRt: TiendaPickingSt[];
+  pickingDt: TiendaPickingSt[];
 }
 export interface LecturaConfigSt {
   pais: string;
@@ -707,7 +720,7 @@ export interface LecturaConfigSt {
   actualizadoPor: string | null;
   actualizadoEn: string | null;
   gruposLeadtime: { id: string; nombre: string }[];
-  ids: { tiendas: number; conIds: number; porConsultar: number; items?: number; guardados?: number; porTienda?: Record<string, IdsDeTiendaSt> };
+  ids: { tiendas: number; conIds: number; porConsultar: number; items?: number; guardados?: number; porTienda?: Record<string, IdsDeTiendaSt>; porPicking?: Record<TablaPickingSt, Record<string, boolean>> };
 }
 
 export const reporteSt = {

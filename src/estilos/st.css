@@ -113,9 +113,7 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
 /* ───────── Configuración: la misma rejilla, índice y secciones del G12 ───────── */
 .st-config { display: block; }
 .st-indice-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--superficie-2); border: 1px solid var(--linea-2); font-size: 11px; font-weight: 600; color: var(--apagado); font-variant-numeric: tabular-nums; flex: none; }
-.st-indice-anadir { margin: 4px 0 0 6px; }
 .st-conf-general { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; align-items: end; }
-.st-grupo-titulo { display: grid; gap: 4px; }
 .st-grupo-nombre { width: min(100%, 360px); height: 34px; padding: 0 8px; margin-left: -8px; border: 1px solid transparent; border-radius: var(--r-1); background: transparent; font: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--tinta); outline: 0; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
 .st-grupo-nombre:hover { border-color: var(--linea); }
 .st-grupo-nombre:focus { border-color: var(--primario); background: var(--superficie); box-shadow: 0 0 0 3px var(--primario-suave); }
@@ -129,11 +127,17 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
 .st-tiendas-tabla .g12-input.mini { min-width: 48px; width: 52px; }
 
 /* Los ids de cada tienda: un punto por agenda */
-.st-ids { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; cursor: help; }
-.st-ids i { width: 7px; height: 7px; border-radius: 50%; background: var(--alerta); }
-.st-ids i.guardado { background: var(--bien); }
-.st-ids i.elegido { background: var(--primario); }
-.st-ids small { margin-left: 3px; font-size: 11px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.st-id { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--apagado); cursor: help; }
+.st-id i { width: 7px; height: 7px; border-radius: 50%; background: var(--alerta); flex: none; }
+.st-id.guardado i { background: var(--bien); }
+.st-id.elegido i { background: var(--primario); }
+.st-fija { font-size: 12.5px; color: var(--tinta-2); white-space: nowrap; }
+.st-fija .st-cod { font-size: 11px; }
+.st-grupo-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-grupo-cab .st-grupo-nombre { margin-left: 0; width: min(100%, 320px); font-size: 15px; height: 32px; }
+.st-grupo-cab .espacio { flex: 1; }
+.st-anadir-grupo { justify-self: start; }
+.st-picking-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .st-bloqueo-nuevo { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 

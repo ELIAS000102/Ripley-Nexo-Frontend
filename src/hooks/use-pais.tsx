@@ -62,10 +62,4 @@ export function usePais() {
   return { pais, setPais };
 }
 
-/** El país de otro apartado: el menú enseña el de cada uno */
-export function usePaisDe(ruta: string): Pais {
-  const clave = claveDe(ruta);
-  return useSyncExternalStore(suscribir, () => leer(clave), () => "PE" as Pais);
-}
-
 export const NOMBRE_PAIS: Record<Pais, string> = { PE: "Perú", CL: "Chile" };

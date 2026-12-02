@@ -10,7 +10,7 @@ import { BotonTema } from "@/componentes/boton-tema";
 import { useNotificar } from "@/componentes/notas";
 import { cerrarTodos } from "@/componentes/flotante";
 import { useSesion } from "@/hooks/use-sesion";
-import { NOMBRE_PAIS, usePais, usePaisDe } from "@/hooks/use-pais";
+import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { Bandera } from "@/componentes/bandera";
 import { auth } from "@/lib/api/rutas";
 import { olvidarSesion } from "@/lib/api/sesion";
@@ -78,7 +78,6 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
                   <Icono nombre={i.icono} />
                   {i.titulo}
                   {i.ruta === "/reportes/g12" && <MarcaMenuG12 />}
-                  {!i.sinPais && !g.pendiente && !i.pendiente && <PaisDelItem ruta={i.ruta} />}
                 </Link>
               ))}
             </div>
@@ -176,17 +175,6 @@ const TextoPais = ({ pais, largo, corto }: { pais: "PE" | "CL"; largo: string; c
     <span className="pais-corto">{corto}</span>
   </span>
 );
-
-/** En el menú, el país de cada apartado: una bandera chica y su código */
-function PaisDelItem({ ruta }: { ruta: string }) {
-  const pais = usePaisDe(ruta);
-  return (
-    <span className={`menu-pais pais-${pais.toLowerCase()}`} title={`En ${NOMBRE_PAIS[pais]}`}>
-      <Bandera pais={pais} ancho={13} />
-      {pais}
-    </span>
-  );
-}
 
 function BotonSalir() {
   const router = useRouter();

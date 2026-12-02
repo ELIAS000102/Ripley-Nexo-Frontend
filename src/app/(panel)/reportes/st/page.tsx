@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Segmento } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
@@ -8,10 +14,22 @@ import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { ConfiguracionStVista } from "@/componentes/st/configuracion";
 import { SolicitudesSt } from "@/componentes/st/solicitudes";
-import { colorExcel, ddmm, TablaFechas, TablaResumen, VistaDetallada } from "@/componentes/st/vistas";
+import {
+  colorExcel,
+  dePicking,
+  ddmm,
+  TablaFechas,
+  TablaResumen,
+  VistaDetallada,
+} from "@/componentes/st/vistas";
 import { useSesion } from "@/hooks/use-sesion";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
-import { reporteSt, type EstadoSt, type ReporteSt, type VistaSt } from "@/lib/api/rutas";
+import {
+  reporteSt,
+  type EstadoSt,
+  type ReporteSt,
+  type VistaSt,
+} from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { duracion, fechaHora, hora } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
@@ -31,7 +49,12 @@ import { pngDe } from "@/lib/imagen";
 type Pestana = "st" | "rt" | "dt" | "solicitudes" | "config";
 type Forma = "detallada" | "resumida";
 const DEL_REPORTE = new Set<Pestana>(["st", "rt", "dt"]);
-const ESTADO_ACT: Record<string, string> = { terminada: "terminó", cancelada: "se canceló", abandonada: "se interrumpió", fallida: "falló" };
+const ESTADO_ACT: Record<string, string> = {
+  terminada: "terminó",
+  cancelada: "se canceló",
+  abandonada: "se interrumpió",
+  fallida: "falló",
+};
 
 export default function PaginaReporteSt() {
   const { pais } = usePais();
@@ -54,12 +77,19 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const estado = useQuery({
     queryKey: ["st-estado", pais],
     queryFn: () => reporteSt.estado(pais),
-    refetchInterval: (q) => ((q.state.data as EstadoSt | undefined)?.enCurso ? 2000 : 20_000),
+    refetchInterval: (q) =>
+      (q.state.data as EstadoSt | undefined)?.enCurso ? 2000 : 20_000,
     refetchIntervalInBackground: false,
   });
   const e = estado.data;
   const a = e?.enCurso ?? null;
-  const reporte = useQuery({ queryKey: ["st-reporte", pais, e?.version ?? null], queryFn: () => reporteSt.ver(pais), enabled: !!e, staleTime: Infinity, placeholderData: (previo) => previo });
+  const reporte = useQuery({
+    queryKey: ["st-reporte", pais, e?.version ?? null],
+    queryFn: () => reporteSt.ver(pais),
+    enabled: !!e,
+    staleTime: Infinity,
+    placeholderData: (previo) => previo,
+  });
   const r = reporte.data?.reporte ?? null;
 
   // «lleva 1 min 12 s»
@@ -74,11 +104,31 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   useEffect(() => {
     const previo = antes.current;
     antes.current = e;
-    if (!previo?.enCurso || e?.enCurso || !e?.ultima || e.ultima.id !== previo.enCurso.id) return;
+    if (
+      !previo?.enCurso ||
+      e?.enCurso ||
+      !e?.ultima ||
+      e.ultima.id !== previo.enCurso.id
+    )
+      return;
     const u = e.ultima;
     const mia = u.usuarioEmail === yo;
-    if (u.estado === "terminada") notificar("Reporte ST actualizado", u.error ? `${u.error} Revísalas en «Solicitudes».` : mia ? "Ya lo ve todo el equipo." : `Por ${u.usuarioEmail ?? "otra persona"}.`, u.error ? "alerta" : "bien");
-    else notificar(`La actualización ${ESTADO_ACT[u.estado] ?? u.estado}`, u.error ?? undefined, "alerta");
+    if (u.estado === "terminada")
+      notificar(
+        "Reporte ST actualizado",
+        u.error
+          ? `${u.error} Revísalas en «Solicitudes».`
+          : mia
+            ? "Ya lo ve todo el equipo."
+            : `Por ${u.usuarioEmail ?? "otra persona"}.`,
+        u.error ? "alerta" : "bien",
+      );
+    else
+      notificar(
+        `La actualización ${ESTADO_ACT[u.estado] ?? u.estado}`,
+        u.error ?? undefined,
+        "alerta",
+      );
   }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const actualizar = async () => {
@@ -97,37 +147,65 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     try {
       await reporteSt.cancelar(pais, a.id);
       await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
-      notificar("Actualización cancelada", "La tienda en marcha termina; las demás no se piden.", "alerta");
+      notificar(
+        "Actualización cancelada",
+        "La tienda en marcha termina; las demás no se piden.",
+        "alerta",
+      );
     } catch (err) {
       notificar("No se pudo cancelar", (err as Error).message, "mal");
     }
   };
 
   const fallidas = r?.cobertura.fallidas ?? [];
-  const deTabla = (...agendas: string[]) => fallidas.filter((f) => agendas.includes(f.agenda)).length;
-  const cuenta = (n: number) => (n ? <span className="g12-p-cuenta mal">{n}</span> : null);
+  const deTabla = (...agendas: string[]) =>
+    fallidas.filter((f) => agendas.includes(f.agenda)).length;
+  const cuenta = (n: number) =>
+    n ? <span className="g12-p-cuenta mal">{n}</span> : null;
   const conError = e?.ultima?.resumen?.error ?? 0;
   const pestanas: [Pestana, string, ReactNode?][] = [
-    ["st", "ST", cuenta(deTabla("recepcion", "transferencia", "simulacion", "leadtime"))],
+    [
+      "st",
+      "ST",
+      cuenta(deTabla("recepcion", "transferencia", "simulacion", "leadtime")),
+    ],
     ["rt", "RT", cuenta(deTabla("pickingRt"))],
     ["dt", "DT", cuenta(deTabla("pickingDt"))],
     ["solicitudes", "Solicitudes", cuenta(conError)],
     ["config", "Configuración"],
   ];
-  const tabla = pestana === "rt" ? "pickingRt" : pestana === "dt" ? "pickingDt" : vista;
+  const tabla =
+    pestana === "rt" ? "pickingRt" : pestana === "dt" ? "pickingDt" : vista;
+  // RT y DT enseñan los pickings, que van aparte de las tiendas del ST
+  const rp =
+    r && (tabla === "pickingRt" || tabla === "pickingDt")
+      ? dePicking(r, tabla)
+      : null;
 
   return (
     <>
       <div className="cabecera">
         <div>
           <h1>Reporte ST</h1>
-          <p>Recepción y transferencia de las tiendas, cruzadas con la malla de Lead time, sus pickings RT y DT, y la fecha teórica frente a la real. La ve igual todo el equipo.</p>
+          <p>
+            Recepción y transferencia de las tiendas, cruzadas con la malla de
+            Lead time, sus pickings RT y DT, y la fecha teórica frente a la
+            real. La ve igual todo el equipo.
+          </p>
         </div>
       </div>
       <Pestanas pestanas={pestanas} valor={pestana} onCambio={setPestana} />
 
       {pestana !== "config" && (
-        <BarraEstado e={e} r={r} yo={yo} reporte={DEL_REPORTE.has(pestana)} irA={setPestana} lanzando={lanzando} onActualizar={actualizar}>
+        <BarraEstado
+          e={e}
+          r={r}
+          yo={yo}
+          reporte={DEL_REPORTE.has(pestana)}
+          irA={setPestana}
+          lanzando={lanzando}
+          onActualizar={actualizar}
+        >
           {DEL_REPORTE.has(pestana) && (
             <>
               <Segmento
@@ -152,15 +230,31 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
               )}
               {forma === "detallada" && (
                 <label className="st-check">
-                  <input type="checkbox" checked={detalle} onChange={(x) => setDetalle(x.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={detalle}
+                    onChange={(x) => setDetalle(x.target.checked)}
+                  />
                   Detalle
                 </label>
               )}
               <div className="control st-buscar">
                 <Icono nombre="buscar" />
-                <input value={filtro} onChange={(x) => setFiltro(x.target.value)} placeholder="Buscar tienda" aria-label="Buscar tienda" />
+                <input
+                  value={filtro}
+                  onChange={(x) => setFiltro(x.target.value)}
+                  placeholder="Buscar tienda"
+                  aria-label="Buscar tienda"
+                />
               </div>
-              <BotonImagen modo="copiar" soloIcono clase="btn icono secundario" deshabilitado={!r} generar={() => imagen()} aviso="Reporte copiado como imagen" />
+              <BotonImagen
+                modo="copiar"
+                soloIcono
+                clase="btn icono secundario"
+                deshabilitado={!r}
+                generar={() => imagen()}
+                aviso="Reporte copiado como imagen"
+              />
             </>
           )}
         </BarraEstado>
@@ -174,7 +268,14 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
         </div>
       )}
 
-      {pestana === "config" && <ConfiguracionStVista pais={pais} onGuardado={() => cliente.invalidateQueries({ queryKey: ["st-estado", pais] })} />}
+      {pestana === "config" && (
+        <ConfiguracionStVista
+          pais={pais}
+          onGuardado={() =>
+            cliente.invalidateQueries({ queryKey: ["st-estado", pais] })
+          }
+        />
+      )}
       {pestana === "solicitudes" && <SolicitudesSt pais={pais} estado={e} />}
 
       {DEL_REPORTE.has(pestana) &&
@@ -189,29 +290,69 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
             ) : (
               <div className="vacio" style={{ padding: "36px 16px" }}>
                 <h2>Todavía no hay Reporte ST de {NOMBRE_PAIS[pais]}</h2>
-                <p>Configura las tiendas en «Configuración» y pulsa «Actualizar». Lo verá todo el equipo.</p>
+                <p>
+                  Configura las tiendas en «Configuración» y pulsa «Actualizar».
+                  Lo verá todo el equipo.
+                </p>
               </div>
             )}
           </section>
         ) : (
           <>
-            {pestana === "st" && <Avisos r={r} irAConfig={() => setPestana("config")} />}
-            <Resumen r={r} />
-            <section className="bloque st-caja g12-entra" id="st-imagen" key={pestana}>
+            {pestana === "st" && (
+              <Avisos r={r} irAConfig={() => setPestana("config")} />
+            )}
+            <Resumen
+              r={r}
+              picking={pestana === "st" ? undefined : (rp ?? false)}
+            />
+            <section
+              className="bloque st-caja g12-entra"
+              id="st-imagen"
+              key={pestana}
+            >
               <div className="st-cuerpo">
-                {forma === "detallada" ? (
-                  <VistaDetallada r={r} vista={tabla} detalle={detalle} filtro={filtro} />
+                {pestana !== "st" && !rp?.grupos.length ? (
+                  <div className="vacio" style={{ padding: "36px 16px" }}>
+                    <h2>
+                      {rp
+                        ? `Sin tiendas de picking ${pestana === "rt" ? "RT" : "DT"}`
+                        : "Este reporte es de antes"}
+                    </h2>
+                    <p>
+                      {rp
+                        ? `Los pickings van aparte de las tiendas del ST: añade sus tiendas en «Configuración», «Picking ${pestana === "rt" ? "RT" : "DT"}», y pulsa «Actualizar».`
+                        : "Se generó cuando los pickings iban con las tiendas del ST. Pulsa «Actualizar» para leerlos con su propia lista de tiendas."}
+                    </p>
+                  </div>
+                ) : forma === "detallada" ? (
+                  <VistaDetallada
+                    r={rp ?? r}
+                    vista={tabla}
+                    detalle={detalle}
+                    filtro={filtro}
+                  />
                 ) : pestana === "st" ? (
                   <div className="st-resumida">
                     <h3 className="st-subtitulo">Recepción ST</h3>
                     <TablaResumen r={r} filtro={filtro} tabla="recepcion" />
-                    <h3 className="st-subtitulo">Fechas: teórica (Lead time) y real (simulador)</h3>
+                    <h3 className="st-subtitulo">
+                      Fechas: teórica (Lead time) y real (simulador)
+                    </h3>
                     <TablaFechas r={r} filtro={filtro} />
                   </div>
                 ) : (
                   <div className="st-resumida">
-                    <h3 className="st-subtitulo">{pestana === "rt" ? "Picking RT: retiro en tienda" : "Picking DT: despacho"}</h3>
-                    <TablaResumen r={r} filtro={filtro} tabla={pestana === "rt" ? "pickingRt" : "pickingDt"} />
+                    <h3 className="st-subtitulo">
+                      {pestana === "rt"
+                        ? "Picking RT: retiro en tienda"
+                        : "Picking DT: despacho"}
+                    </h3>
+                    <TablaResumen
+                      r={rp ?? r}
+                      filtro={filtro}
+                      tabla={pestana === "rt" ? "pickingRt" : "pickingDt"}
+                    />
                   </div>
                 )}
               </div>
@@ -223,7 +364,25 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
 }
 
 /* ───────── La barra: el estado a la izquierda, las herramientas y un solo botón primario a la derecha ───────── */
-function BarraEstado({ e, r, yo, reporte, irA, lanzando, onActualizar, children }: { e: EstadoSt | undefined; r: ReporteSt | null; yo: string | null; reporte: boolean; irA: (p: Pestana) => void; lanzando: boolean; onActualizar: () => void; children?: ReactNode }) {
+function BarraEstado({
+  e,
+  r,
+  yo,
+  reporte,
+  irA,
+  lanzando,
+  onActualizar,
+  children,
+}: {
+  e: EstadoSt | undefined;
+  r: ReporteSt | null;
+  yo: string | null;
+  reporte: boolean;
+  irA: (p: Pestana) => void;
+  lanzando: boolean;
+  onActualizar: () => void;
+  children?: ReactNode;
+}) {
   const a = e?.enCurso;
   const u = e?.ultima;
   let estado: ReactNode;
@@ -231,26 +390,58 @@ function BarraEstado({ e, r, yo, reporte, irA, lanzando, onActualizar, children 
     estado = (
       <>
         <span className="etiqueta primaria g12-chip-curso">Actualizando</span>
-        <span className="g12-estado-texto">{a.usuarioEmail === yo ? "El reporte cambia aquí cuando termina" : <>por <b>{a.usuarioEmail ?? "alguien"}</b>: nadie más puede actualizar mientras tanto</>}</span>
+        <span className="g12-estado-texto">
+          {a.usuarioEmail === yo ? (
+            "El reporte cambia aquí cuando termina"
+          ) : (
+            <>
+              por <b>{a.usuarioEmail ?? "alguien"}</b>: nadie más puede
+              actualizar mientras tanto
+            </>
+          )}
+        </span>
       </>
     );
   else if (u) {
     const errores = u.resumen?.error ?? 0;
-    const nombre = u.estado === "terminada" ? (u.error ? "Actualizado con errores" : "Actualizado") : ({ cancelada: "Cancelada", abandonada: "Interrumpida", fallida: "Falló" } as Record<string, string>)[u.estado] ?? u.estado;
-    const tono = u.estado === "terminada" ? (u.error ? "alerta" : "bien") : "mal";
+    const nombre =
+      u.estado === "terminada"
+        ? u.error
+          ? "Actualizado con errores"
+          : "Actualizado"
+        : ((
+            {
+              cancelada: "Cancelada",
+              abandonada: "Interrumpida",
+              fallida: "Falló",
+            } as Record<string, string>
+          )[u.estado] ?? u.estado);
+    const tono =
+      u.estado === "terminada" ? (u.error ? "alerta" : "bien") : "mal";
     estado = (
       <>
         <span className={`etiqueta ${tono}`}>{nombre}</span>
         <span className="g12-estado-texto">
-          por <b>{u.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(u.fin ?? u.inicio))}
-          {u.fin ? ` · ${duracion(+new Date(u.fin) - +new Date(u.inicio))}` : ""}
+          por <b>{u.usuarioEmail ?? "—"}</b> ·{" "}
+          {fechaHora(new Date(u.fin ?? u.inicio))}
+          {u.fin
+            ? ` · ${duracion(+new Date(u.fin) - +new Date(u.inicio))}`
+            : ""}
         </span>
         {errores > 0 && (
-          <button type="button" className="g12-enlace" onClick={() => irA("solicitudes")}>
+          <button
+            type="button"
+            className="g12-enlace"
+            onClick={() => irA("solicitudes")}
+          >
             {errores} {errores === 1 ? "petición" : "peticiones"} con error
           </button>
         )}
-        {u.error && !errores && u.estado !== "terminada" && <span className="g12-estado-texto" style={{ color: "var(--mal)" }}>{u.error}</span>}
+        {u.error && !errores && u.estado !== "terminada" && (
+          <span className="g12-estado-texto" style={{ color: "var(--mal)" }}>
+            {u.error}
+          </span>
+        )}
       </>
     );
   } else if (r)
@@ -262,15 +453,33 @@ function BarraEstado({ e, r, yo, reporte, irA, lanzando, onActualizar, children 
         </span>
       </>
     );
-  else estado = <span className="g12-estado-texto">Todavía nadie ha generado el Reporte ST de este país: pulsa «Actualizar». Lo verá todo el equipo.</span>;
+  else
+    estado = (
+      <span className="g12-estado-texto">
+        Todavía nadie ha generado el Reporte ST de este país: pulsa
+        «Actualizar». Lo verá todo el equipo.
+      </span>
+    );
 
   return (
-    <section className={`bloque g12-estado-barra st-estado-barra${reporte ? " con-herramientas" : ""}`}>
+    <section
+      className={`bloque g12-estado-barra st-estado-barra${reporte ? " con-herramientas" : ""}`}
+    >
       <div className="g12-estado">{estado}</div>
       <div className="g12-herramientas">
         {children}
-        <button type="button" className="btn primario" disabled={lanzando || !!a || !e} onClick={onActualizar} title="Lo hace el servidor: lo verá todo el equipo y mientras tanto nadie más puede actualizar">
-          {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
+        <button
+          type="button"
+          className="btn primario"
+          disabled={lanzando || !!a || !e}
+          onClick={onActualizar}
+          title="Lo hace el servidor: lo verá todo el equipo y mientras tanto nadie más puede actualizar"
+        >
+          {lanzando || a ? (
+            <span className="giro-chico" />
+          ) : (
+            <Icono nombre="recargar" />
+          )}
           {a ? "Actualizando…" : "Actualizar"}
         </button>
       </div>
@@ -279,7 +488,15 @@ function BarraEstado({ e, r, yo, reporte, irA, lanzando, onActualizar, children 
 }
 
 /* ───────── La actualización en curso, como en el G12: quién, desde cuándo, cada grupo ───────── */
-function Progreso({ e, yo, onCancelar }: { e: EstadoSt | undefined; yo: string | null; onCancelar: () => void }) {
+function Progreso({
+  e,
+  yo,
+  onCancelar,
+}: {
+  e: EstadoSt | undefined;
+  yo: string | null;
+  onCancelar: () => void;
+}) {
   const a = e?.enCurso ?? null;
   const ultimo = useRef(a);
   if (a) ultimo.current = a;
@@ -287,7 +504,9 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoSt | undefined; yo: string |
   if (!x) return <div className="g12-progreso cerrado" />;
   const pasos = x.pasos ?? [];
   const mio = x.usuarioEmail === yo;
-  const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
+  const actual =
+    pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ??
+    pasos.find((p) => p.hechas < p.total);
   return (
     <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
       <div className="g12-progreso-dentro">
@@ -295,10 +514,19 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoSt | undefined; yo: string |
           <span className="giro-chico g12-giro" aria-hidden="true" />
           <div className="g12-progreso-titulo">
             <div>
-              {mio ? <b>Estás actualizando el Reporte ST</b> : <><b>{x.usuarioEmail ?? "Alguien"}</b> está actualizando el Reporte ST</>} <span className="etiqueta neutra">{x.pais}</span>
+              {mio ? (
+                <b>Estás actualizando el Reporte ST</b>
+              ) : (
+                <>
+                  <b>{x.usuarioEmail ?? "Alguien"}</b> está actualizando el
+                  Reporte ST
+                </>
+              )}{" "}
+              <span className="etiqueta neutra">{x.pais}</span>
             </div>
             <small>
-              Desde las {hora(new Date(x.inicio))} · lleva {duracion(Date.now() - +new Date(x.inicio))}
+              Desde las {hora(new Date(x.inicio))} · lleva{" "}
+              {duracion(Date.now() - +new Date(x.inicio))}
               {actual ? (
                 <>
                   {" "}
@@ -313,48 +541,131 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoSt | undefined; yo: string |
             <small>/{x.total}</small>
           </span>
           {mio && a && (
-            <button type="button" className="btn secundario chico g12-cancelar" onClick={onCancelar}>
+            <button
+              type="button"
+              className="btn secundario chico g12-cancelar"
+              onClick={onCancelar}
+            >
               Cancelar
             </button>
           )}
         </div>
-        <div className="g12-progreso-barra" role="progressbar" aria-label="Tiendas terminadas" aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
-          <span style={{ width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%` }} />
+        <div
+          className="g12-progreso-barra"
+          role="progressbar"
+          aria-label="Tiendas terminadas"
+          aria-valuemin={0}
+          aria-valuemax={x.total}
+          aria-valuenow={x.hechas}
+        >
+          <span
+            style={{
+              width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%`,
+            }}
+          />
         </div>
         {pasos.length > 0 && (
           <ol className="g12-pasos">
             {pasos.map((p) => {
-              const est = p.hechas >= p.total ? (p.errores ? "fallo" : "hecho") : p === actual ? "actual" : "pendiente";
+              const est =
+                p.hechas >= p.total
+                  ? p.errores
+                    ? "fallo"
+                    : "hecho"
+                  : p === actual
+                    ? "actual"
+                    : "pendiente";
               return (
-                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total} tiendas${p.errores ? ` · ${p.errores} peticiones con error` : ""}`}>
+                <li
+                  key={p.clave}
+                  className={est}
+                  title={`${p.hechas} de ${p.total} tiendas${p.errores ? ` · ${p.errores} peticiones con error` : ""}`}
+                >
                   <i aria-hidden="true">
                     {est === "hecho" && <Icono nombre="check" />}
                     {est === "fallo" && <Icono nombre="cerrar" />}
                   </i>
-                  {p.titulo} <span className="st-paso-cifra">{p.hechas}/{p.total}</span>
+                  {p.titulo}{" "}
+                  <span className="st-paso-cifra">
+                    {p.hechas}/{p.total}
+                  </span>
                 </li>
               );
             })}
           </ol>
         )}
-        <p className="g12-progreso-pie">Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina; las peticiones se ven en «Solicitudes» según avanza.</p>
+        <p className="g12-progreso-pie">
+          Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí
+          para todo el equipo cuando termina; las peticiones se ven en
+          «Solicitudes» según avanza.
+        </p>
       </div>
     </div>
   );
 }
 
 /** Una tira con lo esencial, como el panel de prueba */
-function Resumen({ r }: { r: ReporteSt }) {
-  const enMalla = r.grupos.flatMap((g) => g.tiendas).filter((t) => t.malla).length;
+/** picking: el reporte armado con un picking (false si el reporte no lo trae); sin él, el del ST */
+function Resumen({
+  r,
+  picking,
+}: {
+  r: ReporteSt;
+  picking?: ReporteSt | false;
+}) {
+  const enMalla = r.grupos
+    .flatMap((g) => g.tiendas)
+    .filter((t) => t.malla).length;
   const f = r.parametros.fechas;
+  const rango = (
+    <div>
+      <small>Rango</small>
+      <b>
+        {ddmm(f[0])} – {ddmm(f.at(-1)!)}
+      </b>
+    </div>
+  );
+  const uso = (
+    <div className="st-resumen-escala">
+      <small>Uso</small>
+      <span className="tira">
+        {Array.from({ length: 11 }, (_, i) => (
+          <i key={i} style={{ background: colorExcel(i * 10) }} />
+        ))}
+      </span>
+    </div>
+  );
+  if (picking !== undefined) {
+    const tiendas = picking ? picking.grupos.flatMap((g) => g.tiendas) : [];
+    const sinRespuesta = tiendas.filter(
+      (t) => (t.pickingRt ?? t.pickingDt)?.error,
+    ).length;
+    return (
+      <div className="st-resumen">
+        {rango}
+        <div>
+          <small>Tiendas</small>
+          <b>{picking ? tiendas.length : "—"}</b>
+        </div>
+        <div>
+          <small>Grupos</small>
+          <b>{picking ? picking.grupos.length : "—"}</b>
+        </div>
+        <div>
+          <small>Desde</small>
+          <b>Hoy, {ddmm(r.parametros.hoy)}</b>
+        </div>
+        <div>
+          <small>Sin respuesta</small>
+          <b>{picking ? sinRespuesta : "—"}</b>
+        </div>
+        {uso}
+      </div>
+    );
+  }
   return (
     <div className="st-resumen">
-      <div>
-        <small>Rango</small>
-        <b>
-          {ddmm(f[0])} – {ddmm(f.at(-1)!)}
-        </b>
-      </div>
+      {rango}
       <div>
         <small>Tiendas</small>
         <b>{r.cobertura.tiendas}</b>
@@ -367,27 +678,34 @@ function Resumen({ r }: { r: ReporteSt }) {
       </div>
       <div>
         <small>Lead time</small>
-        <b title={r.malla.archivo ?? undefined}>{r.malla.grupo?.nombre ?? "—"}</b>
+        <b title={r.malla.archivo ?? undefined}>
+          {r.malla.grupo?.nombre ?? "—"}
+        </b>
       </div>
       <div>
         <small>Eventos</small>
-        <b>{r.malla.eventos.length ? r.malla.eventos.map((x) => x.nombre).join(", ") : "Ninguno"}</b>
+        <b>
+          {r.malla.eventos.length
+            ? r.malla.eventos.map((x) => x.nombre).join(", ")
+            : "Ninguno"}
+        </b>
       </div>
-      <div className="st-resumen-escala">
-        <small>Uso</small>
-        <span className="tira">
-          {Array.from({ length: 11 }, (_, i) => (
-            <i key={i} style={{ background: colorExcel(i * 10) }} />
-          ))}
-        </span>
-      </div>
+      {uso}
     </div>
   );
 }
 
 function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
   const fallidas = r.cobertura.fallidas;
-  const sinSim = r.grupos.flatMap((g) => g.tiendas).filter((t) => t.fechas.avisoReal && !fallidas.some((x) => x.codigo === t.codigo && x.agenda === "simulacion")).length;
+  const sinSim = r.grupos
+    .flatMap((g) => g.tiendas)
+    .filter(
+      (t) =>
+        t.fechas.avisoReal &&
+        !fallidas.some(
+          (x) => x.codigo === t.codigo && x.agenda === "simulacion",
+        ),
+    ).length;
   if (!fallidas.length && !r.malla.aviso && !sinSim) return null;
   return (
     <div className="st-avisos">
@@ -406,7 +724,8 @@ function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
         <div className="aviso-linea">
           <Icono nombre="info" estilo={{ width: 16 }} />
           <span>
-            {sinSim} {sinSim === 1 ? "tienda sin" : "tiendas sin"} fecha real: falta la simulación o su región y distrito.{" "}
+            {sinSim} {sinSim === 1 ? "tienda sin" : "tiendas sin"} fecha real:
+            falta la simulación o su región y distrito.{" "}
             <button type="button" className="enlace-mini" onClick={irAConfig}>
               Configurar
             </button>
@@ -418,7 +737,8 @@ function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
           <Icono nombre="info" estilo={{ width: 16 }} />
           <span>
             {r.cobertura.caida ? "La API de Ripley dejó de responder. " : ""}
-            {fallidas.length} {fallidas.length === 1 ? "lectura falló" : "lecturas fallaron"}:{" "}
+            {fallidas.length}{" "}
+            {fallidas.length === 1 ? "lectura falló" : "lecturas fallaron"}:{" "}
             {fallidas
               .slice(0, 3)
               .map((x) => `${x.codigo} (${x.agenda}): ${x.error}`)
@@ -432,12 +752,22 @@ function Avisos({ r, irAConfig }: { r: ReporteSt; irAConfig: () => void }) {
 }
 
 /* Las pestañas, con la misma raya que se desliza del G12 */
-function Pestanas({ pestanas, valor, onCambio }: { pestanas: [Pestana, string, ReactNode?][]; valor: Pestana; onCambio: (p: Pestana) => void }) {
+function Pestanas({
+  pestanas,
+  valor,
+  onCambio,
+}: {
+  pestanas: [Pestana, string, ReactNode?][];
+  valor: Pestana;
+  onCambio: (p: Pestana) => void;
+}) {
   const nav = useRef<HTMLElement>(null);
   const raya = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const mover = () => {
-      const b = nav.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      const b = nav.current?.querySelector<HTMLElement>(
+        '[aria-selected="true"]',
+      );
       if (b && raya.current) {
         raya.current.style.width = `${b.offsetWidth}px`;
         raya.current.style.transform = `translateX(${b.offsetLeft}px)`;
@@ -452,7 +782,12 @@ function Pestanas({ pestanas, valor, onCambio }: { pestanas: [Pestana, string, R
     <nav className="g12-pestanas" role="tablist" ref={nav}>
       <span className="raya" ref={raya} aria-hidden="true" />
       {pestanas.map(([p, nombre, cuenta]) => (
-        <button key={p} role="tab" aria-selected={p === valor} onClick={() => onCambio(p)}>
+        <button
+          key={p}
+          role="tab"
+          aria-selected={p === valor}
+          onClick={() => onCambio(p)}
+        >
           {nombre}
           {cuenta}
         </button>

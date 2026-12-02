@@ -25,12 +25,12 @@ import {
   reporteSt,
   type BloqueoSt,
   type ConfiguracionSt,
-  type GrupoCfgSt,
-  type IdsDeTiendaSt,
   type IdsElegidosSt,
   type LecturaConfigSt,
+  type TablaPickingSt,
   type TablaSt,
   type TiendaCfgSt,
+  type TiendaPickingSt,
 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { aIso, fechaHora, hoy, nf } from "@/lib/formato";
@@ -38,8 +38,9 @@ import { ddmm } from "./vistas";
 
 /*
  * La configuración del Reporte ST, con el diseño de la del G12: un índice a la
- * izquierda (General, Ids de Ripley, cada grupo de tiendas, Inventarios y
- * feriados) y la sección elegida a la derecha. Se edita en un borrador y se
+ * izquierda (General, Ids de Ripley; Recepción, Transferencia y Simulación de
+ * las tiendas del ST; Picking RT y DT, cada uno con sus tiendas; Inventarios y
+ * feriados) y la parte elegida a la derecha. Se edita en un borrador y se
  * guarda entera; si otra persona guardó después, se pregunta antes de pisarla.
  *
  * Los campos buscan en Ripley igual que los de los Atajos: oficina, agendas de
@@ -53,8 +54,6 @@ const tiendaVacia = (): TiendaCfgSt => ({
   agendaRecepcion: "",
   origen: "10095",
   agendaTransferencia: "",
-  agendaRt: "",
-  agendaDt: "",
   region: "",
   provincia: "",
   distrito: "",
@@ -64,6 +63,10 @@ const SEMANAS = Array.from({ length: 8 }, (_, i) => ({
   valor: String(i + 1),
   texto: `${i + 1} ${i ? "semanas" : "semana"}`,
 }));
+const NOMBRE_PICKING: Record<TablaPickingSt, string> = {
+  pickingRt: "Picking RT",
+  pickingDt: "Picking DT",
+};
 
 /* ───────── Lo que sugiere cada campo, como en los Atajos ───────── */
 
@@ -86,22 +89,21 @@ const agendasDe = (ruta: string, servicio?: string): Catalogo => ({
         datos: a,
       })),
 });
-const CATALOGO_TIENDA: Partial<Record<keyof TiendaCfgSt, Catalogo>> = {
-  codigo: {
-    busca: true,
-    cargar: async (c) =>
+const OFICINAS: Catalogo = {
+  busca: true,
+  cargar: async (c) =>
+    (
       (
-        (
-          await pedir<{ oficinas?: Lista }>("/agendas/recepcion/oficinas", {
-            q: c.codigo,
-            pais: c.pais,
-          })
-        ).oficinas ?? []
-      ).map((o) => ({ valor: s(o.code), texto: s(o.nombre) })),
-  },
+        await pedir<{ oficinas?: Lista }>("/agendas/recepcion/oficinas", {
+          q: c.codigo,
+          pais: c.pais,
+        })
+      ).oficinas ?? []
+    ).map((o) => ({ valor: s(o.code), texto: s(o.nombre) })),
+};
+const CATALOGO_TIENDA: Partial<Record<keyof TiendaCfgSt, Catalogo>> = {
+  codigo: OFICINAS,
   agendaRecepcion: agendasDe("/agendas/recepcion/agendas"),
-  agendaRt: agendasDe("/agendas/picking/agendas", "RT"),
-  agendaDt: agendasDe("/agendas/picking/agendas", "DT"),
   origen: {
     busca: true,
     cargar: async (c) =>
@@ -158,79 +160,107 @@ const CATALOGO_TIENDA: Partial<Record<keyof TiendaCfgSt, Catalogo>> = {
     },
   },
 };
-
-/** Qué agenda de la tienda llena cada campo, para guardar sus ids al elegirla */
-const TABLA_DE: Partial<Record<keyof TiendaCfgSt, TablaSt>> = {
-  agendaRecepcion: "recepcion",
-  agendaTransferencia: "transferencia",
-  agendaRt: "pickingRt",
-  agendaDt: "pickingDt",
+const AGENDA_PICKING: Record<TablaPickingSt, Catalogo> = {
+  pickingRt: agendasDe("/agendas/picking/agendas", "RT"),
+  pickingDt: agendasDe("/agendas/picking/agendas", "DT"),
 };
 
-interface Columna {
-  clave: keyof TiendaCfgSt;
+/* ───────── Las columnas de cada parte ───────── */
+
+interface Col<T> {
+  clave: keyof T & string;
   et: string;
   req?: boolean;
   ancho: number;
   ayuda?: string;
+  catalogo?: Catalogo;
+  /** Solo se enseña: la tienda se define en «Recepción» */
+  fija?: boolean;
+  /** Solo cifras (códigos) */
+  cifras?: boolean;
+  /** La agenda que llena el campo, para guardar sus ids al elegirla de la lista */
+  tabla?: TablaSt;
 }
-const COLUMNAS: Columna[] = [
+const C = CATALOGO_TIENDA;
+const TIENDA_FIJA: Col<TiendaCfgSt>[] = [
+  { clave: "codigo", et: "Código", ancho: 80, fija: true },
+  { clave: "nombre", et: "Tienda", ancho: 170, fija: true },
+];
+const COL_RECEPCION: Col<TiendaCfgSt>[] = [
   {
     clave: "codigo",
     et: "Código",
     req: true,
     ancho: 100,
     ayuda: "La oficina de la tienda en Ripley",
+    catalogo: C.codigo,
+    cifras: true,
   },
-  { clave: "nombre", et: "Nombre", req: true, ancho: 170 },
+  { clave: "nombre", et: "Nombre", req: true, ancho: 190 },
   {
     clave: "agendaRecepcion",
-    et: "Recepción ST",
+    et: "Agenda de recepción ST",
     req: true,
-    ancho: 200,
+    ancho: 240,
     ayuda: "La agenda de recepción de la tienda",
+    catalogo: C.agendaRecepcion,
+    tabla: "recepcion",
   },
-  {
-    clave: "agendaRt",
-    et: "Picking RT",
-    ancho: 180,
-    ayuda: "Opcional: su agenda de picking de retiro en tienda",
-  },
-  {
-    clave: "agendaDt",
-    et: "Picking DT",
-    ancho: 180,
-    ayuda: "Opcional: su agenda de picking de despacho",
-  },
+];
+const COL_TRANSFERENCIA: Col<TiendaCfgSt>[] = [
+  ...TIENDA_FIJA,
   {
     clave: "origen",
     et: "Origen",
-    ancho: 100,
+    ancho: 110,
     ayuda: "La sucursal de stock de la que sale la transferencia",
+    catalogo: C.origen,
+    cifras: true,
   },
   {
     clave: "agendaTransferencia",
-    et: "Transferencia",
-    ancho: 200,
+    et: "Agenda de transferencia",
+    ancho: 260,
     ayuda: "Opcional: la agenda de transferencia del origen a la tienda",
+    catalogo: C.agendaTransferencia,
+    tabla: "transferencia",
   },
+];
+const COL_SIMULACION: Col<TiendaCfgSt>[] = [
+  ...TIENDA_FIJA,
   {
     clave: "region",
     et: "Región",
-    ancho: 150,
-    ayuda: "Para el simulador. Con el código del distrito no hace falta",
+    ancho: 170,
+    ayuda: "Con el código del distrito no hace falta",
+    catalogo: C.region,
   },
-  { clave: "provincia", et: "Provincia", ancho: 130 },
+  {
+    clave: "provincia",
+    et: "Provincia",
+    ancho: 150,
+    ayuda: "Solo si hay dos distritos con el mismo nombre",
+    catalogo: C.provincia,
+  },
   {
     clave: "distrito",
     et: "Distrito",
-    ancho: 150,
+    ancho: 170,
     ayuda: "Su nombre, o su código (08314)",
+    catalogo: C.distrito,
   },
 ];
 
-type Seccion = "general" | "ids" | "bloqueos" | `g${number}`;
+type Seccion =
+  | "general"
+  | "ids"
+  | "recepcion"
+  | "transferencia"
+  | "simulacion"
+  | TablaPickingSt
+  | "bloqueos";
 type Cambiar = (fn: (c: ConfiguracionSt) => void) => void;
+type Elegir = (codigo: string, tabla: TablaSt, o: Sugerida) => void;
 
 export function ConfiguracionStVista({
   pais,
@@ -298,9 +328,7 @@ function Editor({
     texto: ReactNode;
     error?: boolean;
   } | null>(null);
-  const [seccion, setSeccion] = useState<Seccion>(
-    l.configuracion.grupos.length ? "g0" : "general",
-  );
+  const [seccion, setSeccion] = useState<Seccion>("recepcion");
   const archivo = useRef<HTMLInputElement>(null);
   const excel = useFlotante();
   const barra = useRef<HTMLElement>(null);
@@ -446,7 +474,7 @@ function Editor({
       const r = await reporteSt.importar(pais, f);
       setB(r.configuracion);
       setElegidos(new Map());
-      setSeccion(r.configuracion.grupos.length ? "g0" : "general");
+      setSeccion("recepcion");
       setAviso(
         r.errores.length
           ? {
@@ -503,9 +531,9 @@ function Editor({
     );
   };
 
-  const gi = seccion.startsWith("g") ? Number(seccion.slice(1)) : -1;
-  const grupo = gi >= 0 ? b.grupos[gi] : undefined;
   const tiendas = b.grupos.flatMap((g) => g.tiendas);
+  const est = estadosIds(l, elegidos, b);
+  const parte = { b, pais, est, cambiar };
 
   return (
     <div className="g12-entra g12-config st-config">
@@ -624,16 +652,24 @@ function Editor({
       )}
 
       <div className="g12-config-rejilla">
-        <Indice
-          seccion={seccion}
-          onElegir={setSeccion}
-          b={b}
-          l={l}
-          cambiar={cambiar}
-        />
+        <Indice seccion={seccion} onElegir={setSeccion} b={b} l={l} />
         <div className="g12-config-contenido" key={seccion}>
-          {seccion === "general" && (
-            <General b={b} l={l} pais={pais} cambiar={cambiar} />
+          {seccion === "general" && <General b={b} l={l} cambiar={cambiar} />}
+          {seccion === "recepcion" && (
+            <SeccionRecepcion {...parte} onElegir={elegir} />
+          )}
+          {seccion === "transferencia" && (
+            <SeccionTransferencia
+              {...parte}
+              onElegir={elegir}
+              irA={setSeccion}
+            />
+          )}
+          {seccion === "simulacion" && (
+            <SeccionSimulacion {...parte} irA={setSeccion} />
+          )}
+          {(seccion === "pickingRt" || seccion === "pickingDt") && (
+            <SeccionPicking tabla={seccion} {...parte} onElegir={elegir} />
           )}
           {seccion === "ids" && <Ids pais={pais} l={l} recargar={recargar} />}
           {seccion === "bloqueos" && (
@@ -641,34 +677,6 @@ function Editor({
               b={b.bloqueos}
               tiendas={tiendas}
               onCambio={(bloqueos) => cambiar((c) => (c.bloqueos = bloqueos))}
-            />
-          )}
-          {grupo && (
-            <GrupoEditor
-              g={grupo}
-              gi={gi}
-              pais={pais}
-              guardada={l.configuracion}
-              porTienda={l.ids.porTienda ?? {}}
-              elegidos={elegidos}
-              simulacion={!!b.simulacion?.almacen}
-              cambiar={cambiar}
-              onElegir={elegir}
-              onQuitar={async () => {
-                if (
-                  grupo.tiendas.length &&
-                  !(await preguntar(
-                    `Quitar el grupo ${grupo.nombre}`,
-                    [
-                      `Sale con sus ${grupo.tiendas.length} tiendas. No se guarda hasta que pulses «Guardar».`,
-                    ],
-                    { si: "Quitar", no: "Dejarlo", peligro: true },
-                  ))
-                )
-                  return;
-                cambiar((c) => c.grupos.splice(gi, 1));
-                setSeccion(b.grupos.length > 1 ? "g0" : "general");
-              }}
             />
           )}
         </div>
@@ -721,7 +729,7 @@ function ListaErrores({
   );
 }
 
-/* ───────── El índice: cada sección con sus cifras, lo que le falta y si tiene cambios ───────── */
+/* ───────── El índice: cada parte con sus cifras, lo que le falta y si tiene cambios ───────── */
 /** Una entrada del índice, como en el G12 */
 function Item({
   id,
@@ -730,8 +738,8 @@ function Item({
   titulo,
   sub,
   alerta,
+  alertaTexto,
   sucio,
-  icono,
 }: {
   id: Seccion;
   actual: Seccion;
@@ -739,8 +747,8 @@ function Item({
   titulo: string;
   sub: string;
   alerta?: number;
+  alertaTexto?: string;
   sucio?: boolean;
-  icono?: ReactNode;
 }) {
   return (
     <button
@@ -749,16 +757,12 @@ function Item({
       aria-current={actual === id ? "true" : undefined}
       onClick={() => onElegir(id)}
     >
-      {icono}
       <span className="g12-indice-texto">
         <b>{titulo}</b>
         <small>{sub}</small>
       </span>
       {alerta ? (
-        <span
-          className="g12-indice-alerta"
-          title={`${alerta} ${alerta === 1 ? "tienda incompleta" : "tiendas incompletas"}: les falta el código, el nombre o la agenda de recepción`}
-        >
+        <span className="g12-indice-alerta" title={alertaTexto}>
           {alerta}
         </span>
       ) : null}
@@ -769,26 +773,53 @@ function Item({
   );
 }
 
+const distinto = (a: unknown, c: unknown) =>
+  JSON.stringify(a ?? null) !== JSON.stringify(c ?? null);
+/** Lo que edita cada parte, para saber si tiene cambios */
+const deRecepcion = (c: ConfiguracionSt) =>
+  c.grupos.map((g) => [
+    g.nombre,
+    g.recepcionDesde,
+    g.tiendas.map((t) => [
+      t.codigo,
+      t.nombre,
+      t.agendaRecepcion,
+      t.recepcionDesde,
+    ]),
+  ]);
+const deTransferencia = (c: ConfiguracionSt) =>
+  c.grupos.flatMap((g) =>
+    g.tiendas.map((t) => [t.origen, t.agendaTransferencia]),
+  );
+const deSimulacion = (c: ConfiguracionSt) => [
+  c.simulacion,
+  c.grupos.flatMap((g) =>
+    g.tiendas.map((t) => [t.region, t.provincia, t.distrito]),
+  ),
+];
+const n = (x: number, uno: string, varios: string) =>
+  `${x} ${x === 1 ? uno : varios}`;
+
 function Indice({
   seccion,
   onElegir,
   b,
   l,
-  cambiar,
 }: {
   seccion: Seccion;
   onElegir: (s: Seccion) => void;
   b: ConfiguracionSt;
   l: LecturaConfigSt;
-  cambiar: Cambiar;
 }) {
   const g0 = l.configuracion;
-  const cambio = (a: unknown, c: unknown) =>
-    JSON.stringify(a ?? null) !== JSON.stringify(c ?? null);
   const grupoLt = l.gruposLeadtime.find(
     (g) => g.id === b.grupoLeadtimeId,
   )?.nombre;
   const ids = l.ids;
+  const tiendas = b.grupos.flatMap((g) => g.tiendas);
+  const conTra = tiendas.filter((t) => t.agendaTransferencia).length;
+  const conDistrito = tiendas.filter((t) => t.distrito).length;
+  const item = { actual: seccion, onElegir };
   return (
     <nav
       className="bloque g12-indice"
@@ -796,8 +827,7 @@ function Indice({
     >
       <div className="g12-indice-grupo">
         <Item
-          actual={seccion}
-          onElegir={onElegir}
+          {...item}
           id="general"
           titulo="General"
           sub={
@@ -805,135 +835,119 @@ function Indice({
               ? `${grupoLt} · ${b.semanas} sem.`
               : "Sin grupo de Lead time"
           }
-          sucio={cambio(
-            [b.grupoLeadtimeId, b.semanas, b.simulacion],
-            [g0.grupoLeadtimeId, g0.semanas, g0.simulacion],
+          sucio={distinto(
+            [b.grupoLeadtimeId, b.semanas],
+            [g0.grupoLeadtimeId, g0.semanas],
           )}
         />
         <Item
-          actual={seccion}
-          onElegir={onElegir}
+          {...item}
           id="ids"
           titulo="Ids de Ripley"
           sub={
-            ids.tiendas
-              ? `${ids.conIds} de ${ids.tiendas} tiendas con todo guardado`
+            ids.items
+              ? `${nf(ids.guardados ?? 0)} de ${nf(ids.items)} guardados`
               : "Sin tiendas todavía"
           }
         />
       </div>
       <div className="g12-indice-grupo">
-        <p>Tiendas por grupo</p>
-        {b.grupos.map((g, i) => {
-          const incompletas = g.tiendas.filter(
-            (t) => !t.codigo || !t.nombre || !t.agendaRecepcion,
-          ).length;
+        <p>Reporte ST</p>
+        <Item
+          {...item}
+          id="recepcion"
+          titulo="Recepción"
+          sub={`${n(b.grupos.length, "grupo", "grupos")} · ${n(tiendas.length, "tienda", "tiendas")}`}
+          alerta={
+            tiendas.filter((t) => !t.codigo || !t.nombre || !t.agendaRecepcion)
+              .length
+          }
+          alertaTexto="Tiendas a las que les falta el código, el nombre o la agenda de recepción"
+          sucio={distinto(deRecepcion(b), deRecepcion(g0))}
+        />
+        <Item
+          {...item}
+          id="transferencia"
+          titulo="Transferencia"
+          sub={
+            tiendas.length
+              ? `${conTra} de ${tiendas.length} con agenda`
+              : "Sin tiendas todavía"
+          }
+          alerta={
+            tiendas.filter((t) => t.agendaTransferencia && !t.origen).length
+          }
+          alertaTexto="Con agenda de transferencia pero sin origen"
+          sucio={distinto(deTransferencia(b), deTransferencia(g0))}
+        />
+        <Item
+          {...item}
+          id="simulacion"
+          titulo="Simulación"
+          sub={
+            b.simulacion?.almacen
+              ? `Almacén ${b.simulacion.almacen} · ${conDistrito} de ${tiendas.length} con distrito`
+              : "Sin configurar: sin fecha real"
+          }
+          sucio={distinto(deSimulacion(b), deSimulacion(g0))}
+        />
+      </div>
+      <div className="g12-indice-grupo">
+        <p>Picking</p>
+        {(["pickingRt", "pickingDt"] as const).map((tabla) => {
+          const lista = b[tabla] ?? [];
+          const grupos = new Set(lista.map((t) => t.grupo || "Sin grupo"));
           return (
             <Item
-              actual={seccion}
-              onElegir={onElegir}
-              key={i}
-              id={`g${i}`}
-              titulo={g.nombre || `Grupo ${i + 1}`}
-              sub={`${g.tiendas.length} ${g.tiendas.length === 1 ? "tienda" : "tiendas"} · recepción desde +${g.recepcionDesde ?? 1}`}
-              alerta={incompletas}
-              sucio={cambio(g, g0.grupos[i])}
-              icono={
-                <span className="st-indice-n" aria-hidden="true">
-                  {i + 1}
-                </span>
+              {...item}
+              key={tabla}
+              id={tabla}
+              titulo={NOMBRE_PICKING[tabla]}
+              sub={
+                lista.length
+                  ? `${n(lista.length, "tienda", "tiendas")} · ${n(grupos.size, "grupo", "grupos")}`
+                  : "Sin tiendas: no sale"
               }
+              alerta={
+                lista.filter((t) => !t.codigo || !t.nombre || !t.agenda).length
+              }
+              alertaTexto="Tiendas a las que les falta el código, el nombre o la agenda"
+              sucio={distinto(lista, g0[tabla])}
             />
           );
         })}
-        <button
-          type="button"
-          className="btn fantasma chico g12-anadir st-indice-anadir"
-          disabled={b.grupos.length >= 20}
-          onClick={() => {
-            cambiar((c) =>
-              c.grupos.push({
-                nombre: `Grupo ${c.grupos.length + 1}`,
-                recepcionDesde: 2,
-                tiendas: [tiendaVacia()],
-              }),
-            );
-            onElegir(`g${b.grupos.length}`);
-          }}
-        >
-          + Añadir grupo
-        </button>
       </div>
       <div className="g12-indice-grupo">
         <Item
-          actual={seccion}
-          onElegir={onElegir}
+          {...item}
           id="bloqueos"
           titulo="Inventarios y feriados"
-          sub={`${b.bloqueos.length} ${b.bloqueos.length === 1 ? "bloqueo" : "bloqueos"}`}
-          sucio={cambio(b.bloqueos, g0.bloqueos)}
+          sub={n(b.bloqueos.length, "bloqueo", "bloqueos")}
+          sucio={distinto(b.bloqueos, g0.bloqueos)}
         />
       </div>
     </nav>
   );
 }
 
-/* ───────── General: Lead time, semanas y la simulación ───────── */
+/* ───────── General: Lead time y semanas ───────── */
 function General({
   b,
   l,
-  pais,
   cambiar,
 }: {
   b: ConfiguracionSt;
   l: LecturaConfigSt;
-  pais: Pais;
   cambiar: Cambiar;
 }) {
-  const sim = b.simulacion ?? {
-    almacen: "",
-    sku: "",
-    metodo: "RT",
-    servicio: "ST",
-    canal: "TVI",
-  };
-  const ctx: Record<string, string> = { ...sim, pais };
-  const ponerSim = (k: keyof typeof sim, v: string) =>
-    cambiar((c) => (c.simulacion = { ...sim, ...c.simulacion, [k]: v }));
-  const campoSim = (
-    k: keyof typeof sim,
-    et: string,
-    ayuda: string,
-    catalogo?: Catalogo,
-  ) => (
-    <div className="campo" key={k}>
-      <label>{et}</label>
-      <CampoSugerido
-        valor={sim[k] ?? ""}
-        onCambio={(v) =>
-          ponerSim(
-            k,
-            k === "almacen" || k === "sku"
-              ? v.replace(/\s/g, "")
-              : v.toUpperCase(),
-          )
-        }
-        catalogo={catalogo}
-        clave={k}
-        contexto={ctx}
-        placeholder={ayuda}
-        etiqueta={et}
-      />
-    </div>
-  );
   return (
     <div className="g12-seccion">
       <header className="g12-seccion-cab">
         <div className="g12-seccion-titulo">
           <h2>General</h2>
           <p>
-            La malla y la fecha teórica salen del grupo de Lead time; la fecha
-            real, del simulador de Ripley (retiro en tienda desde el almacén).
+            La malla y la fecha teórica salen del grupo de Lead time. Todas las
+            capacidades se piden de hoy en adelante.
           </p>
         </div>
       </header>
@@ -972,32 +986,6 @@ function General({
               onCambio={(v) => cambiar((c) => (c.semanas = Number(v)))}
             />
           </div>
-        </div>
-      </div>
-      <div className="g12-c-seccion">
-        <div className="g12-c-seccion-cab">
-          <h4>Simulación</h4>
-          <span>
-            Con qué se pide la fecha real de cada tienda. Sin almacén ni SKU, el
-            reporte sale sin fecha real.
-          </span>
-        </div>
-        <div className="st-conf-general">
-          {campoSim(
-            "almacen",
-            "Almacén",
-            "10095",
-            CATALOGOS.simulacion!.almacen,
-          )}
-          {campoSim(
-            "sku",
-            "SKU",
-            "Con stock en el almacén",
-            CATALOGOS.simulacion!.sku,
-          )}
-          {campoSim("metodo", "Método", "RT", CATALOGOS.simulacion!.metodo)}
-          {campoSim("servicio", "Servicio", "ST")}
-          {campoSim("canal", "Canal", "TVI")}
         </div>
       </div>
     </div>
@@ -1126,14 +1114,21 @@ function Ids({
   );
 }
 
-/* ───────── Un grupo: su nombre, desde cuándo se lee su recepción y sus tiendas ───────── */
+/* ───────── Los ids de cada fila: guardados, elegidos ahora o se buscan al actualizar ───────── */
 type EstadoId = "guardado" | "elegido" | "consulta" | null;
-const NOMBRE_ID: Record<keyof IdsDeTiendaSt, string> = {
-  recepcion: "Recepción",
-  transferencia: "Transferencia",
-  pickingRt: "Picking RT",
-  pickingDt: "Picking DT",
-  simulacion: "Simulación",
+const TEXTO_ID: Record<Exclude<EstadoId, null>, [string, string]> = {
+  guardado: [
+    "Guardados",
+    "Los ids de Ripley están guardados: la actualización va directo a las capacidades",
+  ],
+  elegido: [
+    "Elegidos",
+    "Elegida de la lista: sus ids se guardan al pulsar «Guardar»",
+  ],
+  consulta: [
+    "Por buscar",
+    "Se busca por su nombre en la próxima actualización, y sus ids quedan guardados",
+  ],
 };
 const plano = (t: string) =>
   t
@@ -1143,305 +1138,821 @@ const plano = (t: string) =>
     .replace(/\s+/g, " ")
     .toLowerCase();
 
-function GrupoEditor({
-  g,
-  gi,
-  pais,
-  guardada,
-  porTienda,
-  elegidos,
-  simulacion,
-  cambiar,
-  onElegir,
-  onQuitar,
-}: {
-  g: GrupoCfgSt;
-  gi: number;
-  pais: Pais;
-  guardada: ConfiguracionSt;
-  porTienda: Record<string, IdsDeTiendaSt>;
-  elegidos: Map<string, IdsElegidosSt>;
-  simulacion: boolean;
-  cambiar: Cambiar;
-  onElegir: (codigo: string, tabla: TablaSt, o: Sugerida) => void;
-  onQuitar: () => void;
-}) {
-  const enG = (fn: (x: GrupoCfgSt) => void) => cambiar((c) => fn(c.grupos[gi]));
-  const tiendaGuardada = (codigo: string) =>
-    guardada.grupos.flatMap((x) => x.tiendas).find((t) => t.codigo === codigo);
-  const mover = (i: number, d: number) =>
-    enG((x) => {
-      const j = i + d;
-      if (j < 0 || j >= x.tiendas.length) return;
-      [x.tiendas[i], x.tiendas[j]] = [x.tiendas[j], x.tiendas[i]];
-    });
+function EstadoIdCelda({ e }: { e: EstadoId }) {
+  if (!e) return <span className="tenue">—</span>;
+  return (
+    <span className={`st-id ${e}`} title={TEXTO_ID[e][1]}>
+      <i aria-hidden="true" />
+      {TEXTO_ID[e][0]}
+    </span>
+  );
+}
 
-  /** Qué ids tiene cada cosa de la tienda: guardados, elegidos ahora, o se buscan al actualizar */
-  const estados = (t: TiendaCfgSt): Record<keyof IdsDeTiendaSt, EstadoId> => {
-    const antes = tiendaGuardada(t.codigo);
-    const ok = porTienda[t.codigo];
-    const igual = (...campos: (keyof TiendaCfgSt)[]) =>
+/** Qué ids tiene cada cosa, comparando el borrador con lo guardado */
+function estadosIds(
+  l: LecturaConfigSt,
+  elegidos: Map<string, IdsElegidosSt>,
+  b: ConfiguracionSt,
+) {
+  const guardadas = new Map(
+    l.configuracion.grupos.flatMap((g) => g.tiendas).map((t) => [t.codigo, t]),
+  );
+  const ok = l.ids.porTienda ?? {};
+  const igual = (t: TiendaCfgSt, campos: (keyof TiendaCfgSt)[]) => {
+    const antes = guardadas.get(t.codigo);
+    return (
       !!antes &&
       campos.every(
         (k) => plano(String(antes[k] ?? "")) === plano(String(t[k] ?? "")),
-      );
-    const de = (
-      tabla: TablaSt,
-      valor: string,
-      campos: (keyof TiendaCfgSt)[],
-    ): EstadoId => {
-      if (!valor) return null;
-      const e = elegidos.get(`${t.codigo}|${tabla}`);
-      if (e && plano(e.ids.nombre) === plano(valor)) return "elegido";
-      return igual(...campos) && ok?.[tabla] ? "guardado" : "consulta";
-    };
-    return {
-      recepcion: de("recepcion", t.agendaRecepcion, ["agendaRecepcion"]),
-      transferencia: de("transferencia", t.agendaTransferencia, [
-        "origen",
-        "agendaTransferencia",
-      ]),
-      pickingRt: de("pickingRt", t.agendaRt, ["agendaRt"]),
-      pickingDt: de("pickingDt", t.agendaDt, ["agendaDt"]),
-      simulacion:
-        !simulacion || !t.distrito
-          ? null
-          : igual("region", "provincia", "distrito") && ok?.simulacion
-            ? "guardado"
-            : "consulta",
-    };
+      )
+    );
   };
+  const elegida = (codigo: string, tabla: TablaSt, valor: string) => {
+    const e = elegidos.get(`${codigo}|${tabla}`);
+    return !!e && plano(e.ids.nombre) === plano(valor);
+  };
+  const agenda =
+    (tabla: "recepcion" | "transferencia", campos: (keyof TiendaCfgSt)[]) =>
+    (t: TiendaCfgSt): EstadoId => {
+      const valor =
+        tabla === "recepcion" ? t.agendaRecepcion : t.agendaTransferencia;
+      if (!valor) return null;
+      if (elegida(t.codigo, tabla, valor)) return "elegido";
+      return igual(t, campos) && ok[t.codigo]?.[tabla]
+        ? "guardado"
+        : "consulta";
+    };
+  return {
+    recepcion: agenda("recepcion", ["agendaRecepcion"]),
+    transferencia: agenda("transferencia", ["origen", "agendaTransferencia"]),
+    simulacion: (t: TiendaCfgSt): EstadoId =>
+      !b.simulacion?.almacen || !t.distrito
+        ? null
+        : igual(t, ["region", "provincia", "distrito"]) &&
+            ok[t.codigo]?.simulacion
+          ? "guardado"
+          : "consulta",
+    picking:
+      (tabla: TablaPickingSt) =>
+      (t: TiendaPickingSt): EstadoId => {
+        if (!t.agenda) return null;
+        if (elegida(t.codigo, tabla, t.agenda)) return "elegido";
+        const antes = (l.configuracion[tabla] ?? []).find(
+          (x) => x.codigo === t.codigo,
+        );
+        return antes &&
+          plano(antes.agenda) === plano(t.agenda) &&
+          l.ids.porPicking?.[tabla]?.[t.codigo]
+          ? "guardado"
+          : "consulta";
+      },
+  };
+}
+type Estados = ReturnType<typeof estadosIds>;
 
+/* ───────── Una tabla de filas editables, como las del G12 ───────── */
+function TablaFilas<T extends object>({
+  filas,
+  columnas,
+  pais,
+  onCampo,
+  onElegir,
+  estado,
+  extra,
+  mover,
+  quitar,
+  vacio,
+}: {
+  filas: T[];
+  columnas: Col<T>[];
+  pais: Pais;
+  onCampo: (i: number, clave: keyof T & string, v: string) => void;
+  onElegir?: (i: number, col: Col<T>, o: Sugerida) => void;
+  estado?: (f: T) => EstadoId;
+  extra?: { et: string; ayuda?: string; celda: (f: T, i: number) => ReactNode };
+  mover?: (i: number, d: number) => void;
+  quitar?: (i: number) => void;
+  vacio: string;
+}) {
+  const total =
+    columnas.length + 1 + (extra ? 1 : 0) + (estado ? 1 : 0) + (quitar ? 1 : 0);
+  return (
+    <div className="g12-desliza st-desliza">
+      <table className="g12-editor g12-items st-tiendas-tabla">
+        <thead>
+          <tr>
+            <th className="nu">#</th>
+            {columnas.map((c) => (
+              <th
+                key={c.clave}
+                className={c.req ? "req" : ""}
+                title={c.ayuda}
+                style={{ minWidth: c.ancho }}
+              >
+                {c.et}
+              </th>
+            ))}
+            {extra && <th title={extra.ayuda}>{extra.et}</th>}
+            {estado && <th title="Los ids de Ripley de esta agenda">Ids</th>}
+            {quitar && <th />}
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((f, i) => {
+            const fila = f as unknown as Record<string, string>;
+            const ctx: Record<string, string> = { ...fila, pais };
+            return (
+              <tr key={i}>
+                <td className="nu tenue">{i + 1}</td>
+                {columnas.map((c) =>
+                  c.fija ? (
+                    <td key={c.clave} className="st-fija">
+                      {c.clave === "codigo" ? (
+                        <span className="st-cod">{fila[c.clave] || "—"}</span>
+                      ) : (
+                        fila[c.clave] || (
+                          <span className="tenue">Sin nombre</span>
+                        )
+                      )}
+                    </td>
+                  ) : (
+                    <td key={c.clave}>
+                      <CampoSugerido
+                        valor={String(fila[c.clave] ?? "")}
+                        onCambio={(v) =>
+                          onCampo(
+                            i,
+                            c.clave,
+                            c.cifras ? v.replace(/\D/g, "") : v,
+                          )
+                        }
+                        catalogo={c.catalogo}
+                        clave={c.clave}
+                        contexto={ctx}
+                        etiqueta={`${c.et} de ${fila.nombre || `la fila ${i + 1}`}`}
+                        placeholder={c.req ? "" : "Opcional"}
+                        onElegir={
+                          onElegir ? (o) => onElegir(i, c, o) : undefined
+                        }
+                      />
+                    </td>
+                  ),
+                )}
+                {extra && <td>{extra.celda(f, i)}</td>}
+                {estado && (
+                  <td>
+                    <EstadoIdCelda e={estado(f)} />
+                  </td>
+                )}
+                {quitar && (
+                  <td className="acciones">
+                    {mover && (
+                      <>
+                        <button
+                          className="btn icono fantasma chico"
+                          disabled={i === 0}
+                          aria-label="Subir"
+                          onClick={() => mover(i, -1)}
+                          style={{ transform: "rotate(180deg)" }}
+                        >
+                          <Icono nombre="abajo" />
+                        </button>
+                        <button
+                          className="btn icono fantasma chico"
+                          disabled={i === filas.length - 1}
+                          aria-label="Bajar"
+                          onClick={() => mover(i, 1)}
+                        >
+                          <Icono nombre="abajo" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      className="btn icono fantasma chico quitar"
+                      aria-label={`Quitar ${fila.nombre || "la fila"}`}
+                      onClick={() => quitar(i)}
+                    >
+                      <Icono nombre="cerrar" />
+                    </button>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+          {!filas.length && (
+            <tr>
+              <td colSpan={total} className="vacio-celda">
+                {vacio}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const intercambiar = <T,>(lista: T[], i: number, d: number) => {
+  const j = i + d;
+  if (j >= 0 && j < lista.length) [lista[i], lista[j]] = [lista[j], lista[i]];
+};
+const desde = (v: string) =>
+  v === "" ? null : Math.max(0, Math.min(30, Number(v) || 0));
+
+/* ───────── Recepción: los grupos, sus tiendas y la agenda de recepción de cada una ───────── */
+function SeccionRecepcion({
+  b,
+  pais,
+  est,
+  cambiar,
+  onElegir,
+}: {
+  b: ConfiguracionSt;
+  pais: Pais;
+  est: Estados;
+  cambiar: Cambiar;
+  onElegir: Elegir;
+}) {
+  const preguntar = usePreguntar();
+  const tiendas = b.grupos.reduce((x, g) => x + g.tiendas.length, 0);
+  const quitarGrupo = async (gi: number) => {
+    const g = b.grupos[gi];
+    if (
+      g.tiendas.length &&
+      !(await preguntar(
+        `Quitar el grupo ${g.nombre}`,
+        [
+          `Sale con sus ${g.tiendas.length} tiendas, también de la transferencia y la simulación. No se guarda hasta que pulses «Guardar».`,
+        ],
+        {
+          si: "Quitar",
+          no: "Dejarlo",
+          peligro: true,
+        },
+      ))
+    )
+      return;
+    cambiar((c) => c.grupos.splice(gi, 1));
+  };
   return (
     <div className="g12-seccion">
       <header className="g12-seccion-cab">
         <span className="g12-comp-marca" aria-hidden="true" />
-        <div className="g12-seccion-titulo st-grupo-titulo">
-          <input
-            className="st-grupo-nombre"
-            value={g.nombre}
-            maxLength={80}
-            aria-label="Nombre del grupo"
-            onChange={(e) => enG((x) => (x.nombre = e.target.value))}
-          />
+        <div className="g12-seccion-titulo">
+          <h2>Recepción ST</h2>
           <p>
-            Escribe o busca cada agenda como en los Atajos: al entrar al campo
-            te sugiere las que hay en Ripley. La agenda que eliges de la lista
-            guarda sus ids. La transferencia y los pickings son opcionales.
+            Las tiendas del reporte, por grupo, con su agenda de recepción. Aquí
+            se crean y se quitan las tiendas: su transferencia y su simulación
+            van en sus partes. Escribe o busca como en los Atajos; la agenda que
+            eliges de la lista guarda sus ids.
           </p>
         </div>
         <div className="g12-comp-cuentas">
-          <label
-            className="st-desde"
-            title="La vista resumida enseña su recepción desde este día"
-          >
-            Recepción desde hoy +
+          <span className="etiqueta neutra">
+            {n(b.grupos.length, "grupo", "grupos")}
+          </span>
+          <span className="etiqueta neutra">
+            {n(tiendas, "tienda", "tiendas")}
+          </span>
+        </div>
+      </header>
+      {b.grupos.map((g, gi) => (
+        <div className="g12-c-seccion" key={gi}>
+          <div className="g12-c-seccion-cab st-grupo-cab">
+            <span className="st-indice-n" aria-hidden="true">
+              {gi + 1}
+            </span>
             <input
-              className="g12-input mini"
-              type="number"
-              min={0}
-              max={30}
-              value={g.recepcionDesde ?? 1}
+              className="st-grupo-nombre"
+              value={g.nombre}
+              maxLength={80}
+              aria-label={`Nombre del grupo ${gi + 1}`}
               onChange={(e) =>
-                enG(
-                  (x) =>
-                    (x.recepcionDesde = Math.max(
-                      0,
-                      Math.min(30, Number(e.target.value) || 0),
-                    )),
-                )
+                cambiar((c) => (c.grupos[gi].nombre = e.target.value))
               }
             />
-          </label>
+            <span className="espacio" />
+            <label
+              className="st-desde"
+              title="La vista resumida enseña su recepción desde este día"
+            >
+              Recepción desde hoy +
+              <input
+                className="g12-input mini"
+                type="number"
+                min={0}
+                max={30}
+                value={g.recepcionDesde ?? 1}
+                onChange={(e) =>
+                  cambiar(
+                    (c) =>
+                      (c.grupos[gi].recepcionDesde =
+                        desde(e.target.value) ?? 0),
+                  )
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="btn icono fantasma chico"
+              disabled={gi === 0}
+              aria-label="Subir el grupo"
+              style={{ transform: "rotate(180deg)" }}
+              onClick={() => cambiar((c) => intercambiar(c.grupos, gi, -1))}
+            >
+              <Icono nombre="abajo" />
+            </button>
+            <button
+              type="button"
+              className="btn icono fantasma chico"
+              disabled={gi === b.grupos.length - 1}
+              aria-label="Bajar el grupo"
+              onClick={() => cambiar((c) => intercambiar(c.grupos, gi, 1))}
+            >
+              <Icono nombre="abajo" />
+            </button>
+            <button
+              type="button"
+              className="btn fantasma chico quitar"
+              onClick={() => quitarGrupo(gi)}
+            >
+              <Icono nombre="quitar" />
+              Quitar grupo
+            </button>
+          </div>
+          <TablaFilas
+            filas={g.tiendas}
+            columnas={COL_RECEPCION}
+            pais={pais}
+            onCampo={(i, k, v) =>
+              cambiar((c) => ((c.grupos[gi].tiendas[i][k] as string) = v))
+            }
+            onElegir={(i, col, o) => {
+              const t = g.tiendas[i];
+              if (col.tabla) onElegir(t.codigo, col.tabla, o);
+              else if (col.clave === "codigo" && !t.nombre && o.texto)
+                cambiar((c) => (c.grupos[gi].tiendas[i].nombre = o.texto!));
+            }}
+            estado={est.recepcion}
+            extra={{
+              et: "Desde",
+              ayuda: "Recepción desde hoy + días. Vacío: el del grupo",
+              celda: (t, i) => (
+                <input
+                  className="g12-input mini"
+                  type="number"
+                  min={0}
+                  max={30}
+                  placeholder={`+${g.recepcionDesde ?? 1}`}
+                  title="Vacío: el del grupo"
+                  aria-label="Recepción desde"
+                  value={t.recepcionDesde ?? ""}
+                  onChange={(e) =>
+                    cambiar(
+                      (c) =>
+                        (c.grupos[gi].tiendas[i].recepcionDesde = desde(
+                          e.target.value,
+                        )),
+                    )
+                  }
+                />
+              ),
+            }}
+            mover={(i, d) =>
+              cambiar((c) => intercambiar(c.grupos[gi].tiendas, i, d))
+            }
+            quitar={(i) => cambiar((c) => c.grupos[gi].tiendas.splice(i, 1))}
+            vacio="Sin tiendas: añade la primera."
+          />
           <button
             type="button"
-            className="btn fantasma chico quitar"
-            onClick={onQuitar}
+            className="btn fantasma chico g12-anadir"
+            disabled={g.tiendas.length >= 100}
+            onClick={() =>
+              cambiar((c) => c.grupos[gi].tiendas.push(tiendaVacia()))
+            }
           >
-            <Icono nombre="quitar" />
-            Quitar grupo
+            + Añadir tienda
           </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="btn secundario st-anadir-grupo"
+        disabled={b.grupos.length >= 20}
+        onClick={() =>
+          cambiar((c) =>
+            c.grupos.push({
+              nombre: `Grupo ${c.grupos.length + 1}`,
+              recepcionDesde: 2,
+              tiendas: [tiendaVacia()],
+            }),
+          )
+        }
+      >
+        <Icono nombre="mas" />
+        Añadir grupo
+      </button>
+    </div>
+  );
+}
+
+/* ───────── Transferencia: de dónde sale y su agenda, por tienda ───────── */
+function SeccionTransferencia({
+  b,
+  pais,
+  est,
+  cambiar,
+  onElegir,
+  irA,
+}: {
+  b: ConfiguracionSt;
+  pais: Pais;
+  est: Estados;
+  cambiar: Cambiar;
+  onElegir: Elegir;
+  irA: (s: Seccion) => void;
+}) {
+  const tiendas = b.grupos.flatMap((g) => g.tiendas);
+  const [origen, setOrigen] = useState("10095");
+  return (
+    <div className="g12-seccion">
+      <header className="g12-seccion-cab">
+        <span className="g12-comp-marca" aria-hidden="true" />
+        <div className="g12-seccion-titulo">
+          <h2>Transferencia</h2>
+          <p>
+            La agenda de transferencia que abastece a cada tienda, desde la
+            sucursal de stock de origen. Es opcional: sin ella, la vista por
+            transferencia sale vacía. Se cruza con la recepción por la malla de
+            Lead time.
+          </p>
+        </div>
+        <div className="g12-comp-cuentas">
+          <span className="etiqueta neutra">
+            {tiendas.filter((t) => t.agendaTransferencia).length} de{" "}
+            {tiendas.length} con agenda
+          </span>
+        </div>
+      </header>
+      {!tiendas.length ? (
+        <SinTiendas irA={irA} />
+      ) : (
+        <>
+          <div className="g12-c-seccion">
+            <div className="g12-c-seccion-cab">
+              <h4>El mismo origen para todas</h4>
+              <span>
+                Pone este origen en todas las tiendas. Las agendas que ya tienen
+                se quedan.
+              </span>
+            </div>
+            <div className="st-bloqueo-nuevo">
+              <div className="control" style={{ width: 140 }}>
+                <input
+                  value={origen}
+                  inputMode="numeric"
+                  aria-label="Origen para todas"
+                  onChange={(e) => setOrigen(e.target.value.replace(/\D/g, ""))}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn secundario"
+                disabled={!/^\d{3,6}$/.test(origen)}
+                onClick={() =>
+                  cambiar((c) =>
+                    c.grupos.forEach((g) =>
+                      g.tiendas.forEach((t) => (t.origen = origen)),
+                    ),
+                  )
+                }
+              >
+                Poner en todas
+              </button>
+            </div>
+          </div>
+          {b.grupos.map((g, gi) => (
+            <div className="g12-c-seccion" key={gi}>
+              <div className="g12-c-seccion-cab">
+                <h4>{g.nombre || `Grupo ${gi + 1}`}</h4>
+                <span>
+                  {g.tiendas.filter((t) => t.agendaTransferencia).length} de{" "}
+                  {n(g.tiendas.length, "tienda", "tiendas")} con agenda
+                </span>
+              </div>
+              <TablaFilas
+                filas={g.tiendas}
+                columnas={COL_TRANSFERENCIA}
+                pais={pais}
+                onCampo={(i, k, v) =>
+                  cambiar((c) => ((c.grupos[gi].tiendas[i][k] as string) = v))
+                }
+                onElegir={(i, col, o) =>
+                  col.tabla && onElegir(g.tiendas[i].codigo, col.tabla, o)
+                }
+                estado={est.transferencia}
+                vacio="Este grupo no tiene tiendas: añádelas en «Recepción»."
+              />
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ───────── Simulación: con qué se pide la fecha real, y dónde está cada tienda ───────── */
+function SeccionSimulacion({
+  b,
+  pais,
+  est,
+  cambiar,
+  irA,
+}: {
+  b: ConfiguracionSt;
+  pais: Pais;
+  est: Estados;
+  cambiar: Cambiar;
+  irA: (s: Seccion) => void;
+}) {
+  const tiendas = b.grupos.flatMap((g) => g.tiendas);
+  const sim = b.simulacion ?? {
+    almacen: "",
+    sku: "",
+    metodo: "RT",
+    servicio: "ST",
+    canal: "TVI",
+  };
+  const ctx: Record<string, string> = { ...sim, pais };
+  const ponerSim = (k: keyof typeof sim, v: string) =>
+    cambiar((c) => (c.simulacion = { ...sim, ...c.simulacion, [k]: v }));
+  const campoSim = (
+    k: keyof typeof sim,
+    et: string,
+    ayuda: string,
+    catalogo?: Catalogo,
+  ) => (
+    <div className="campo" key={k}>
+      <label>{et}</label>
+      <CampoSugerido
+        valor={sim[k] ?? ""}
+        onCambio={(v) =>
+          ponerSim(
+            k,
+            k === "almacen" || k === "sku"
+              ? v.replace(/\s/g, "")
+              : v.toUpperCase(),
+          )
+        }
+        catalogo={catalogo}
+        clave={k}
+        contexto={ctx}
+        placeholder={ayuda}
+        etiqueta={et}
+      />
+    </div>
+  );
+  return (
+    <div className="g12-seccion">
+      <header className="g12-seccion-cab">
+        <span className="g12-comp-marca" aria-hidden="true" />
+        <div className="g12-seccion-titulo">
+          <h2>Simulación</h2>
+          <p>
+            La fecha real de cada tienda: el simulador de Ripley, desde el
+            almacén, hasta el distrito de la tienda. Sin almacén ni SKU, el
+            reporte sale sin fecha real.
+          </p>
+        </div>
+        <div className="g12-comp-cuentas">
+          <span className="etiqueta neutra">
+            {tiendas.filter((t) => t.distrito).length} de {tiendas.length} con
+            distrito
+          </span>
+        </div>
+      </header>
+      <div className="g12-c-seccion">
+        <div className="g12-c-seccion-cab">
+          <h4>Con qué se simula</h4>
+          <span>El mismo para todas las tiendas.</span>
+        </div>
+        <div className="st-conf-general">
+          {campoSim(
+            "almacen",
+            "Almacén",
+            "10095",
+            CATALOGOS.simulacion!.almacen,
+          )}
+          {campoSim(
+            "sku",
+            "SKU",
+            "Con stock en el almacén",
+            CATALOGOS.simulacion!.sku,
+          )}
+          {campoSim("metodo", "Método", "RT", CATALOGOS.simulacion!.metodo)}
+          {campoSim("servicio", "Servicio", "ST")}
+          {campoSim("canal", "Canal", "TVI")}
+        </div>
+      </div>
+      {!tiendas.length ? (
+        <SinTiendas irA={irA} />
+      ) : (
+        b.grupos.map((g, gi) => (
+          <div className="g12-c-seccion" key={gi}>
+            <div className="g12-c-seccion-cab">
+              <h4>{g.nombre || `Grupo ${gi + 1}`}</h4>
+              <span>
+                Región, provincia y distrito del simulador. Con el código del
+                distrito (08314) no hace falta la región.
+              </span>
+            </div>
+            <TablaFilas
+              filas={g.tiendas}
+              columnas={COL_SIMULACION}
+              pais={pais}
+              onCampo={(i, k, v) =>
+                cambiar((c) => ((c.grupos[gi].tiendas[i][k] as string) = v))
+              }
+              estado={est.simulacion}
+              vacio="Este grupo no tiene tiendas: añádelas en «Recepción»."
+            />
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function SinTiendas({ irA }: { irA: (s: Seccion) => void }) {
+  return (
+    <div className="g12-c-seccion">
+      <p className="tenue">
+        Todavía no hay tiendas.{" "}
+        <button
+          type="button"
+          className="g12-enlace st-enlace"
+          onClick={() => irA("recepcion")}
+        >
+          Añádelas en «Recepción»
+        </button>
+        .
+      </p>
+    </div>
+  );
+}
+
+/* ───────── Picking RT y DT: aparte de las tiendas del ST, con sus propias tiendas ───────── */
+function SeccionPicking({
+  tabla,
+  b,
+  pais,
+  est,
+  cambiar,
+  onElegir,
+}: {
+  tabla: TablaPickingSt;
+  b: ConfiguracionSt;
+  pais: Pais;
+  est: Estados;
+  cambiar: Cambiar;
+  onElegir: Elegir;
+}) {
+  const lista = b[tabla] ?? [];
+  const nombre = NOMBRE_PICKING[tabla];
+  const servicio =
+    tabla === "pickingRt" ? "retiro en tienda (RT)" : "despacho (DT)";
+  // Los grupos que se sugieren: los del ST y los que ya usa este picking
+  const nombresGrupos = [
+    ...new Set(
+      [...b.grupos.map((g) => g.nombre), ...lista.map((t) => t.grupo)].filter(
+        Boolean,
+      ),
+    ),
+  ];
+  const columnas: Col<TiendaPickingSt>[] = [
+    {
+      clave: "grupo",
+      et: "Grupo",
+      ancho: 170,
+      ayuda: "Las tiendas del mismo grupo van juntas y con su total",
+      catalogo: {
+        cargar: async () => nombresGrupos.map((g) => ({ valor: g })),
+      },
+    },
+    {
+      clave: "codigo",
+      et: "Código",
+      req: true,
+      ancho: 100,
+      ayuda: "El almacén de la tienda en Ripley",
+      catalogo: OFICINAS,
+      cifras: true,
+    },
+    { clave: "nombre", et: "Nombre", req: true, ancho: 190 },
+    {
+      clave: "agenda",
+      et: `Agenda ${tabla === "pickingRt" ? "RT" : "DT"}`,
+      req: true,
+      ancho: 240,
+      ayuda: "Suele llamarse como la tienda",
+      catalogo: AGENDA_PICKING[tabla],
+      tabla,
+    },
+  ];
+  const tiendasSt = b.grupos.flatMap((g) =>
+    g.tiendas.map((t) => ({ grupo: g.nombre, t })),
+  );
+  const faltan = tiendasSt.filter(
+    ({ t }) => t.codigo && !lista.some((x) => x.codigo === t.codigo),
+  );
+  return (
+    <div className="g12-seccion">
+      <header className="g12-seccion-cab">
+        <span className="g12-comp-marca" aria-hidden="true" />
+        <div className="g12-seccion-titulo">
+          <h2>{nombre}</h2>
+          <p>
+            La capacidad de picking de {servicio} de cada tienda, de hoy en
+            adelante. Va aparte de las tiendas del ST: puede llevar otras
+            tiendas y otros grupos. Sin tiendas, la pestaña{" "}
+            {tabla === "pickingRt" ? "RT" : "DT"} sale vacía.
+          </p>
+        </div>
+        <div className="g12-comp-cuentas">
+          <span className="etiqueta neutra">
+            {n(lista.length, "tienda", "tiendas")}
+          </span>
         </div>
       </header>
       <div className="g12-c-seccion">
         <div className="g12-c-seccion-cab">
           <h4>Tiendas</h4>
           <span>
-            {g.tiendas.length} {g.tiendas.length === 1 ? "tienda" : "tiendas"}.
-            Región, provincia y distrito son los del simulador: con el código
-            del distrito (08314) no hace falta la región.
+            Escribe o busca la agenda como en los Atajos; la que eliges de la
+            lista guarda sus ids.
           </span>
         </div>
-        <div className="g12-desliza st-desliza">
-          <table className="g12-editor g12-items st-tiendas-tabla">
-            <thead>
-              <tr>
-                <th className="nu">#</th>
-                {COLUMNAS.map((c) => (
-                  <th
-                    key={c.clave}
-                    className={c.req ? "req" : ""}
-                    title={c.ayuda}
-                    style={{ minWidth: c.ancho }}
-                  >
-                    {c.et}
-                  </th>
-                ))}
-                <th title="Vacío: el del grupo">Desde</th>
-                <th title="Ids de Ripley: guardados, elegidos ahora (se guardan al guardar) o se buscan en la próxima actualización">
-                  Ids
-                </th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {g.tiendas.map((t, ti) => {
-                const ctx: Record<string, string> = {
-                  ...(t as unknown as Record<string, string>),
-                  pais,
-                };
-                return (
-                  <tr key={ti}>
-                    <td className="nu tenue">{ti + 1}</td>
-                    {COLUMNAS.map((c) => {
-                      const tabla = TABLA_DE[c.clave];
-                      return (
-                        <td key={c.clave}>
-                          <CampoSugerido
-                            valor={String(t[c.clave] ?? "")}
-                            onCambio={(v) =>
-                              enG(
-                                (x) =>
-                                  ((x.tiendas[ti][c.clave] as string) =
-                                    c.clave === "codigo" || c.clave === "origen"
-                                      ? v.replace(/\D/g, "")
-                                      : v),
-                              )
-                            }
-                            catalogo={CATALOGO_TIENDA[c.clave]}
-                            clave={c.clave}
-                            contexto={ctx}
-                            etiqueta={`${c.et} de ${t.nombre || `la tienda ${ti + 1}`}`}
-                            placeholder={c.req ? "" : "Opcional"}
-                            onElegir={
-                              tabla
-                                ? (o) => onElegir(t.codigo, tabla, o)
-                                : c.clave === "codigo"
-                                  ? (o) => {
-                                      if (!t.nombre && o.texto)
-                                        enG(
-                                          (x) =>
-                                            (x.tiendas[ti].nombre = o.texto!),
-                                        );
-                                    }
-                                  : undefined
-                            }
-                          />
-                        </td>
-                      );
-                    })}
-                    <td>
-                      <input
-                        className="g12-input mini"
-                        type="number"
-                        min={0}
-                        max={30}
-                        placeholder={`+${g.recepcionDesde ?? 1}`}
-                        title="Vacío: el del grupo"
-                        aria-label="Recepción desde"
-                        value={t.recepcionDesde ?? ""}
-                        onChange={(e) =>
-                          enG(
-                            (x) =>
-                              (x.tiendas[ti].recepcionDesde =
-                                e.target.value === ""
-                                  ? null
-                                  : Math.max(
-                                      0,
-                                      Math.min(30, Number(e.target.value)),
-                                    )),
-                          )
-                        }
-                      />
-                    </td>
-                    <td>
-                      <EstadoIds e={estados(t)} />
-                    </td>
-                    <td className="acciones">
-                      <button
-                        className="btn icono fantasma chico"
-                        disabled={ti === 0}
-                        aria-label="Subir"
-                        onClick={() => mover(ti, -1)}
-                        style={{ transform: "rotate(180deg)" }}
-                      >
-                        <Icono nombre="abajo" />
-                      </button>
-                      <button
-                        className="btn icono fantasma chico"
-                        disabled={ti === g.tiendas.length - 1}
-                        aria-label="Bajar"
-                        onClick={() => mover(ti, 1)}
-                      >
-                        <Icono nombre="abajo" />
-                      </button>
-                      <button
-                        className="btn icono fantasma chico quitar"
-                        aria-label={`Quitar ${t.nombre || "la tienda"}`}
-                        onClick={() => enG((x) => x.tiendas.splice(ti, 1))}
-                      >
-                        <Icono nombre="cerrar" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {!g.tiendas.length && (
-                <tr>
-                  <td colSpan={COLUMNAS.length + 4} className="vacio-celda">
-                    Sin tiendas: añade la primera.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <TablaFilas
+          filas={lista}
+          columnas={columnas}
+          pais={pais}
+          onCampo={(i, k, v) => cambiar((c) => (c[tabla][i][k] = v))}
+          onElegir={(i, col, o) => {
+            const t = lista[i];
+            if (col.tabla) onElegir(t.codigo, col.tabla, o);
+            else if (col.clave === "codigo" && !t.nombre && o.texto)
+              cambiar((c) => (c[tabla][i].nombre = o.texto!));
+          }}
+          estado={est.picking(tabla)}
+          mover={(i, d) => cambiar((c) => intercambiar(c[tabla], i, d))}
+          quitar={(i) => cambiar((c) => c[tabla].splice(i, 1))}
+          vacio="Sin tiendas: añádelas o trae las del ST."
+        />
+        <div className="st-picking-acciones">
+          <button
+            type="button"
+            className="btn fantasma chico g12-anadir"
+            disabled={lista.length >= 100}
+            onClick={() =>
+              cambiar((c) =>
+                c[tabla].push({
+                  grupo: c[tabla].at(-1)?.grupo ?? b.grupos[0]?.nombre ?? "",
+                  codigo: "",
+                  nombre: "",
+                  agenda: "",
+                }),
+              )
+            }
+          >
+            + Añadir tienda
+          </button>
+          {faltan.length > 0 && (
+            <button
+              type="button"
+              className="btn fantasma chico"
+              title="Añade las tiendas del ST que todavía no están, con su grupo. La agenda la eliges tú."
+              onClick={() =>
+                cambiar((c) =>
+                  c[tabla].push(
+                    ...faltan
+                      .slice(0, 100 - lista.length)
+                      .map(({ grupo, t }) => ({
+                        grupo,
+                        codigo: t.codigo,
+                        nombre: t.nombre,
+                        agenda: "",
+                      })),
+                  ),
+                )
+              }
+            >
+              Traer las tiendas del ST ({faltan.length})
+            </button>
+          )}
         </div>
-        <button
-          type="button"
-          className="btn fantasma chico g12-anadir"
-          disabled={g.tiendas.length >= 100}
-          onClick={() => enG((x) => x.tiendas.push(tiendaVacia()))}
-        >
-          + Añadir tienda
-        </button>
       </div>
     </div>
-  );
-}
-
-/** Un punto por cada cosa de la tienda: verde guardado, morado elegido ahora, ámbar se busca al actualizar */
-function EstadoIds({ e }: { e: Record<keyof IdsDeTiendaSt, EstadoId> }) {
-  const partes = (Object.keys(NOMBRE_ID) as (keyof IdsDeTiendaSt)[]).filter(
-    (k) => e[k],
-  );
-  const TEXTO: Record<string, string> = {
-    guardado: "guardados",
-    elegido: "elegidos (se guardan al guardar)",
-    consulta: "se buscan al actualizar",
-  };
-  const titulo = partes
-    .map((k) => `${NOMBRE_ID[k]}: ${TEXTO[e[k]!]}`)
-    .join("\n");
-  const listos = partes.filter((k) => e[k] !== "consulta").length;
-  return (
-    <span className="st-ids" title={titulo} aria-label={titulo}>
-      {partes.map((k) => (
-        <i key={k} className={e[k]!} />
-      ))}
-      <small>
-        {listos}/{partes.length}
-      </small>
-    </span>
   );
 }
 
