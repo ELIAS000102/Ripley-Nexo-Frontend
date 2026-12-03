@@ -7,15 +7,15 @@ import { Icono } from "../icono";
 import { useNotificar } from "../notas";
 import { usePreguntar } from "../preguntar";
 import { ApiError } from "@/lib/api/cliente";
-import { leadTime, type GrupoLt, type OplLt, type QueVersion, type TiendaLt, type VersionLt, type Vigencia } from "@/lib/api/rutas";
+import { leadTime, type EtapaLt, type GrupoLt, type OplLt, type QueVersion, type TiendaLt, type VersionLt, type Vigencia } from "@/lib/api/rutas";
 import { hoyIso } from "@/lib/fechas";
 import { limpiar } from "@/lib/formato";
-import { baseDe, CORTO_DIA, DIAS, dias, fechaLt, Lt, NOMBRE_DIA } from "./comun";
+import { baseDe, bloquesDe, claseEtapa, CORTO_DIA, DIAS, dias, esAntigua, ESTRUCTURA_ANTIGUA, ETAPA, fechaLt, Lt, NOMBRE_DIA } from "./comun";
 
 /*
  * Lo que tiene cargado un grupo: la base o un evento. Se elige la versión, se
- * ve como en el Excel (las matrices con su transferencia, intermedio y
- * recepción; las mallas con lo que pasa lo vendido cada día) y, al elegir una
+ * ve como en el Excel (las matrices con un bloque por etapa —picking,
+ * transferencia, recepción…—; las mallas con lo que pasa lo vendido cada día) y, al elegir una
  * tienda u OPL, su semana y las fechas para una venta. Desde aquí se descarga
  * la plantilla, se carga el Excel y, en un evento, se da su vigencia.
  */
@@ -29,7 +29,7 @@ export function VersionGrupo({ grupo }: { grupo: GrupoLt }) {
   const [que, setQue] = useState("");
   const [nuevoNombre, setNuevoNombre] = useState("");
   const [filtro, setFiltro] = useState("");
-  const [intermedio, setIntermedio] = useState(false);
+  const [otros, setOtros] = useState(false);
   const [elegido, setElegido] = useState<string | null>(null);
   const [cargaAbierta, setCargaAbierta] = useState(false);
   const [descargando, setDescargando] = useState<"" | "plantilla" | "cargada">("");
@@ -184,15 +184,15 @@ export function VersionGrupo({ grupo }: { grupo: GrupoLt }) {
                 <Icono nombre="buscar" />
                 <input placeholder={esMatriz ? "Buscar por código o tienda" : "Buscar por OPL o flujo"} value={filtro} onChange={(e) => setFiltro(e.target.value)} />
               </div>
-              {esMatriz && (
+              {esMatriz && etapasDeVersion(v).includes("otro") && (
                 <label className="lt-check">
-                  <input type="checkbox" checked={intermedio} onChange={(e) => setIntermedio(e.target.checked)} />
-                  Ver el bloque intermedio
+                  <input type="checkbox" checked={otros} onChange={(e) => setOtros(e.target.checked)} />
+                  {esAntigua(etapasDeVersion(v)) ? "Ver el bloque intermedio" : "Ver los bloques «Otro»"}
                 </label>
               )}
-              <span className="tenue lt-tabla-pista">{esMatriz ? "Pasa por una etiqueta para ver su pareja; pulsa una tienda para ver su semana." : "Cada celda: lead time y los días de tránsito (T), recojo (R) y despacho (D). Pulsa una fila para ver sus mallas."}</span>
+              <span className="tenue lt-tabla-pista">{esMatriz ? "Pasa por una etiqueta para ver su recorrido por las etapas; pulsa una tienda para ver su semana." : "Cada celda: lead time y los días de tránsito (T), recojo (R) y despacho (D). Pulsa una fila para ver sus mallas."}</span>
             </div>
-            {esMatriz ? <TablaMatriz v={v} filtro={filtro} intermedio={intermedio} elegido={elegido} onElegir={elegir} /> : <TablaMalla v={v} filtro={filtro} elegido={elegido} onElegir={elegir} />}
+            {esMatriz ? <TablaMatriz v={v} filtro={filtro} otros={otros} elegido={elegido} onElegir={elegir} /> : <TablaMalla v={v} filtro={filtro} elegido={elegido} onElegir={elegir} />}
           </div>
 
           {que && (
@@ -352,24 +352,49 @@ function Carga({ grupo, esEvento, nombreEvento, que, titulo, onCargado }: { grup
 
 /* ───────── Las tablas ───────── */
 
-/** Las etiquetas se comparan como en el backend: sin espacios de sobra ni mayúsculas; en la recepción, sin su «+N» */
-const clave = (s: string) => s.trim().replace(/\s+/g, " ").toUpperCase();
-const claveRecepcion = (s: string) => clave(s.replace(/\s*\+\s*\d+$/, ""));
+/** Las etiquetas de una celda («F/G/A+7»), como las compara el backend: sin su «+N», sin espacios de sobra ni mayúsculas */
+const etiquetas = (s: string) =>
+  s
+    .replace(/\s*\+\s*\d+$/, "")
+    .split("/")
+    .map((x) => x.trim().replace(/\s+/g, " ").toUpperCase())
+    .filter(Boolean);
 
-function TablaMatriz({ v, filtro, intermedio, elegido, onElegir }: { v: VersionLt; filtro: string; intermedio: boolean; elegido: string | null; onElegir: (c: string) => void }) {
-  const [par, setPar] = useState<{ codigo: string; etq: string } | null>(null);
+/** Con qué etapas se lee la versión: las de sus tiendas (las de una versión de antes pueden ser las de siempre) */
+const etapasDeVersion = (v: VersionLt): EtapaLt[] => v.tiendas?.[0]?.etapas ?? v.etapas ?? ESTRUCTURA_ANTIGUA;
+
+/** Los pasos de un día de venta después de la venta: los de cada etapa o, si el backend no los manda, transferencia y recepción */
+const pasosDe = (x: TiendaLt["ventas"][number]) =>
+  x.porEtapa?.length
+    ? x.porEtapa.filter((p) => p.etapa !== "venta")
+    : [
+        { etapa: "transferencia" as EtapaLt, dia: x.transfiere, dias: x.diasHastaTransferencia },
+        { etapa: "recepcion" as EtapaLt, dia: x.recepciona, dias: x.diasHastaRecepcion },
+      ];
+
+function TablaMatriz({ v, filtro, otros, elegido, onElegir }: { v: VersionLt; filtro: string; otros: boolean; elegido: string | null; onElegir: (c: string) => void }) {
+  const [marca, setMarca] = useState<{ codigo: string; etqs: string[] } | null>(null);
   const q = limpiar(filtro.trim());
   const tiendas = (v.tiendas ?? []).filter((t) => !q || t.codigo.includes(q) || limpiar(t.tienda).includes(q));
   if (!tiendas.length) return <p className="lt-sin">Ninguna tienda coincide con «{filtro}».</p>;
 
-  const celdas = (t: TiendaLt, bloque: "transferencia" | "intermedio" | "recepcion") =>
-    t[bloque].map((x, i) => {
-      if (!x) return <td key={`${bloque}${i}`} className={`lt-${bloque[0]}`} />;
-      const ignorada = bloque === "transferencia" && t.ignoradas.some((g) => g.dia === DIAS[i]);
-      const etq = bloque === "recepcion" ? claveRecepcion(x) : clave(x);
-      const enPar = par?.codigo === t.codigo && par.etq === etq;
+  const etapas = etapasDeVersion(v);
+  const antigua = esAntigua(etapas);
+  const visibles = etapas.map((e, i) => ({ e, i })).filter(({ e }) => otros || e !== "otro");
+  const conDesfase = !etapas.includes("despacho");
+  const deVenta = etapas.find((e) => e !== "otro");
+  const transfiere = etapas.indexOf("transferencia");
+  const titulo = (e: EtapaLt) => (antigua ? { transferencia: "Transferencia · día de venta", otro: "Intermedio", recepcion: "Recepción" }[e as "otro"] : `${ETAPA[e].nombre}${e === deVenta && e !== "venta" ? " · día de venta" : ""}`);
+
+  const celdas = (t: TiendaLt, e: EtapaLt, i: number) =>
+    (bloquesDe(t)[i] ?? []).map((x, d) => {
+      const clase = `${claseEtapa(e, antigua)}${d === 0 ? " lt-bloque-ini" : ""}`;
+      if (!x) return <td key={`${i}${d}`} className={clase} />;
+      const ignorada = i === transfiere && t.ignoradas.some((g) => g.dia === DIAS[d]);
+      const etqs = etiquetas(x);
+      const enCamino = marca?.codigo === t.codigo && etqs.some((k) => marca.etqs.includes(k));
       return (
-        <td key={`${bloque}${i}`} className={`lt-${bloque[0]}${ignorada ? " ignorada" : ""}${enPar ? " par" : ""}`} title={ignorada ? "Sin recepción: se ignora" : undefined} onMouseEnter={() => setPar({ codigo: t.codigo, etq })} onMouseLeave={() => setPar(null)}>
+        <td key={`${i}${d}`} className={`${clase}${ignorada ? " ignorada" : ""}${enCamino ? " par" : ""}`} title={ignorada ? "No llega a la recepción: se ignora" : undefined} onMouseEnter={() => setMarca({ codigo: t.codigo, etqs })} onMouseLeave={() => setMarca(null)}>
           {x}
         </td>
       );
@@ -380,41 +405,26 @@ function TablaMatriz({ v, filtro, intermedio, elegido, onElegir }: { v: VersionL
       <table className="lt-tabla lt-matriz">
         <thead>
           <tr>
-            <th colSpan={3} className="izq">
+            <th colSpan={conDesfase ? 3 : 2} className="izq">
               Tienda
             </th>
-            <th colSpan={7} className="lt-t">
-              Transferencia · día de venta
-            </th>
-            {intermedio && (
-              <th colSpan={7} className="lt-i">
-                Intermedio
+            {visibles.map(({ e, i }) => (
+              <th key={i} colSpan={7} className={`${claseEtapa(e, antigua)} lt-bloque-ini`}>
+                {titulo(e)}
               </th>
-            )}
-            <th colSpan={7} className="lt-r">
-              Recepción
-            </th>
+            ))}
           </tr>
           <tr>
             <th className="izq">Código</th>
             <th className="izq">Tienda</th>
-            <th>Desfase</th>
-            {DIAS.map((d) => (
-              <th key={`t${d}`} className="lt-t">
-                {d}
-              </th>
-            ))}
-            {intermedio &&
-              DIAS.map((d) => (
-                <th key={`i${d}`} className="lt-i">
+            {conDesfase && <th>Desfase</th>}
+            {visibles.map(({ e, i }) =>
+              DIAS.map((d, k) => (
+                <th key={`${i}${d}`} className={`${claseEtapa(e, antigua)}${k === 0 ? " lt-bloque-ini" : ""}`}>
                   {d}
                 </th>
-              ))}
-            {DIAS.map((d) => (
-              <th key={`r${d}`} className="lt-r">
-                {d}
-              </th>
-            ))}
+              )),
+            )}
           </tr>
         </thead>
         <tbody>
@@ -425,10 +435,8 @@ function TablaMatriz({ v, filtro, intermedio, elegido, onElegir }: { v: VersionL
                 {t.tienda}
                 {t.vigencia && <span className="lt-con-vig" title={`Vigencia ${fechaLt(t.vigencia.desde)} – ${fechaLt(t.vigencia.hasta)}`} />}
               </td>
-              <td>{t.desfase}</td>
-              {celdas(t, "transferencia")}
-              {intermedio && celdas(t, "intermedio")}
-              {celdas(t, "recepcion")}
+              {conDesfase && <td>{t.desfase}</td>}
+              {visibles.map(({ e, i }) => celdas(t, e, i))}
             </tr>
           ))}
         </tbody>
@@ -489,8 +497,21 @@ function TablaMalla({ v, filtro, elegido, onElegir }: { v: VersionLt; filtro: st
 
 /* ───────── El detalle de una tienda o una OPL ───────── */
 
+/** En la de siempre, los pasos conservan sus colores */
+const PASO_ANTIGUO: Partial<Record<EtapaLt, string>> = { transferencia: "t", recepcion: "r", despacho: "d" };
+
+/** Por qué una tienda no tiene semana: lo de siempre, o con los nombres de sus etapas */
+function sinVentas(etapas: EtapaLt[]) {
+  const cuentan = etapas.filter((e) => e !== "otro");
+  const t = etapas.indexOf("transferencia");
+  if (t >= 0 && etapas.indexOf("recepcion", t) > t) return "Esta tienda no tiene ningún día de transferencia con recepción.";
+  return `Ningún día de ${ETAPA[cuentan[0]].nombre.toLowerCase()} llega a ${ETAPA[cuentan[cuentan.length - 1]].nombre.toLowerCase()}.`;
+}
+
 function DetalleTienda({ t, grupo, que, onCerrar }: { t: TiendaLt; grupo: GrupoLt; que: QueVersion; onCerrar: () => void }) {
   if (!t) return null;
+  const etapas = t.etapas ?? ESTRUCTURA_ANTIGUA;
+  const antigua = esAntigua(etapas);
   return (
     <section className="bloque lt-detalle">
       <header className="lt-detalle-cab">
@@ -499,7 +520,7 @@ function DetalleTienda({ t, grupo, que, onCerrar }: { t: TiendaLt; grupo: GrupoL
             <span className="mono">{t.codigo}</span> · {t.tienda}
           </h3>
           <small>
-            Desfase {dias(t.desfase)}. Lead time en días naturales, de la venta al despacho.
+            {etapas.includes("despacho") ? "" : `Desfase ${dias(t.desfase)}. `}Lead time en días naturales, de la venta al despacho; «+N», los días desde la venta.
           </small>
         </div>
         <button type="button" className="btn icono fantasma chico" onClick={onCerrar} aria-label="Cerrar">
@@ -508,32 +529,35 @@ function DetalleTienda({ t, grupo, que, onCerrar }: { t: TiendaLt; grupo: GrupoL
       </header>
       {t.ventas.length ? (
         <div className="lt-semana">
-          {t.ventas.map((x, i) => (
-            <div key={x.venta} className="lt-dia" style={{ ["--i" as string]: i }}>
-              <b>Vende {NOMBRE_DIA[x.venta].toLowerCase()}</b>
-              <ol className="lt-pasos">
-                <li className="t">
-                  <span>Transfiere</span>
-                  <b>
-                    {CORTO_DIA[x.transfiere]}
-                    {x.diasHastaTransferencia ? <small> +{x.diasHastaTransferencia}</small> : null}
-                  </b>
-                </li>
-                <li className="r">
-                  <span>Recepciona</span>
-                  <b>{CORTO_DIA[x.recepciona]}</b>
-                </li>
-                <li className="d">
-                  <span>Despacha</span>
-                  <b>{CORTO_DIA[x.despacha]}</b>
-                </li>
-              </ol>
-              <Lt n={x.diasHastaDespacho} />
-            </div>
-          ))}
+          {t.ventas.map((x, i) => {
+            const pasos = pasosDe(x);
+            return (
+              <div key={x.venta} className="lt-dia" style={{ ["--i" as string]: i }}>
+                <b>Vende {NOMBRE_DIA[x.venta].toLowerCase()}</b>
+                <ol className="lt-pasos">
+                  {pasos.map((p, k) => (
+                    <li key={k} className={antigua ? (PASO_ANTIGUO[p.etapa] ?? "") : `p-${p.etapa}`}>
+                      <span>{ETAPA[p.etapa].verbo}</span>
+                      <b>
+                        {CORTO_DIA[p.dia]}
+                        {p.dias ? <small> +{p.dias}</small> : null}
+                      </b>
+                    </li>
+                  ))}
+                  {!pasos.some((p) => p.etapa === "despacho") && (
+                    <li className="d">
+                      <span>Despacha</span>
+                      <b>{CORTO_DIA[x.despacha]}</b>
+                    </li>
+                  )}
+                </ol>
+                <Lt n={x.diasHastaDespacho} />
+              </div>
+            );
+          })}
         </div>
       ) : (
-        <p className="tenue">Esta tienda no tiene ningún día de transferencia con recepción.</p>
+        <p className="tenue">{sinVentas(etapas)}</p>
       )}
       {t.ignoradas.length > 0 && <p className="lt-ignoradas">Se ignoran (sin recepción): {t.ignoradas.map((g) => `${NOMBRE_DIA[g.dia]} ${g.etiqueta}`).join(", ")}.</p>}
       {t.ventas.length > 0 && <CalcularCodigo grupo={grupo} que={que} codigos={[{ valor: t.codigo, texto: t.tienda }]} esMatriz />}
@@ -619,7 +643,9 @@ function CalcularCodigo({ grupo, que, codigos, inicial, esMatriz }: { grupo: Gru
   const r = useQuery({ queryKey: ["lt-codigo", grupo.id, JSON.stringify(que), codigo, fecha], queryFn: () => leadTime.calcularCodigo(grupo.id, codigo, fecha, que), enabled: !!fecha });
   const d = r.data;
   const pasos = d
-    ? esMatriz
+    ? esMatriz && d.porEtapa?.length
+      ? [["Vende", d.venta], ...d.porEtapa.filter((p) => p.etapa !== "venta").map((p) => [ETAPA[p.etapa].verbo, p.fecha]), ...(d.porEtapa.some((p) => p.etapa === "despacho") ? [] : [["Despacha", d.despacho]])]
+      : esMatriz
       ? [
           ["Vende", d.venta],
           ["Transfiere", d.transferencia],
@@ -655,9 +681,9 @@ function CalcularCodigo({ grupo, que, codigos, inicial, esMatriz }: { grupo: Gru
         ) : (
           <>
             <ol className="lt-recorrido">
-              {pasos.map(([k, f]) => (
-                <li key={String(k)}>
-                  <small>{k}</small>
+              {pasos.map(([k, f], i) => (
+                <li key={i}>
+                  <small>{String(k)}</small>
                   <b>{fechaLt(f as string)}</b>
                 </li>
               ))}

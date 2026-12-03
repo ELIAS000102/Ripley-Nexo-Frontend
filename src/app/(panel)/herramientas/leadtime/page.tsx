@@ -2,15 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Segmento, SelectorFecha } from "@/componentes/controles";
+import { Desplegable, Segmento, SelectorFecha } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
-import { baseDe, dias, esBase, fechaLt, Lt, tono } from "@/componentes/leadtime/comun";
+import { baseDe, dias, esBase, ESTRUCTURA_ANTIGUA, ESTRUCTURAS, ETAPA, fechaLt, Lt, textoEstructura, TIPOS_ETAPA, tono } from "@/componentes/leadtime/comun";
 import { Aviso, VersionGrupo } from "@/componentes/leadtime/version";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
 import { usePais } from "@/hooks/use-pais";
-import { leadTime, type GrupoLt, type TipoGrupoLt } from "@/lib/api/rutas";
+import { leadTime, type EtapaLt, type GrupoLt, type TipoGrupoLt } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { hoyIso } from "@/lib/fechas";
 import { limpiar } from "@/lib/formato";
@@ -170,6 +170,7 @@ function LeadTime({ pais }: { pais: Pais }) {
                     <span className={`lt-modo ${elegido.tipo}`}>{TIPO[elegido.tipo].etiqueta}</span>
                   </div>
                   {elegido.descripcion && <p>{elegido.descripcion}</p>}
+                  {elegido.tipo === "matriz" && <small className="lt-estructura">{textoEstructura(elegido.etapas)}</small>}
                   <div className="lt-chips">
                     {elegido.base ? (
                       <span className="lt-chip base">
@@ -222,7 +223,7 @@ function CalculoGrupo({ grupo }: { grupo: GrupoLt }) {
   const [filtro, setFiltro] = useState("");
   const r = useQuery({ queryKey: ["lt-calculo", grupo.id, fecha], queryFn: () => leadTime.leadTime(grupo.id, fecha), enabled: !!fecha });
   const esMatriz = grupo.tipo === "matriz";
-  const filas = r.data?.filas ?? [];
+  const filas = useMemo(() => r.data?.filas ?? [], [r.data]);
   const q = limpiar(filtro.trim());
   const vistas = filas.filter((x) => !q || limpiar(`${x.codigo} ${x.nombre ?? ""} ${x.opl ?? ""} ${x.servicio ?? ""}`).includes(q));
   // Cuántos códigos se despachan en cada número de días: la forma del grupo de un vistazo
@@ -233,6 +234,15 @@ function CalculoGrupo({ grupo }: { grupo: GrupoLt }) {
   }, [filas]);
   const mayor = Math.max(1, ...reparto.map(([, n]) => n));
   const s = r.data?.resumen;
+  // Matrices: una columna por etapa que traen las filas (la venta es la fecha elegida); mallas: tránsito y recojo
+  const columnas = useMemo(() => {
+    if (!esMatriz) return [] as EtapaLt[];
+    const vistas = new Set<EtapaLt>();
+    for (const x of filas) for (const p of x.porEtapa ?? []) if (p.etapa !== "venta") vistas.add(p.etapa);
+    return vistas.size ? [...vistas] : (["transferencia", "recepcion"] as EtapaLt[]);
+  }, [filas, esMatriz]);
+  const conDespacho = columnas.includes("despacho");
+  const fechaDeEtapa = (x: (typeof filas)[number], e: EtapaLt) => x.porEtapa?.find((p) => p.etapa === e)?.fecha ?? (e === "transferencia" ? x.transferencia : e === "recepcion" ? x.recepcion : null);
 
   return (
     <div className="lt-calculo">
@@ -293,9 +303,15 @@ function CalculoGrupo({ grupo }: { grupo: GrupoLt }) {
                   <th className="izq">{esMatriz ? "Código" : "OPL"}</th>
                   <th className="izq">{esMatriz ? "Tienda" : "Flujo"}</th>
                   <th className="izq">Con</th>
-                  <th>{esMatriz ? "Transfiere" : "Tránsito"}</th>
-                  <th>{esMatriz ? "Recepciona" : "Recojo"}</th>
-                  <th>Despacha</th>
+                  {esMatriz ? (
+                    columnas.map((e) => <th key={e}>{ETAPA[e].verbo}</th>)
+                  ) : (
+                    <>
+                      <th>Tránsito</th>
+                      <th>Recojo</th>
+                    </>
+                  )}
+                  {!conDespacho && <th>Despacha</th>}
                   <th>Lead time</th>
                 </tr>
               </thead>
@@ -305,7 +321,7 @@ function CalculoGrupo({ grupo }: { grupo: GrupoLt }) {
                     <td className="izq mono">{esMatriz ? x.codigo : (x.opl ?? x.codigo)}</td>
                     <td className="izq">{esMatriz ? (x.nombre ?? "—") : <span className="lt-flujo">{x.servicio ?? "—"}</span>}</td>
                     {x.error ? (
-                      <td className="izq lt-error" colSpan={5}>
+                      <td className="izq lt-error" colSpan={(esMatriz ? columnas.length : 2) + (conDespacho ? 0 : 1) + 2}>
                         {x.error}
                       </td>
                     ) : (
@@ -313,11 +329,19 @@ function CalculoGrupo({ grupo }: { grupo: GrupoLt }) {
                         <td className="izq">
                           <span className={`lt-con ${esBase(x.usada) ? "base" : "evento"}`}>{esBase(x.usada) ? `${x.usada} (base)` : `Evento ${x.usada}`}</span>
                         </td>
-                        <td>{fechaLt(esMatriz ? x.transferencia : x.transito)}</td>
-                        <td>{fechaLt(esMatriz ? x.recepcion : x.recojo)}</td>
-                        <td>
-                          <b>{fechaLt(x.despacho)}</b>
-                        </td>
+                        {esMatriz ? (
+                          columnas.map((e) => <td key={e}>{e === "despacho" ? <b>{fechaLt(x.despacho)}</b> : fechaLt(fechaDeEtapa(x, e))}</td>)
+                        ) : (
+                          <>
+                            <td>{fechaLt(x.transito)}</td>
+                            <td>{fechaLt(x.recojo)}</td>
+                          </>
+                        )}
+                        {!conDespacho && (
+                          <td>
+                            <b>{fechaLt(x.despacho)}</b>
+                          </td>
+                        )}
                         <td>{typeof x.diasHastaDespacho === "number" ? <Lt n={x.diasHastaDespacho} /> : "—"}</td>
                       </>
                     )}
@@ -339,18 +363,22 @@ function FormGrupo({ pais, grupo, onCancelar, onGuardado }: { pais: Pais; grupo:
   const [nombre, setNombre] = useState(grupo?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(grupo?.descripcion ?? "");
   const [tipo, setTipo] = useState<TipoGrupoLt>(grupo?.tipo ?? "malla");
+  const [etapas, setEtapas] = useState<EtapaLt[] | null>(grupo?.etapas?.length ? grupo.etapas : null);
+  const [aMedida, setAMedida] = useState(() => !!grupo?.etapas?.length && !ESTRUCTURAS.some((e) => e.etapas?.join() === grupo.etapas!.join()));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Con algo cargado, el tipo ya no cambia: lo cargado es de ese tipo
   const tipoFijo = !!(grupo && (grupo.base || grupo.eventos.length));
+  const cambiaEstructura = (etapas ?? []).join() !== (grupo?.etapas ?? []).join();
 
   const guardar = async () => {
     const n = nombre.trim();
     if (!n) return setError("Ponle nombre al grupo.");
+    if (tipo === "matriz" && etapas && etapas.filter((e) => e !== "otro").length < 2) return setError("La estructura necesita al menos dos etapas que cuenten (las «Otro» no cuentan).");
     setError(null);
     setGuardando(true);
     try {
-      const cuerpo = { nombre: n, descripcion: descripcion.trim(), tipo };
+      const cuerpo = { nombre: n, descripcion: descripcion.trim(), tipo, ...(tipo === "matriz" ? { etapas } : {}) };
       onGuardado(grupo ? await leadTime.editar(grupo.id, cuerpo) : await leadTime.crear(pais, cuerpo));
     } catch (e) {
       setError((e as Error).message);
@@ -377,12 +405,53 @@ function FormGrupo({ pais, grupo, onCancelar, onGuardado }: { pais: Pais; grupo:
           {(["malla", "matriz"] as const).map((t) => (
             <button key={t} type="button" role="radio" aria-checked={tipo === t} disabled={tipoFijo && tipo !== t} className="lt-tipo-op" onClick={() => setTipo(t)}>
               <b>{t === "malla" ? "Mallas" : "Matrices"}</b>
-              <small>{t === "malla" ? "Una por OPL y flujo: qué día va en tránsito y qué día se despacha lo vendido cada día." : "Por tienda: transferencia, intermedio y recepción de cada día de venta."}</small>
+              <small>{t === "malla" ? "Una por OPL y flujo: qué día va en tránsito y qué día se despacha lo vendido cada día." : "Por tienda: un bloque de siete días por etapa (picking, transferencia, recepción…)."}</small>
             </button>
           ))}
         </div>
         {tipoFijo && <small className="tenue">El grupo ya tiene cargas: el tipo no se puede cambiar.</small>}
       </div>
+      {tipo === "matriz" && (
+        <div className="campo">
+          <label>Estructura de la matriz</label>
+          <div className="lt-tipos lt-estructuras" role="radiogroup">
+            {ESTRUCTURAS.map((e) => (
+              <button
+                key={e.clave}
+                type="button"
+                role="radio"
+                aria-checked={!aMedida && (etapas ?? []).join() === (e.etapas ?? []).join()}
+                className="lt-tipo-op"
+                onClick={() => {
+                  setEtapas(e.etapas);
+                  setAMedida(false);
+                }}
+              >
+                <b>{e.titulo}</b>
+                <small>{e.detalle}</small>
+              </button>
+            ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={aMedida}
+              className="lt-tipo-op"
+              onClick={() => {
+                setAMedida(true);
+                setEtapas((x) => x ?? [...ESTRUCTURA_ANTIGUA]);
+              }}
+            >
+              <b>A medida</b>
+              <small>Elige cada bloque en el orden del Excel, hasta seis.</small>
+            </button>
+          </div>
+          {aMedida && etapas && <EditorEtapas etapas={etapas} onCambio={setEtapas} />}
+          <small className="tenue">
+            {textoEstructura(etapas)}. La misma columna en dos etapas seguidas es el mismo día; la semana siguiente se escribe «+7».
+            {grupo && tipoFijo && cambiaEstructura ? " Vale para las próximas cargas y para las versiones cargadas antes de elegir estructura; las que ya se cargaron con una se siguen leyendo con la suya." : ""}
+          </small>
+        </div>
+      )}
       <div className="campo">
         <label htmlFor="lt-f-desc">
           Descripción <span className="tenue">(opcional)</span>
@@ -400,5 +469,31 @@ function FormGrupo({ pais, grupo, onCancelar, onGuardado }: { pais: Pais; grupo:
         </button>
       </footer>
     </div>
+  );
+}
+
+/** Una estructura a medida: cada bloque con su etapa, en el orden del Excel */
+function EditorEtapas({ etapas, onCambio }: { etapas: EtapaLt[]; onCambio: (e: EtapaLt[]) => void }) {
+  const opciones = TIPOS_ETAPA.map((t) => ({ valor: t, texto: ETAPA[t].nombre }));
+  return (
+    <ol className="lt-editor-etapas">
+      {etapas.map((e, i) => (
+        <li key={i}>
+          <small>Bloque {i + 1}</small>
+          <Desplegable valor={e} opciones={opciones} onCambio={(x) => onCambio(etapas.map((y, k) => (k === i ? (x as EtapaLt) : y)))} ancho={150} />
+          <button type="button" className="btn icono fantasma chico" disabled={etapas.length <= 2} title="Quitar este bloque" onClick={() => onCambio(etapas.filter((_, k) => k !== i))}>
+            <Icono nombre="cerrar" />
+          </button>
+        </li>
+      ))}
+      {etapas.length < 6 && (
+        <li>
+          <button type="button" className="btn secundario chico" onClick={() => onCambio([...etapas, "despacho"])}>
+            <Icono nombre="mas" />
+            Bloque
+          </button>
+        </li>
+      )}
+    </ol>
   );
 }

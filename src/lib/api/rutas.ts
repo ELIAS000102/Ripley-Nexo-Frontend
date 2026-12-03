@@ -1054,6 +1054,14 @@ export const atajos = {
 
 export type TipoGrupoLt = "matriz" | "malla";
 export type DiaLt = "L" | "M" | "W" | "J" | "V" | "S" | "D";
+/** Las etapas de una matriz; «otro» es un bloque que se guarda y no cuenta */
+export type EtapaLt = "venta" | "picking" | "transferencia" | "recepcion" | "despacho" | "otro";
+/** Una etapa de un día de venta: su día y los días desde la venta */
+export interface TramoLt {
+  etapa: EtapaLt;
+  dia: DiaLt;
+  dias: number;
+}
 export interface EventoLt {
   nombre: string;
   cargadoEn?: string;
@@ -1069,6 +1077,8 @@ export interface GrupoLt {
   nombre: string;
   descripcion: string | null;
   tipo: TipoGrupoLt;
+  /** Solo matrices: sus etapas en orden; `null` (o sin venir) es la de siempre */
+  etapas?: EtapaLt[] | null;
   base: { nombre: string; cargadoEn: string; archivo: string | null; codigos: number } | null;
   eventos: EventoLt[];
   aviso?: string;
@@ -1082,10 +1092,15 @@ export interface TiendaLt {
   codigo: string;
   tienda: string;
   desfase: number;
+  /** Los tres bloques de una estructura de tres etapas, por su posición */
   transferencia: (string | null)[];
   intermedio: (string | null)[];
   recepcion: (string | null)[];
-  ventas: { venta: DiaLt; transfiere: DiaLt; etiqueta: string; recepciona: DiaLt; despacha: DiaLt; diasHastaTransferencia: number; diasHastaRecepcion: number; diasHastaDespacho: number }[];
+  /** Con más o menos de tres etapas: siete celdas por etapa */
+  celdas?: (string | null)[][];
+  /** Las etapas con las que se interpretó */
+  etapas?: EtapaLt[];
+  ventas: { venta: DiaLt; transfiere: DiaLt; etiqueta: string; recepciona: DiaLt; despacha: DiaLt; diasHastaTransferencia: number; diasHastaRecepcion: number; diasHastaDespacho: number; porEtapa?: TramoLt[] }[];
   ignoradas: { dia: DiaLt; etiqueta: string }[];
   vigencia?: Vigencia | null;
 }
@@ -1105,6 +1120,8 @@ export interface VersionLt {
   cargadoPor: string | null;
   archivo: string | null;
   avisos?: string[];
+  /** Solo matrices con estructura: las etapas con las que se lee */
+  etapas?: EtapaLt[];
   tiendas?: TiendaLt[];
   opls?: OplLt[];
 }
@@ -1114,25 +1131,34 @@ export interface FilaLeadTime {
   opl?: string;
   servicio?: string;
   usada?: string;
-  transferencia?: string;
-  recepcion?: string;
+  transferencia?: string | null;
+  recepcion?: string | null;
+  /** En las matrices: la fecha de cada etapa que cuenta */
+  porEtapa?: { etapa: EtapaLt; dia: DiaLt; fecha: string }[];
   transito?: string | null;
   recojo?: string | null;
   despacho?: string;
   diasHastaDespacho?: number;
   error?: string;
 }
+/** Lo que se manda al crear o editar un grupo; `etapas` solo en matrices (`null`: la de siempre) */
+export interface CuerpoGrupoLt {
+  nombre: string;
+  descripcion: string;
+  tipo: TipoGrupoLt;
+  etapas?: EtapaLt[] | null;
+}
 /** Qué versión se mira: la base (sin nada) o un evento por su nombre */
 export type QueVersion = { tipo: "evento"; nombre: string } | Record<string, never>;
 
 export const leadTime = {
   grupos: (pais: Pais) => api.get<{ pais: string; base: string; grupos: GrupoLt[] }>("/grupos-leadtime", { pais }),
-  crear: (pais: Pais, g: { nombre: string; descripcion: string; tipo: TipoGrupoLt }) => api.post<GrupoLt>("/grupos-leadtime", g, { params: { pais } }),
-  editar: (id: string, g: { nombre: string; descripcion: string; tipo: TipoGrupoLt }) => api.put<GrupoLt>(`/grupos-leadtime/${id}`, g),
+  crear: (pais: Pais, g: CuerpoGrupoLt) => api.post<GrupoLt>("/grupos-leadtime", g, { params: { pais } }),
+  editar: (id: string, g: CuerpoGrupoLt) => api.put<GrupoLt>(`/grupos-leadtime/${id}`, g),
   borrar: (id: string) => api.delete<{ id: string; borrado: true }>(`/grupos-leadtime/${id}`),
   eventos: (id: string) => api.get<EventoLt[]>(`/grupos-leadtime/${id}/eventos`),
   version: (id: string, que: QueVersion) => api.get<{ malla: VersionLt | null }>(`/grupos-leadtime/${id}/version`, que),
-  calcularCodigo: (id: string, codigo: string, fecha: string, que: QueVersion) => api.get<Record<string, string | number | null>>(`/grupos-leadtime/${id}/calcular`, { codigo, fecha, ...que }),
+  calcularCodigo: (id: string, codigo: string, fecha: string, que: QueVersion) => api.get<Record<string, unknown> & { porEtapa?: FilaLeadTime["porEtapa"] }>(`/grupos-leadtime/${id}/calcular`, { codigo, fecha, ...que }),
   leadTime: (id: string, fecha: string) => api.get<{ fecha: string; filas: FilaLeadTime[]; resumen: { calculados: number; minimo: number | null; maximo: number | null } }>(`/grupos-leadtime/${id}/lead-time`, { fecha }),
   guardarVigencias: (id: string, nombre: string, vigencias: ({ codigo: string } & Vigencia)[]) => api.put<unknown>(`/grupos-leadtime/${id}/vigencias`, { vigencias }, { params: { nombre } }),
   retirarEvento: (id: string, nombre: string) => api.delete<unknown>(`/grupos-leadtime/${id}/eventos`, { nombre }),
