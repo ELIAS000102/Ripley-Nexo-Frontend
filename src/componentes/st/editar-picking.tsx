@@ -9,6 +9,7 @@ import { usePreguntar } from "@/componentes/preguntar";
 import { ddmm, diaSemana, filtrar } from "@/componentes/st/vistas";
 import {
   reporteSt,
+  type ActualizacionSt,
   type CambioPickingSt,
   type DiaSt,
   type ReporteSt,
@@ -57,12 +58,18 @@ export function useMenuPicking({
   tabla,
   r,
   filtro,
+  ocupado,
+  yo,
 }: {
   pais: Pais;
   /** null fuera de RT y DT: sin menú */
   tabla: TablaPickingSt | null;
   r: ReporteSt | null;
   filtro: string;
+  /** Lo que está en curso en el país (una actualización o un cambio): mientras tanto no se cambia nada */
+  ocupado: ActualizacionSt | null;
+  /** El correo de quien mira: lo suyo se dice «Estás…» */
+  yo: string | null;
 }) {
   const notificar = useNotificar();
   const preguntar = usePreguntar();
@@ -74,6 +81,7 @@ export function useMenuPicking({
   // El formulario del asignado también activa el día (uno en negativo, que Ripley no enciende así)
   const [yActivar, setYActivar] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const bloqueado = guardando || !!ocupado;
 
   const editando = asignado !== null;
   const cerrar = () => {
@@ -134,34 +142,15 @@ export function useMenuPicking({
         }
       : undefined;
 
-  /** Manda los cambios y cuenta cómo salieron */
-  const enviar = async (cambios: CambioPickingSt[], hecho: string) => {
+  /**
+   * Manda los cambios. Los hace el servidor en segundo plano, como una
+   * actualización: el progreso se ve arriba y, al terminar, avisa cómo salió.
+   */
+  const enviar = async (cambios: CambioPickingSt[]) => {
     if (!tabla) return;
     setGuardando(true);
     try {
-      const x = await reporteSt.editarPicking(pais, tabla, cambios);
-      const fallas = x.resultados.filter((y) => !y.ok);
-      if (x.cambiados)
-        notificar(
-          hecho,
-          fallas.length
-            ? `${x.cambiados} de ${x.resultados.length} tiendas cambiadas en Ripley.`
-            : x.cambiados > 1
-              ? `Cambiado en Ripley en ${x.cambiados} tiendas.`
-              : "Cambiado en Ripley.",
-          fallas.length ? "alerta" : "bien",
-        );
-      if (fallas.length)
-        notificar(
-          fallas.length === 1
-            ? "Un día no se cambió"
-            : `${fallas.length} días no se cambiaron`,
-          fallas
-            .slice(0, 3)
-            .map((f) => `${f.codigo}: ${f.error}`)
-            .join(" · ") + (fallas.length > 3 ? " …" : ""),
-          "mal",
-        );
+      await reporteSt.editarPicking(pais, tabla, cambios);
       cerrar();
       await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
     } catch (e) {
@@ -211,12 +200,6 @@ export function useMenuPicking({
       ))
     )
       return;
-    if (tocan.length > 1)
-      notificar(
-        `${activar ? "Activando" : "Desactivando"} el ${nombreDia(o.fecha)}…`,
-        `${tocan.length} tiendas en Ripley; puede tardar un poco.`,
-        "primario",
-      );
     await enviar(
       tocan.map((t) =>
         activar && enNegativo(t.dia!)
@@ -228,7 +211,6 @@ export function useMenuPicking({
             }
           : { codigo: t.codigo, fecha: o.fecha, activa: activar },
       ),
-      `${nombreDia(o.fecha)} ${activar ? "activado" : "desactivado"}`,
     );
   };
 
@@ -279,7 +261,7 @@ export function useMenuPicking({
                 type="button"
                 role="menuitem"
                 className="item"
-                disabled={guardando}
+                disabled={bloqueado}
                 onClick={() => {
                   setYActivar(false);
                   setAsignado(String(obj.dia!.asignado));
@@ -296,20 +278,15 @@ export function useMenuPicking({
                 className="st-mp-form"
                 onSubmit={(ev) => {
                   ev.preventDefault();
-                  if (!valido || guardando) return;
-                  void enviar(
-                    [
-                      {
-                        codigo: obj.codigo,
-                        fecha: obj.fecha,
-                        asignado: n,
-                        ...(yActivar ? { activa: true } : {}),
-                      },
-                    ],
-                    yActivar
-                      ? `${obj.codigo} activado el ${nombreDia(obj.fecha)} con ${nf(n)} de asignado`
-                      : `Asignado de ${obj.codigo} el ${nombreDia(obj.fecha)}: ${nf(n)}`,
-                  );
+                  if (!valido || bloqueado) return;
+                  void enviar([
+                    {
+                      codigo: obj.codigo,
+                      fecha: obj.fecha,
+                      asignado: n,
+                      ...(yActivar ? { activa: true } : {}),
+                    },
+                  ]);
                 }}
               >
                 <label htmlFor="st-mp-asignado">
@@ -332,7 +309,7 @@ export function useMenuPicking({
                     className="btn primario chico"
                     disabled={
                       !valido ||
-                      guardando ||
+                      bloqueado ||
                       (!yActivar && n === obj.dia.asignado)
                     }
                   >
@@ -364,7 +341,7 @@ export function useMenuPicking({
                 type="button"
                 role="menuitem"
                 className="item"
-                disabled={guardando}
+                disabled={bloqueado}
                 onClick={() => {
                   // En negativo, antes hay que subir el asignado: se abre el formulario
                   if (!obj.dia!.activa && enNegativo(obj.dia!)) {
@@ -372,16 +349,13 @@ export function useMenuPicking({
                     setAsignado(String(obj.dia!.utilizado));
                     return;
                   }
-                  void enviar(
-                    [
-                      {
-                        codigo: obj.codigo,
-                        fecha: obj.fecha,
-                        activa: !obj.dia!.activa,
-                      },
-                    ],
-                    `${obj.codigo} ${obj.dia!.activa ? "desactivado" : "activado"} el ${nombreDia(obj.fecha)}`,
-                  );
+                  void enviar([
+                    {
+                      codigo: obj.codigo,
+                      fecha: obj.fecha,
+                      activa: !obj.dia!.activa,
+                    },
+                  ]);
                 }}
               >
                 <Icono nombre={obj.dia.activa ? "quitar" : "check"} />
@@ -391,7 +365,7 @@ export function useMenuPicking({
                   </b>
                   <small>
                     {guardando
-                      ? "Guardando en Ripley…"
+                      ? "Mandando a Ripley…"
                       : obj.dia.activa
                         ? "Deja de tomar pedidos ese día"
                         : enNegativo(obj.dia)
@@ -438,7 +412,7 @@ export function useMenuPicking({
               type="button"
               role="menuitem"
               className="item"
-              disabled={!cerradas.length || guardando}
+              disabled={!cerradas.length || bloqueado}
               onClick={() => void cambiarTodas(obj, true)}
             >
               <Icono nombre="check" />
@@ -459,7 +433,7 @@ export function useMenuPicking({
               type="button"
               role="menuitem"
               className="item"
-              disabled={!activas || guardando}
+              disabled={!activas || bloqueado}
               onClick={() => void cambiarTodas(obj, false)}
             >
               <Icono nombre="quitar" />
@@ -496,6 +470,12 @@ export function useMenuPicking({
         className="menu-flotante st-menu-picking"
         onKeyDown={(ev) => navegarConFlechas(ev, ".item")}
       >
+        {ocupado && obj && (
+          <p className="st-mp-ocupado" role="status">
+            <span className="giro-chico" aria-hidden="true" />
+            {`${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: espera a que termine.`}
+          </p>
+        )}
         {contenido}
       </div>
     </Flotante>

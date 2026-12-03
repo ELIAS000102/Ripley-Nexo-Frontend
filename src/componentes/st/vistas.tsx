@@ -21,6 +21,7 @@ import type {
 } from "@/lib/api/rutas";
 import { deIso, limpiar, nf } from "@/lib/formato";
 import { escala } from "@/lib/escala";
+import { useArrastreLateral } from "@/hooks/use-arrastre-lateral";
 import type { MenuPickingSt } from "@/componentes/st/editar-picking";
 
 /*
@@ -388,6 +389,9 @@ export function VistaDetallada({
   menu?: MenuPickingSt;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
+  // Con muchos días, la tabla se arrastra hacia los lados con el mouse
+  const zona = useRef<HTMLDivElement>(null);
+  const arrastre = useArrastreLateral(zona);
   const fechas = r.parametros.fechas;
   const cerrados = ocultarCerrados ? diasCerrados(r, vista) : null;
   const indices = fechas.map((_, i) => i).filter((i) => !cerrados?.has(i));
@@ -398,7 +402,12 @@ export function VistaDetallada({
   const fallos = simulacionesFallidas(r);
   return (
     <div className="st-det-caja" ref={caja} onMouseLeave={ocultar}>
-      <div className="st-det-scroll" onScroll={ocultar}>
+      <div
+        ref={zona}
+        className="st-det-scroll st-arrastre"
+        onScroll={ocultar}
+        {...arrastre}
+      >
         <table className={`st-det${menu ? " st-editable" : ""}`}>
           <thead>
             <tr>
@@ -540,6 +549,8 @@ export function TablaResumen({
   menu?: MenuPickingSt;
 }) {
   const { caja, punto, mostrar, ocultar } = useDetalle();
+  const zona = useRef<HTMLDivElement>(null);
+  const arrastre = useArrastreLateral(zona);
   const todas = r.grupos.flatMap((g) => g.tiendas);
   const fallos = simulacionesFallidas(r);
   const esRecepcion = tabla === "recepcion";
@@ -624,7 +635,12 @@ export function TablaResumen({
 
   return (
     <div className="st-res-caja" ref={caja} onMouseLeave={ocultar}>
-      <div className="reporte-scroll st-scroll" onScroll={ocultar}>
+      <div
+        ref={zona}
+        className="reporte-scroll st-scroll st-arrastre"
+        onScroll={ocultar}
+        {...arrastre}
+      >
         <table
           className={`pivot st-pivot${menu ? " st-editable" : ""}`}
           style={{

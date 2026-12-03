@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Buscador, Desplegable, SelectorFecha } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { usePais, NOMBRE_PAIS } from "@/hooks/use-pais";
-import { picking, reporteCds, type CdReporte, type RegistroCd, type ReporteCds } from "@/lib/api/rutas";
+import { useSesion } from "@/hooks/use-sesion";
+import { picking, reporteCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { aIso, deIso, fechaHora, hoy, nf } from "@/lib/formato";
+import { aIso, deIso, duracion, fechaHora, hora, hoy, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
 import { escala } from "@/lib/escala";
 
@@ -19,6 +20,11 @@ import { escala } from "@/lib/escala";
  * escala de calor verde → rojo; total por CD sin color; días inactivos en
  * gris) que se copia o se descarga como imagen. Qué CDs y jornadas entran se
  * configura por país.
+ *
+ * Con carga en vivo, como el ST y el G12: «Actualizar» lo arma el servidor en
+ * segundo plano (se puede cambiar de país o cerrar la pestaña), una persona a
+ * la vez por país, y todo el equipo ve el último. Perú y Chile van cada uno
+ * por su lado; mientras otro reporte del mismo país se actualiza, este espera.
  */
 
 export default function PaginaReporteCds() {
@@ -31,38 +37,91 @@ const colorPorcentaje = (pct: number) => `hsl(${120 - Math.max(0, Math.min(100, 
 const nombreCd = (cd: CdReporte) => cd.alias?.[0] || cd.nombre;
 const diaSemana = (iso: string) => deIso(iso).toLocaleDateString("es-PE", { weekday: "short" }).replace(".", "");
 const ANCHO_CD = 160, ANCHO_JORNADA = 90, ANCHO_DIA_MINIMO = 246;
-
-/*
- * El reporte se genera solo al pulsar «Consultar» (cada uno le pide a Ripley
- * todas las agendas de los CDs). Lo último consultado se recuerda mientras dure
- * la pestaña: al volver a la página se ve tal cual, sin generarlo otra vez.
- */
-const ultimaConsulta: Partial<Record<Pais, { dias: number; desde: string }>> = {};
+const DIAS_POR_DEFECTO = 3;
+const ESTADO_ACT: Record<string, string> = { cancelada: "se canceló", abandonada: "se interrumpió", fallida: "falló" };
 
 function ReporteCdsPagina({ pais }: { pais: Pais }) {
-  const [dias, setDias] = useState(ultimaConsulta[pais]?.dias ?? 3);
-  const [desde, setDesde] = useState(ultimaConsulta[pais]?.desde ?? aIso(hoy()));
-  const [consulta, setConsulta] = useState<{ dias: number; desde: string } | null>(ultimaConsulta[pais] ?? null);
+  const notificar = useNotificar();
+  const cliente = useQueryClient();
+  const { sesion } = useSesion();
+  const yo = sesion?.usuario.email ?? null;
+  const [diasElegidos, setDias] = useState<number | null>(null);
+  const [desdeElegido, setDesde] = useState<string | null>(null);
   const [configAbierta, setConfigAbierta] = useState(false);
+  const [lanzando, setLanzando] = useState(false);
+  const [, setTic] = useState(0);
 
-  const reporte = useQuery({
-    queryKey: ["reporte-cds", pais, consulta?.dias, consulta?.desde],
-    queryFn: () => reporteCds.ver({ pais, dias: consulta!.dias, desde: consulta!.desde }),
-    enabled: !!consulta,
-    staleTime: Infinity,
-    gcTime: 60 * 60_000,
-    refetchOnMount: false,
+  const estado = useQuery({
+    queryKey: ["cds-estado", pais],
+    queryFn: () => reporteCds.estado(pais),
+    refetchInterval: (q) => ((q.state.data as EstadoCds | undefined)?.enCurso ? 2000 : 20_000),
+    refetchIntervalInBackground: false,
   });
-  const generado = useMemo(() => new Date(reporte.dataUpdatedAt || Date.now()), [reporte.dataUpdatedAt]);
+  const e = estado.data;
+  const a = e?.enCurso ?? null;
+  const reporte = useQuery({
+    queryKey: ["cds-reporte", pais, e?.version ?? null],
+    queryFn: () => reporteCds.guardado(pais),
+    enabled: !!e,
+    staleTime: Infinity,
+    placeholderData: (previo) => previo,
+  });
+  const r = reporte.data?.reporte ?? null;
+  // Los del último reporte, hasta que se elijan otros; desde antes de hoy no se puede
+  const hoyIso = aIso(hoy());
+  const dias = diasElegidos ?? r?.parametros.dias ?? DIAS_POR_DEFECTO;
+  const desde = desdeElegido ?? (r && r.parametros.desde > hoyIso ? r.parametros.desde : hoyIso);
 
-  const consultar = (e: FormEvent) => {
-    e.preventDefault();
-    ultimaConsulta[pais] = { dias, desde };
-    if (consulta && consulta.dias === dias && consulta.desde === desde) reporte.refetch();
-    else setConsulta({ dias, desde });
+  // «lleva 1 min 12 s»
+  useEffect(() => {
+    if (!a) return;
+    const t = setInterval(() => setTic((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [a]);
+
+  // Avisa cuando termina una actualización (la mía, o la de otra persona si ya estaba mirando)
+  const antes = useRef<EstadoCds | undefined>(undefined);
+  useEffect(() => {
+    const previo = antes.current;
+    antes.current = e;
+    const fue = previo?.enCurso;
+    if (!fue || e?.enCurso || !e?.ultima || e.ultima.id !== fue.id) return;
+    const u = e.ultima;
+    if (u.estado === "terminada")
+      notificar(
+        "Reporte de CDs actualizado",
+        u.error ? `${u.error} Se ven en el aviso de arriba de la tabla.` : u.usuarioEmail === yo ? "Ya lo ve todo el equipo." : `Por ${u.usuarioEmail ?? "otra persona"}.`,
+        u.error ? "alerta" : "bien",
+      );
+    // La que cancelé yo ya avisó al cancelarla
+    else if (!(u.estado === "cancelada" && u.error === `Cancelada por ${yo}.`)) notificar(`La actualización ${ESTADO_ACT[u.estado] ?? u.estado}`, u.error ?? undefined, "alerta");
+  }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const actualizar = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setLanzando(true);
+    try {
+      await reporteCds.actualizar(pais, { dias, desde });
+      await cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
+    } catch (err) {
+      notificar("No se pudo actualizar", (err as Error).message, "mal");
+      cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
+    } finally {
+      setLanzando(false);
+    }
+  };
+  const cancelar = async () => {
+    if (!a) return;
+    try {
+      await reporteCds.cancelar(pais, a.id);
+      await cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
+      notificar("Actualización cancelada", "Las agendas en marcha terminan; las demás no se piden. El reporte anterior sigue a la vista.", "alerta");
+    } catch (err) {
+      notificar("No se pudo cancelar", (err as Error).message, "mal");
+    }
   };
 
-  const r = reporte.data;
+  const ocupado = lanzando || !!a || !!e?.otroReporte || !e;
   return (
     <>
       <div className="cabecera">
@@ -75,7 +134,7 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           Configurar CDs
         </button>
       </div>
-      <form className="bloque filtros" style={{ gridTemplateColumns: "160px 220px auto 1fr" }} onSubmit={consultar}>
+      <form className="bloque filtros cds-filtros" style={{ gridTemplateColumns: "160px 220px auto 1fr" }} onSubmit={actualizar}>
         <div className="campo">
           <label htmlFor="r-dias">Días</label>
           <Desplegable id="r-dias" valor={String(dias)} onCambio={(v) => setDias(+v)} opciones={[1, 2, 3, 5, 7, 10, 14].map((n) => ({ valor: String(n), texto: `${n} ${n === 1 ? "día" : "días"}` }))} />
@@ -84,25 +143,20 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           <label htmlFor="r-desde">Desde</label>
           <SelectorFecha id="r-desde" valor={desde} onCambio={setDesde} />
         </div>
-        <button className="btn primario" style={{ height: 38 }} disabled={reporte.isFetching}>
-          {reporte.isFetching ? (
-            <>
-              <span className="giro-chico" />
-              Generando…
-            </>
-          ) : (
-            "Consultar"
-          )}
+        <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? "Otro reporte de este país se está actualizando" : undefined}>
+          {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
+          {a ? "Actualizando…" : "Actualizar"}
         </button>
-        <span />
+        <EstadoCdsLinea e={e} r={r} yo={yo} pais={pais} />
       </form>
+      <Progreso e={e} yo={yo} onCancelar={cancelar} />
 
-      <ConfigCds pais={pais} abierta={configAbierta} excluidas={r?.excluidas ?? {}} onGuardado={() => reporte.refetch()} />
+      <ConfigCds pais={pais} abierta={configAbierta} excluidas={r?.excluidas ?? {}} />
 
-      {reporte.isError && (
+      {(estado.isError || reporte.isError) && (
         <div className="aviso-linea error" role="alert">
           <Icono nombre="info" estilo={{ width: 16 }} />
-          <span>{(reporte.error as Error).message}</span>
+          <span>{((estado.error ?? reporte.error) as Error).message}</span>
         </div>
       )}
       {r && <Avisos r={r} />}
@@ -121,22 +175,22 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           </span>
           <div className="acciones-imagen">
             <BotonImagen modo="copiar" clase="btn secundario chico" deshabilitado={!r?.registros.length} generar={() => imagenReporte()} aviso="Reporte copiado como imagen" />
-            <BotonImagen modo="descargar" clase="btn secundario chico" deshabilitado={!r?.registros.length} generar={() => imagenReporte()} nombre={`reporte-cds-${pais}-${consulta?.desde}-${consulta?.dias}d.png`} />
+            <BotonImagen modo="descargar" clase="btn secundario chico" deshabilitado={!r?.registros.length} generar={() => imagenReporte()} nombre={`reporte-cds-${pais}-${r?.parametros.desde}-${r?.parametros.dias}d.png`} />
           </div>
         </div>
         <div className="reporte-cuerpo">
-          {!consulta ? (
-            <div className="vacio" style={{ padding: "32px 16px" }}>
-              <h2>Elige los días y pulsa «Consultar»</h2>
-              <p>El reporte pide a Ripley todas las agendas de los CDs configurados; se genera solo cuando lo pides.</p>
-            </div>
-          ) : reporte.isLoading || (reporte.isFetching && !r) ? (
+          {!e || (reporte.isLoading && !r) ? (
             <div style={{ display: "grid", gap: 8 }}>
               {Array.from({ length: 8 }, (_, k) => (
                 <div key={k} className="esqueleto" style={{ height: 26 }} />
               ))}
             </div>
-          ) : r && r.registros.length ? (
+          ) : !r ? (
+            <div className="vacio" style={{ padding: "32px 16px" }}>
+              <h2>Todavía no hay Reporte de CDs de {NOMBRE_PAIS[pais]}</h2>
+              <p>Elige los días y pulsa «Actualizar»: el servidor pide a Ripley las agendas de los CDs configurados y lo verá todo el equipo.</p>
+            </div>
+          ) : r.registros.length ? (
             <>
               <div id="r-cab">
                 <div className="imagen-cab">
@@ -146,21 +200,164 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
                       {NOMBRE_PAIS[pais]}, {r.parametros.dias} {r.parametros.dias === 1 ? "día" : "días"} desde el {deIso(r.parametros.desde).toLocaleDateString("es-PE")}
                     </span>
                   </div>
-                  <span className="imagen-hora">Generado el {fechaHora(generado)}</span>
+                  <span className="imagen-hora">Generado el {fechaHora(new Date(r.generado))}</span>
                 </div>
               </div>
               <Pivot r={r} />
               <PivotMovil r={r} />
             </>
-          ) : r ? (
+          ) : (
             <div className="vacio" style={{ padding: "32px 16px" }}>
               <h2>Sin datos para esos días</h2>
               <p>Ninguna agenda de los CDs configurados respondió con días. Revisa la configuración o prueba otra fecha.</p>
             </div>
-          ) : null}
+          )}
         </div>
       </section>
     </>
+  );
+}
+
+/* ───────── Quién lo actualizó y cuándo, o quién lo está actualizando ───────── */
+function EstadoCdsLinea({ e, r, yo, pais }: { e: EstadoCds | undefined; r: ReporteCdsGuardado | null; yo: string | null; pais: Pais }) {
+  const a = e?.enCurso;
+  const u = e?.ultima;
+  const otro = e?.otroReporte;
+  let estado: ReactNode = null;
+  if (a)
+    estado = (
+      <>
+        <span className="etiqueta primaria g12-chip-curso">Actualizando</span>
+        <span className="g12-estado-texto">
+          {a.usuarioEmail === yo ? (
+            "El reporte cambia aquí cuando termina"
+          ) : (
+            <>
+              por <b>{a.usuarioEmail ?? "alguien"}</b>: nadie más puede actualizar mientras tanto
+            </>
+          )}
+        </span>
+      </>
+    );
+  else if (otro)
+    estado = (
+      <>
+        <span className="etiqueta alerta">En espera</span>
+        <span className="g12-estado-texto">
+          <b>{otro.usuarioEmail ?? "Alguien"}</b> está {otro.que} de {NOMBRE_PAIS[pais]}: se podrá actualizar cuando termine
+        </span>
+      </>
+    );
+  else if (u) {
+    const nombre = u.estado === "terminada" ? (u.error ? "Actualizado con errores" : "Actualizado") : ({ cancelada: "Cancelada", abandonada: "Interrumpida", fallida: "Falló" } as Record<string, string>)[u.estado] ?? u.estado;
+    const tono = u.estado === "terminada" ? (u.error ? "alerta" : "bien") : "mal";
+    estado = (
+      <>
+        <span className={`etiqueta ${tono}`}>{nombre}</span>
+        <span className="g12-estado-texto">
+          por <b>{u.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(u.fin ?? u.inicio))}
+          {u.fin ? ` · ${duracion(+new Date(u.fin) - +new Date(u.inicio))}` : ""}
+        </span>
+        {u.error && u.estado !== "terminada" && (
+          <span className="g12-estado-texto" style={{ color: "var(--mal)" }}>
+            {u.error}
+          </span>
+        )}
+      </>
+    );
+  } else if (r)
+    estado = (
+      <>
+        <span className="etiqueta bien">Generado</span>
+        <span className="g12-estado-texto">
+          por <b>{r.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(r.generado))}
+        </span>
+      </>
+    );
+  return (
+    <div className="g12-estado cds-estado" aria-live="polite">
+      {estado}
+    </div>
+  );
+}
+
+/* ───────── La actualización en curso, como en el ST: quién, desde cuándo, cada CD ───────── */
+function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string | null; onCancelar: () => void }) {
+  const a = e?.enCurso ?? null;
+  // La última que se vio sigue en pantalla mientras la tarjeta se cierra
+  const [ultimo, setUltimo] = useState(a);
+  if (a && a !== ultimo) setUltimo(a);
+  const x = a ?? ultimo;
+  if (!x) return <div className="g12-progreso cerrado" />;
+  const pasos = x.pasos ?? [];
+  const mio = x.usuarioEmail === yo;
+  const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
+  return (
+    <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
+      <div className="g12-progreso-dentro">
+        <div className="g12-progreso-cab">
+          <span className="giro-chico g12-giro" aria-hidden="true" />
+          <div className="g12-progreso-titulo">
+            <div>
+              {mio ? (
+                <b>Estás actualizando el Reporte de CDs</b>
+              ) : (
+                <>
+                  <b>{x.usuarioEmail ?? "Alguien"}</b> está actualizando el Reporte de CDs
+                </>
+              )}{" "}
+              <span className="etiqueta neutra">{x.pais}</span>
+            </div>
+            <small>
+              Desde las {hora(new Date(x.inicio))} · lleva {duracion(Date.now() - +new Date(x.inicio))}
+              {x.parametros ? ` · ${x.parametros.dias} ${x.parametros.dias === 1 ? "día" : "días"} desde el ${deIso(x.parametros.desde).toLocaleDateString("es-PE")}` : ""}
+              {x.total ? (
+                actual ? (
+                  <>
+                    {" "}
+                    · ahora: <b>{actual.titulo}</b>
+                  </>
+                ) : null
+              ) : x.actual ? (
+                ` · ${x.actual}…`
+              ) : null}
+            </small>
+          </div>
+          <span className="g12-progreso-cifra" title="Agendas consultadas">
+            {x.hechas}
+            <small>/{x.total || "…"}</small>
+          </span>
+          {mio && a && (
+            <button type="button" className="btn secundario chico g12-cancelar" onClick={onCancelar}>
+              Cancelar
+            </button>
+          )}
+        </div>
+        <div className="g12-progreso-barra" role="progressbar" aria-label="Agendas consultadas" aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
+          <span style={{ width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%` }} />
+        </div>
+        {pasos.length > 0 && (
+          <ol className="g12-pasos">
+            {pasos.map((p) => {
+              const est = p.hechas >= p.total ? (p.errores ? "fallo" : "hecho") : p === actual ? "actual" : "pendiente";
+              return (
+                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total} agendas${p.errores ? ` · ${p.errores} no respondieron` : ""}`}>
+                  <i aria-hidden="true">
+                    {est === "hecho" && <Icono nombre="check" />}
+                    {est === "fallo" && <Icono nombre="cerrar" />}
+                  </i>
+                  {p.titulo}{" "}
+                  <span className="st-paso-cifra">
+                    {p.hechas}/{p.total}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <p className="g12-progreso-pie">Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina.</p>
+      </div>
+    </div>
   );
 }
 
@@ -490,7 +687,7 @@ function imagenReporte() {
 }
 
 /* ───────── Configurar CDs: se despliega bajo los filtros ───────── */
-function ConfigCds({ pais, abierta, excluidas, onGuardado }: { pais: Pais; abierta: boolean; excluidas: Record<string, string[]>; onGuardado: () => void }) {
+function ConfigCds({ pais, abierta, excluidas }: { pais: Pais; abierta: boolean; excluidas: Record<string, string[]> }) {
   const notificar = useNotificar();
   const cliente = useQueryClient();
   const config = useQuery({ queryKey: ["cds-config", pais], queryFn: () => reporteCds.configuracion(pais), enabled: abierta });
@@ -565,8 +762,7 @@ function ConfigCds({ pais, abierta, excluidas, onGuardado }: { pais: Pais; abier
       const r = await reporteCds.guardar(pais, borrador!);
       cliente.setQueryData(["cds-config", pais], r);
       setBorrador(structuredClone(r.cds));
-      onGuardado();
-      notificar("CDs del reporte guardados", `${r.cds.length} CDs con ${r.cds.reduce((s, cd) => s + cd.jornadas.length, 0)} jornadas.`);
+      notificar("CDs del reporte guardados", `${r.cds.length} CDs con ${r.cds.reduce((s, cd) => s + cd.jornadas.length, 0)} jornadas. Se verán en la próxima actualización.`);
     } catch (e) {
       notificar("No se guardaron los CDs", (e as Error).message, "mal");
     } finally {

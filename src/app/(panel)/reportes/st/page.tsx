@@ -33,6 +33,7 @@ import { useSesion } from "@/hooks/use-sesion";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import {
   reporteSt,
+  type ActualizacionSt,
   type AlcanceSt,
   type EstadoSt,
   type ReporteSt,
@@ -128,18 +129,58 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     return () => clearInterval(t);
   }, [a]);
 
+  // Cómo salió un cambio de días de RT o DT (lo hace el servidor, como una actualización)
+  const avisarCambio = (c: ActualizacionSt) => {
+    const servicio = c.tabla === "pickingDt" ? "DT" : "RT";
+    const total = c.resumen?.total ?? c.total;
+    const hechos = c.resumen
+      ? c.resumen.total - c.resumen.error - c.resumen.omitidas
+      : null;
+    const dias = (n: number) => (n === 1 ? "1 día" : `${n} días`);
+    const quien =
+      c.usuarioEmail === yo ? "" : ` Por ${c.usuarioEmail ?? "otra persona"}.`;
+    if (c.estado === "terminada" && hechos !== null) {
+      if (!c.error)
+        notificar(
+          `Picking ${servicio} cambiado`,
+          `${dias(hechos)} cambiado${hechos === 1 ? "" : "s"} en Ripley.${quien}`,
+          "bien",
+        );
+      else
+        notificar(
+          hechos
+            ? `Picking ${servicio}: ${hechos} de ${dias(total)} cambiados`
+            : `Picking ${servicio}: no se cambió ningún día`,
+          c.error,
+          hechos ? "alerta" : "mal",
+        );
+    } else if (c.estado === "cancelada")
+      notificar(
+        `Cambio del picking ${servicio} cancelado`,
+        `Alcanzaron a pasar ${c.hechas} de ${dias(total)} (y los que ya estaban en marcha); el reporte se corrige con esos.`,
+        "alerta",
+      );
+    else
+      notificar(
+        `El cambio del picking ${servicio} ${ESTADO_ACT[c.estado] ?? c.estado}`,
+        c.error ?? undefined,
+        "mal",
+      );
+  };
+
   // Avisa cuando termina una actualización (la mía, o la de otra persona si ya estaba mirando)
   const antes = useRef<EstadoSt | undefined>(undefined);
   useEffect(() => {
     const previo = antes.current;
     antes.current = e;
-    if (
-      !previo?.enCurso ||
-      e?.enCurso ||
-      !e?.ultima ||
-      e.ultima.id !== previo.enCurso.id
-    )
+    const fue = previo?.enCurso;
+    if (!fue || e?.enCurso) return;
+    // Un cambio de días de RT o DT: cómo salió viene en su fila
+    if (fue.tipo === "cambio") {
+      if (e?.cambio?.id === fue.id) avisarCambio(e.cambio);
       return;
+    }
+    if (!e?.ultima || e.ultima.id !== fue.id) return;
     const u = e.ultima;
     const mia = u.usuarioEmail === yo;
     if (u.estado === "terminada")
@@ -176,11 +217,12 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     try {
       await reporteSt.cancelar(pais, a.id);
       await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
-      notificar(
-        "Actualización cancelada",
-        "La tienda en marcha termina; las demás no se piden.",
-        "alerta",
-      );
+      if (a.tipo !== "cambio")
+        notificar(
+          "Actualización cancelada",
+          "La tienda en marcha termina; las demás no se piden.",
+          "alerta",
+        );
     } catch (err) {
       notificar("No se pudo cancelar", (err as Error).message, "mal");
     }
@@ -217,6 +259,8 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     tabla: tabla === "pickingRt" || tabla === "pickingDt" ? tabla : null,
     r: rp,
     filtro,
+    ocupado: a,
+    yo,
   });
 
   return (
@@ -522,6 +566,7 @@ function BarraEstado({
 }) {
   const menu = useFlotante();
   const a = e?.enCurso;
+  const cambio = a?.tipo === "cambio";
   const sem = semanas === 1 ? "1 semana" : `${semanas} semanas`;
   const di = dias === 1 ? "1 día" : `${dias} días`;
   const elegir = (alcance: AlcanceSt) => {
@@ -542,10 +587,18 @@ function BarraEstado({
   if (a)
     estado = (
       <>
-        <span className="etiqueta primaria g12-chip-curso">Actualizando</span>
+        <span className="etiqueta primaria g12-chip-curso">
+          {cambio
+            ? `Cambiando ${a.tabla === "pickingDt" ? "DT" : "RT"}`
+            : "Actualizando"}
+        </span>
         <span className="g12-estado-texto">
           {a.usuarioEmail === yo ? (
-            "El reporte cambia aquí cuando termina"
+            cambio ? (
+              "Nadie puede actualizar hasta que termine"
+            ) : (
+              "El reporte cambia aquí cuando termina"
+            )
           ) : (
             <>
               por <b>{a.usuarioEmail ?? "alguien"}</b>: nadie más puede
@@ -637,7 +690,7 @@ function BarraEstado({
           ) : (
             <Icono nombre="recargar" />
           )}
-          {a ? "Actualizando…" : "Actualizar"}
+          {a ? (cambio ? "Cambiando…" : "Actualizando…") : "Actualizar"}
           {!a && !lanzando && (
             <Icono
               nombre="abajo"
@@ -662,6 +715,7 @@ function BarraEstado({
               type="button"
               role="menuitem"
               className="item"
+              disabled={!!a || lanzando}
               onClick={() => elegir("todo")}
             >
               <Icono nombre="recargar" />
@@ -676,7 +730,7 @@ function BarraEstado({
               type="button"
               role="menuitem"
               className="item"
-              disabled={sinReporte}
+              disabled={sinReporte || !!a || lanzando}
               onClick={() => elegir("st")}
             >
               <Icono nombre="tabla" />
@@ -692,7 +746,7 @@ function BarraEstado({
               type="button"
               role="menuitem"
               className="item"
-              disabled={sinReporte}
+              disabled={sinReporte || !!a || lanzando}
               onClick={() => elegir("picking")}
             >
               <Icono nombre="calendario" />
@@ -731,6 +785,12 @@ function Progreso({
   if (!x) return <div className="g12-progreso cerrado" />;
   const pasos = x.pasos ?? [];
   const mio = x.usuarioEmail === yo;
+  // Un cambio de días de RT o DT (clic derecho) se sigue igual, contando días
+  const cambio = x.tipo === "cambio";
+  const que = cambio
+    ? `cambiando días del picking ${x.tabla === "pickingDt" ? "DT" : "RT"}`
+    : "actualizando el Reporte ST";
+  const unidad = cambio ? "días" : "tiendas";
   const actual =
     pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ??
     pasos.find((p) => p.hechas < p.total);
@@ -742,11 +802,10 @@ function Progreso({
           <div className="g12-progreso-titulo">
             <div>
               {mio ? (
-                <b>Estás actualizando el Reporte ST</b>
+                <b>Estás {que}</b>
               ) : (
                 <>
-                  <b>{x.usuarioEmail ?? "Alguien"}</b> está actualizando el
-                  Reporte ST
+                  <b>{x.usuarioEmail ?? "Alguien"}</b> está {que}
                 </>
               )}{" "}
               <span className="etiqueta neutra">{x.pais}</span>
@@ -763,7 +822,10 @@ function Progreso({
               {x.actual ? ` · última tienda: ${x.actual}` : ""}
             </small>
           </div>
-          <span className="g12-progreso-cifra" title="Tiendas terminadas">
+          <span
+            className="g12-progreso-cifra"
+            title={cambio ? "Días terminados" : "Tiendas terminadas"}
+          >
             {x.hechas}
             <small>/{x.total}</small>
           </span>
@@ -780,7 +842,7 @@ function Progreso({
         <div
           className="g12-progreso-barra"
           role="progressbar"
-          aria-label="Tiendas terminadas"
+          aria-label={cambio ? "Días terminados" : "Tiendas terminadas"}
           aria-valuemin={0}
           aria-valuemax={x.total}
           aria-valuenow={x.hechas}
@@ -806,7 +868,7 @@ function Progreso({
                 <li
                   key={p.clave}
                   className={est}
-                  title={`${p.hechas} de ${p.total} tiendas${p.errores ? ` · ${p.errores} peticiones con error` : ""}`}
+                  title={`${p.hechas} de ${p.total} ${unidad}${p.errores ? (cambio ? ` · ${p.errores} sin cambiar` : ` · ${p.errores} peticiones con error`) : ""}`}
                 >
                   <i aria-hidden="true">
                     {est === "hecho" && <Icono nombre="check" />}
@@ -822,9 +884,9 @@ function Progreso({
           </ol>
         )}
         <p className="g12-progreso-pie">
-          Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí
-          para todo el equipo cuando termina; las peticiones se ven en
-          «Solicitudes» según avanza.
+          {cambio
+            ? "Lo hace el servidor: puedes cerrar la pestaña. Mientras tanto nadie puede actualizar; al terminar, el reporte se corrige para todo el equipo."
+            : "Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina; las peticiones se ven en «Solicitudes» según avanza."}
         </p>
       </div>
     </div>

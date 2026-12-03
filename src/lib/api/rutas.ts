@@ -183,8 +183,59 @@ export interface ReporteCds {
   cobertura: { agendas: number; exitosas: number; vacias: number; fallidas: { cd: string; jornada: string | null; agenda: string | null; error: string }[] };
 }
 
+/** El reporte guardado: lo ve todo el equipo, con quién y cuándo lo generó */
+export interface ReporteCdsGuardado extends ReporteCds {
+  generado: string;
+  usuarioEmail: string | null;
+  actualizacionId: string | null;
+}
+/** Un CD de una actualización: cuántas agendas lleva de cuántas */
+export interface PasoCds {
+  clave: string;
+  titulo: string;
+  total: number;
+  hechas: number;
+  errores: number;
+}
+export interface ActualizacionCds {
+  id: string;
+  pais: string;
+  estado: "en_curso" | "terminada" | "cancelada" | "abandonada" | "fallida";
+  usuarioEmail: string | null;
+  inicio: string;
+  fin: string | null;
+  /** Agendas consultadas de cuántas (0 de 0 mientras se buscan) */
+  hechas: number;
+  total: number;
+  actual: string | null;
+  error: string | null;
+  pasos: PasoCds[];
+  parametros: { dias: number; desde: string } | null;
+}
+/** Otro reporte del mismo país en curso: mientras tanto este no se puede actualizar */
+export interface OtroReporteEnCurso {
+  reporte: "g12" | "st" | "cds";
+  nombre: string;
+  que: string;
+  usuarioEmail: string | null;
+  inicio: string;
+}
+export interface EstadoCds {
+  enCurso: ActualizacionCds | null;
+  ultima: ActualizacionCds | null;
+  version: string | null;
+  otroReporte: OtroReporteEnCurso | null;
+}
+
 export const reporteCds = {
+  /** El reporte al momento, sin guardarlo (lo de antes; la agente usa el servicio) */
   ver: (p: { pais: Pais; dias: number; desde: string }) => api.get<ReporteCds>("/reportes/cds", p),
+  /** Como el ST: se actualiza en segundo plano, uno a la vez por país, y todos ven el último */
+  estado: (pais: Pais) => api.get<EstadoCds>("/reportes/cds/estado", { pais }),
+  guardado: (pais: Pais) => api.get<{ reporte: ReporteCdsGuardado | null }>("/reportes/cds/guardado", { pais }),
+  actualizar: (pais: Pais, o: { dias: number; desde: string }) =>
+    api.post<ActualizacionCds>("/reportes/cds/actualizaciones", {}, { params: { pais, ...o } }),
+  cancelar: (pais: Pais, id: string) => api.post<unknown>(`/reportes/cds/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
   configuracion: (pais: Pais) => api.get<{ cds: CdReporte[] }>("/reportes/cds/configuracion", { pais }),
   guardar: (pais: Pais, cds: CdReporte[]) => api.put<{ cds: CdReporte[] }>("/reportes/cds/configuracion", { cds }, { params: { pais } }),
 };
@@ -616,13 +667,6 @@ export interface CambioPickingSt {
   asignado?: number;
   activa?: boolean;
 }
-export interface ResultadoCambioPickingSt {
-  codigo: string;
-  fecha: string;
-  ok: boolean;
-  error?: string;
-  dia?: DiaSt;
-}
 /** Qué se actualiza: todo, solo las tiendas del ST o solo los pickings RT y DT */
 export type AlcanceSt = "todo" | "st" | "picking";
 export interface ReporteSt {
@@ -651,6 +695,10 @@ export interface ReporteSt {
 export interface ActualizacionSt {
   id: string;
   pais: string;
+  /** Una actualización del reporte, o un cambio de días de RT o DT (clic derecho) */
+  tipo?: "actualizacion" | "cambio";
+  /** En un cambio, la tabla */
+  tabla?: TablaPickingSt | null;
   estado: "en_curso" | "terminada" | "cancelada" | "abandonada" | "fallida";
   usuarioEmail: string | null;
   inicio: string;
@@ -695,8 +743,12 @@ export interface IdsElegidosSt {
   ids: { scheduleId: string; capacityId?: string | null; nombre: string; servicio?: string | null; origen?: { code: string | null; nombre: string } | null; destino?: { code: string | null; nombre: string } | null };
 }
 export interface EstadoSt {
+  /** Una actualización o un cambio de RT o DT: uno a la vez por país */
   enCurso: ActualizacionSt | null;
+  /** La última actualización (los cambios no cuentan) */
   ultima: ActualizacionSt | null;
+  /** El último cambio de RT o DT que terminó: para avisar cómo salió */
+  cambio?: ActualizacionSt | null;
   version: string | null;
 }
 
@@ -771,7 +823,7 @@ export const reporteSt = {
   olvidarIds: (pais: Pais) => api.post<{ olvidados: number }>("/reportes/st/ids/olvidar", {}, { params: { pais } }),
   /** Cambia días de RT o DT en Ripley; el reporte guardado se corrige con los que se cambiaron (409 si alguien actualiza) */
   editarPicking: (pais: Pais, tabla: TablaPickingSt, cambios: CambioPickingSt[]) =>
-    api.put<{ tabla: TablaPickingSt; cambiados: number; fallidos: number; resultados: ResultadoCambioPickingSt[]; generado: string | null }>(
+    api.put<ActualizacionSt>(
       "/reportes/st/picking",
       { tabla, cambios },
       { params: { pais } },
