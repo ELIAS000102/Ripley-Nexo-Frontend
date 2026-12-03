@@ -247,11 +247,12 @@ export interface ConfiguracionCdsLeida {
   actualizadoEn: string | null;
   cds: CdReporte[];
 }
-/** Otro reporte del mismo país en curso: mientras tanto este no se puede actualizar */
+/** Otro reporte del mismo país que tú mismo estás actualizando: mientras tanto no puedes actualizar este (otra persona sí) */
 export interface OtroReporteEnCurso {
   reporte: "g12" | "st" | "cds";
   nombre: string;
   que: string;
+  usuarioId: string | null;
   usuarioEmail: string | null;
   inicio: string;
 }

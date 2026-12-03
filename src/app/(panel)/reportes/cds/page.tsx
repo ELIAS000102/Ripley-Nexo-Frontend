@@ -159,7 +159,7 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           <label htmlFor="r-desde">Desde</label>
           <SelectorFecha id="r-desde" valor={desde} onCambio={setDesde} />
         </div>
-        <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? "Otro reporte de este país se está actualizando" : undefined}>
+        <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : undefined}>
           {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
           {a ? "Actualizando…" : "Actualizar"}
         </button>
@@ -267,7 +267,7 @@ function EstadoCdsLinea({ e, r, yo, pais }: { e: EstadoCds | undefined; r: Repor
       <>
         <span className="etiqueta alerta">En espera</span>
         <span className="g12-estado-texto">
-          <b>{otro.usuarioEmail ?? "Alguien"}</b> está {otro.que} de {NOMBRE_PAIS[pais]}: se podrá actualizar cuando termine
+          Ya estás {otro.que} de {NOMBRE_PAIS[pais]}: podrás actualizar este cuando termine
         </span>
       </>
     );
