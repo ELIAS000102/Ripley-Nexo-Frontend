@@ -412,7 +412,7 @@ export function VistaDetallada({
                     onContextMenu={menu?.alaFecha(i)}
                     title={
                       menu
-                        ? "Clic derecho: activar este día en todas las tiendas"
+                        ? "Clic derecho: activar o desactivar este día en todas las tiendas"
                         : undefined
                     }
                   >
@@ -665,7 +665,7 @@ export function TablaResumen({
                   onContextMenu={menu?.alaFecha(indices[k])}
                   title={
                     menu
-                      ? "Clic derecho: activar este día en todas las tiendas"
+                      ? "Clic derecho: activar o desactivar este día en todas las tiendas"
                       : undefined
                   }
                 >

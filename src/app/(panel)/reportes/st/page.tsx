@@ -405,12 +405,12 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                 <span className="st-solo-escritorio">
                   Clic derecho en el día de una tienda para cambiar su asignado
                   o activarlo y desactivarlo; en la fecha de la columna, para
-                  activarla en todas las tiendas.
+                  activarla o desactivarla en todas las tiendas.
                 </span>
                 <span className="st-solo-movil">
                   Mantén pulsada una tienda para cambiar su asignado o activar
-                  el día; mantén pulsado el día de arriba para activarlo en
-                  todas.
+                  el día; mantén pulsado el día de arriba para activarlo o
+                  desactivarlo en todas.
                 </span>
               </p>
             )}
