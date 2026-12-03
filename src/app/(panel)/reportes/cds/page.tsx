@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Buscador, Desplegable, SelectorFecha } from "@/componentes/controles";
+import { Desplegable, SelectorFecha } from "@/componentes/controles";
+import { ConfiguracionCdsVista } from "@/componentes/cds/configuracion";
+import { SolicitudesCds } from "@/componentes/cds/solicitudes";
+import { Pestanas } from "@/componentes/pestanas";
 import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { usePais, NOMBRE_PAIS } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
-import { picking, reporteCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
+import { reporteCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { aIso, deIso, duracion, fechaHora, hora, hoy, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
@@ -39,6 +42,7 @@ const diaSemana = (iso: string) => deIso(iso).toLocaleDateString("es-PE", { week
 const ANCHO_CD = 160, ANCHO_JORNADA = 90, ANCHO_DIA_MINIMO = 246;
 const DIAS_POR_DEFECTO = 3;
 const ESTADO_ACT: Record<string, string> = { cancelada: "se canceló", abandonada: "se interrumpió", fallida: "falló" };
+type Pestana = "reporte" | "solicitudes" | "config";
 
 function ReporteCdsPagina({ pais }: { pais: Pais }) {
   const notificar = useNotificar();
@@ -47,7 +51,13 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
   const yo = sesion?.usuario.email ?? null;
   const [diasElegidos, setDias] = useState<number | null>(null);
   const [desdeElegido, setDesde] = useState<string | null>(null);
-  const [configAbierta, setConfigAbierta] = useState(false);
+  const [pestana, setPestana] = useState<Pestana>("reporte");
+  // «Solicitudes» abierta desde el aviso de agendas que fallaron: filtrada por error
+  const [soloErrores, setSoloErrores] = useState(false);
+  const irA = (p: Pestana, errores = false) => {
+    setSoloErrores(errores);
+    setPestana(p);
+  };
   const [lanzando, setLanzando] = useState(false);
   const [, setTic] = useState(0);
 
@@ -129,11 +139,17 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           <h1>Reporte de CDs</h1>
           <p>Ocupación comparada de los centros de distribución, por jornada y por día.</p>
         </div>
-        <button className="btn secundario" id="r-configurar" aria-expanded={configAbierta} onClick={() => setConfigAbierta(!configAbierta)}>
-          <Icono nombre="config" />
-          Configurar CDs
-        </button>
       </div>
+      <Pestanas
+        pestanas={[
+          ["reporte", "Reporte"],
+          ["solicitudes", "Solicitudes", e?.ultima?.resumen?.error ? <span className="g12-p-cuenta mal">{e.ultima.resumen.error}</span> : null],
+          ["config", "Configuración"],
+        ]}
+        valor={pestana}
+        onCambio={(p) => irA(p)}
+      />
+      {pestana !== "config" && (
       <form className="bloque filtros cds-filtros" style={{ gridTemplateColumns: "160px 220px auto 1fr" }} onSubmit={actualizar}>
         <div className="campo">
           <label htmlFor="r-dias">Días</label>
@@ -149,9 +165,8 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
         </button>
         <EstadoCdsLinea e={e} r={r} yo={yo} pais={pais} />
       </form>
-      <Progreso e={e} yo={yo} onCancelar={cancelar} />
-
-      <ConfigCds pais={pais} abierta={configAbierta} excluidas={r?.excluidas ?? {}} />
+      )}
+      {pestana !== "config" && <Progreso e={e} yo={yo} onCancelar={cancelar} />}
 
       {(estado.isError || reporte.isError) && (
         <div className="aviso-linea error" role="alert">
@@ -159,8 +174,12 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           <span>{((estado.error ?? reporte.error) as Error).message}</span>
         </div>
       )}
-      {r && <Avisos r={r} />}
+      {pestana === "config" && <ConfiguracionCdsVista key={pais} pais={pais} />}
+      {pestana === "solicitudes" && <SolicitudesCds key={soloErrores ? "errores" : "todas"} pais={pais} estado={e} filtroInicial={soloErrores ? "error" : ""} />}
 
+      {pestana === "reporte" && r && <Avisos r={r} irASolicitudes={() => irA("solicitudes", true)} />}
+
+      {pestana === "reporte" && (
       <section className="bloque reporte-caja">
         <div className="dias-cab">
           <h3>Ocupación por CEDI y jornada</h3>
@@ -188,7 +207,10 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           ) : !r ? (
             <div className="vacio" style={{ padding: "32px 16px" }}>
               <h2>Todavía no hay Reporte de CDs de {NOMBRE_PAIS[pais]}</h2>
-              <p>Elige los días y pulsa «Actualizar»: el servidor pide a Ripley las agendas de los CDs configurados y lo verá todo el equipo.</p>
+              <p>
+                Configura los CDs en «Configuración», elige los días y pulsa «Actualizar»: el servidor pide a Ripley las agendas de los CDs y lo
+                verá todo el equipo.
+              </p>
             </div>
           ) : r.registros.length ? (
             <>
@@ -214,6 +236,7 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           )}
         </div>
       </section>
+      )}
     </>
   );
 }
@@ -361,7 +384,7 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
   );
 }
 
-function Avisos({ r }: { r: ReporteCds }) {
+function Avisos({ r, irASolicitudes }: { r: ReporteCds; irASolicitudes: () => void }) {
   const fuera = r.cds.filter((cd) => r.excluidas[cd.code]?.length);
   const util = r.registros.filter((x) => x.activo).reduce((s, x) => s + x.utilizado, 0);
   const asig = r.registros.filter((x) => x.activo).reduce((s, x) => s + x.asignado, 0);
@@ -377,6 +400,11 @@ function Avisos({ r }: { r: ReporteCds }) {
           {c.fallidas.length ? ` No respondieron: ${c.fallidas.map((f) => `${f.cd}${f.jornada ? ` ${f.jornada}` : ""} (${f.error})`).join("; ")}.` : ""}
           {fuera.length ? ` Fuera del reporte por no estar configuradas: ${fuera.map((cd) => `${nombreCd(cd)} (${r.excluidas[cd.code].join(", ")})`).join("; ")}.` : ""}
         </span>
+        {c.fallidas.length > 0 && (
+          <button type="button" className="g12-enlace" style={{ marginLeft: "auto", flex: "none" }} onClick={irASolicitudes}>
+            Ver en «Solicitudes»
+          </button>
+        )}
       </div>
       <div className="kpis">
         <div className="kpi">
@@ -684,198 +712,4 @@ function imagenReporte() {
   if (tabla.offsetWidth) copia.style.width = `${tabla.offsetWidth}px`;
   copia.append(document.querySelector("#r-cab")!.firstElementChild!.cloneNode(true), tabla.cloneNode(true));
   return pngDe(copia);
-}
-
-/* ───────── Configurar CDs: se despliega bajo los filtros ───────── */
-function ConfigCds({ pais, abierta, excluidas }: { pais: Pais; abierta: boolean; excluidas: Record<string, string[]> }) {
-  const notificar = useNotificar();
-  const cliente = useQueryClient();
-  const config = useQuery({ queryKey: ["cds-config", pais], queryFn: () => reporteCds.configuracion(pais), enabled: abierta });
-  const almacenes = useQuery({ queryKey: ["picking-almacenes", pais], queryFn: () => picking.almacenes(pais), enabled: abierta });
-  const [borrador, setBorrador] = useState<CdReporte[] | null>(null);
-  const [todas, setTodas] = useState<Record<string, string[]>>({});
-  const [nuevo, setNuevo] = useState<{ valor: string; cod?: string; texto: string } | null>(null);
-  const [alias, setAlias] = useState<Record<string, string>>({});
-  const [guardando, setGuardando] = useState(false);
-  const [agregando, setAgregando] = useState(false);
-
-  useEffect(() => {
-    if (abierta && config.data && !borrador) setBorrador(structuredClone(config.data.cds));
-  }, [abierta, config.data, borrador]);
-  useEffect(() => {
-    if (!abierta) setBorrador(null);
-  }, [abierta]);
-
-  // Las jornadas que tiene cada CD en Ripley: las de sus agendas de picking
-  const jornadasDe = useCallback(
-    async (code: string) => {
-      const agendas = await cliente.fetchQuery({ queryKey: ["picking-agendas", pais, code], queryFn: () => picking.agendas(code, pais) });
-      return [...new Set(agendas.map((a) => a.typeOfService).filter(Boolean))];
-    },
-    [cliente, pais],
-  );
-  useEffect(() => {
-    if (!borrador) return;
-    for (const cd of borrador) {
-      if (todas[cd.code]) continue;
-      setTodas((t) => ({ ...t, [cd.code]: [] }));
-      jornadasDe(cd.code)
-        .then((j) => setTodas((t) => ({ ...t, [cd.code]: j })))
-        .catch(() => null);
-    }
-  }, [borrador, todas, jornadasDe]);
-
-  const cambios = !!borrador && !!config.data && JSON.stringify(borrador) !== JSON.stringify(config.data.cds);
-  const cambiar = (c: number, fn: (cd: CdReporte) => CdReporte) => setBorrador((b) => b!.map((cd, k) => (k === c ? fn(cd) : cd)));
-
-  const alternarJornada = (c: number, j: string) =>
-    cambiar(c, (cd) => {
-      const tiene = cd.jornadas.includes(j);
-      if (tiene && cd.jornadas.length === 1) {
-        notificar("Cada CD necesita al menos una jornada", "Si no quieres verlo, quítalo del reporte.", "alerta");
-        return cd;
-      }
-      const jornadas = tiene ? cd.jornadas.filter((x) => x !== j) : [...cd.jornadas, j];
-      return { ...cd, jornadas, libres: cd.libres.filter((x) => jornadas.includes(x)), cruzanFecha: cd.cruzanFecha.filter((x) => jornadas.includes(x)) };
-    });
-
-  const agregar = async () => {
-    if (!nuevo) return notificar("Elige un almacén de la lista", "Escribe su código o parte del nombre y elígelo.", "alerta");
-    if (borrador!.some((cd) => cd.code === nuevo.valor)) return notificar("Ese CD ya está en el reporte", "", "alerta");
-    setAgregando(true);
-    try {
-      const jornadas = await jornadasDe(nuevo.valor);
-      if (!jornadas.length) return notificar("Ese almacén no tiene agendas de picking", "Sin agendas no hay nada que mostrar en el reporte.", "alerta");
-      setTodas((t) => ({ ...t, [nuevo.valor]: jornadas }));
-      setBorrador((b) => [...b!, { code: nuevo.valor, nombre: nuevo.texto, alias: [], jornadas, libres: [], cruzanFecha: [] }]);
-      setNuevo(null);
-    } catch (e) {
-      notificar("No se pudieron leer sus agendas", (e as Error).message, "mal");
-    } finally {
-      setAgregando(false);
-    }
-  };
-
-  const guardar = async () => {
-    setGuardando(true);
-    try {
-      const r = await reporteCds.guardar(pais, borrador!);
-      cliente.setQueryData(["cds-config", pais], r);
-      setBorrador(structuredClone(r.cds));
-      notificar("CDs del reporte guardados", `${r.cds.length} CDs con ${r.cds.reduce((s, cd) => s + cd.jornadas.length, 0)} jornadas. Se verán en la próxima actualización.`);
-    } catch (e) {
-      notificar("No se guardaron los CDs", (e as Error).message, "mal");
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  return (
-    <div className={`config-cds${abierta ? "" : " cerrado"}`} aria-hidden={!abierta}>
-      <div className="config-cds-dentro">
-        <div className="config-cab">
-          <div>
-            <h3>CDs del reporte</h3>
-            <p className="apagado" style={{ fontSize: 12.5 }}>
-              Qué almacenes y qué jornadas de picking forman el reporte de este país. El primer alias es su nombre en el reporte; Nora usa todos para reconocer cada CD.
-            </p>
-          </div>
-          <span className={`etiqueta ${cambios ? "alerta" : "neutra"}`}>{cambios ? "Cambios sin guardar" : "Guardado"}</span>
-        </div>
-        {config.isError && (
-          <div className="aviso-linea error" style={{ margin: 16 }}>
-            {(config.error as Error).message}
-          </div>
-        )}
-        {!borrador && !config.isError && (
-          <div style={{ padding: 16, display: "grid", gap: 8 }}>
-            <div className="esqueleto" style={{ height: 28 }} />
-            <div className="esqueleto" style={{ height: 28 }} />
-          </div>
-        )}
-        {borrador && (
-          <>
-            <div className="config-lista">
-              {!borrador.length && <p className="apagado" style={{ padding: "14px 16px" }}>Todavía no hay CDs configurados para este país. Agrega el primero abajo.</p>}
-              {borrador.map((cd, c) => {
-                const conocidas = [...new Set([...cd.jornadas, ...(excluidas[cd.code] ?? []), ...(todas[cd.code] ?? [])])];
-                return (
-                  <div className="config-cd" key={cd.code}>
-                    <div className="config-nombre">
-                      <span className="op-cod">{cd.code}</span>
-                      <b>{cd.nombre}</b>
-                    </div>
-                    <div className="config-alias">
-                      <span className="apagado">Alias</span>
-                      {cd.alias.map((a, k) => (
-                        <span className="alias" key={a}>
-                          {a}
-                          <button type="button" aria-label={`Quitar el alias ${a}`} onClick={() => cambiar(c, (x) => ({ ...x, alias: x.alias.filter((_, i) => i !== k) }))}>
-                            <Icono nombre="cerrar" estilo={{ width: 11, height: 11 }} />
-                          </button>
-                        </span>
-                      ))}
-                      <input
-                        className="alias-nuevo"
-                        placeholder="Agregar alias"
-                        aria-label={`Agregar un alias a ${cd.nombre}`}
-                        value={alias[cd.code] ?? ""}
-                        onChange={(e) => setAlias({ ...alias, [cd.code]: e.target.value })}
-                        onKeyDown={(e) => {
-                          const v = (alias[cd.code] ?? "").trim();
-                          if (e.key !== "Enter" || !v) return;
-                          e.preventDefault();
-                          if (!cd.alias.some((a) => a.toLowerCase() === v.toLowerCase())) cambiar(c, (x) => ({ ...x, alias: [...x.alias, v] }));
-                          setAlias({ ...alias, [cd.code]: "" });
-                        }}
-                      />
-                    </div>
-                    <div className="config-jornadas" role="group" aria-label={`Jornadas de ${cd.nombre}`}>
-                      {conocidas.map((j) => (
-                        <button type="button" key={j} className="jornada" aria-pressed={cd.jornadas.includes(j)} onClick={() => alternarJornada(c, j)}>
-                          {cd.jornadas.includes(j) && <Icono nombre="check" estilo={{ width: 13, height: 13 }} />}
-                          {j}
-                        </button>
-                      ))}
-                    </div>
-                    <button type="button" className="btn icono fantasma chico" aria-label={`Quitar ${cd.nombre} del reporte`} onClick={() => setBorrador((b) => b!.filter((_, k) => k !== c))}>
-                      <Icono nombre="quitar" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="config-pie">
-              <div style={{ width: 300 }}>
-                <Buscador
-                  elegido={nuevo}
-                  onElegir={setNuevo}
-                  opciones={(almacenes.data ?? []).map((a) => ({ valor: a.code, cod: a.code, texto: a.name }))}
-                  placeholder="Busca el almacén: 20026 o fulfillment"
-                />
-              </div>
-              <button type="button" className="btn secundario" onClick={agregar} disabled={agregando}>
-                {agregando ? <span className="giro-chico" /> : null}
-                Agregar CD
-              </button>
-              <span className="espacio" style={{ flex: 1 }} />
-              <button type="button" className="btn fantasma" disabled={!cambios} onClick={() => setBorrador(structuredClone(config.data!.cds))}>
-                Descartar cambios
-              </button>
-              <button type="button" className="btn primario" disabled={!cambios || guardando} onClick={guardar}>
-                {guardando ? (
-                  <>
-                    <span className="giro-chico" />
-                    Guardando…
-                  </>
-                ) : (
-                  "Guardar CDs"
-                )}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
 }

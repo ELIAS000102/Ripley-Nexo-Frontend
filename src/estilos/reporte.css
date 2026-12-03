@@ -138,3 +138,14 @@ html[data-tema="oscuro"] .pm-dias button[aria-selected="true"] small { color: rg
 .pm-tabla tr.apagada td { color: var(--tenue); font-style: italic; }
 .pm-calor { display: inline-block; min-width: 44px; padding: 2px 6px; border-radius: 6px; font-weight: 700; text-align: center; color: #12233a; }
 .pm-inactiva { display: inline-block; min-width: 44px; text-align: center; color: var(--tenue); }
+
+/* ───────── Configuración de los CDs, con el diseño del G12 ───────── */
+.cds-cfg-agregar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 16px 14px; font-size: 12.5px; }
+.cds-cfg-campos { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 16px; align-items: start; padding: 4px 16px 14px; }
+.cds-cfg-campos .config-alias { min-height: 38px; }
+.cds-cfg-reglas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 4px 16px 14px; }
+.cds-cfg-chips { flex-wrap: wrap; gap: 6px; align-items: center; }
+.g12-c-seccion > .cds-cfg-chips { padding: 4px 16px 14px; }
+@media (max-width: 760px) {
+  .cds-cfg-campos, .cds-cfg-reglas { grid-template-columns: 1fr; }
+}

@@ -211,6 +211,41 @@ export interface ActualizacionCds {
   error: string | null;
   pasos: PasoCds[];
   parametros: { dias: number; desde: string } | null;
+  /** Al terminar: cuántas peticiones a Ripley hubo y cómo salieron */
+  resumen?: { total: number; error: number; sinDatos: number; omitidas: number; consultados: number } | null;
+}
+/** Una petición a Ripley de una actualización de los CDs («Solicitudes») */
+export interface PeticionCds {
+  orden: number;
+  cd: string;
+  cdNombre: string;
+  /** agendas: buscar el almacén y sus agendas (sin ids guardados); capacidad: los días de una agenda */
+  tipo: "agendas" | "capacidad";
+  jornada: string | null;
+  agenda: string | null;
+  pedido: Record<string, string | number | null>;
+  estado: "ok" | "sin_datos" | "omitida" | "error";
+  mensaje: string | null;
+  meta: { inicio: string; ms: number; ids: "guardados" | "consultados" | null } | null;
+}
+/** Los ids de Ripley guardados de un CD configurado */
+export interface IdsCdVista {
+  code: string;
+  guardados: boolean;
+  /** Guardados y válidos: de sus jornadas actuales y de hace menos de una semana */
+  vigentes: boolean;
+  consultadoEn: string | null;
+  agendas: { jornada: string; nombre: string; activa: boolean }[];
+  excluidas: string[];
+  sinCapacidad: { jornada: string | null; agenda: string }[];
+  /** Todas las jornadas del CD en Ripley */
+  todas: string[];
+}
+export interface ConfiguracionCdsLeida {
+  pais: Pais;
+  actualizadoPor: string | null;
+  actualizadoEn: string | null;
+  cds: CdReporte[];
 }
 /** Otro reporte del mismo país en curso: mientras tanto este no se puede actualizar */
 export interface OtroReporteEnCurso {
@@ -236,8 +271,19 @@ export const reporteCds = {
   actualizar: (pais: Pais, o: { dias: number; desde: string }) =>
     api.post<ActualizacionCds>("/reportes/cds/actualizaciones", {}, { params: { pais, ...o } }),
   cancelar: (pais: Pais, id: string) => api.post<unknown>(`/reportes/cds/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
-  configuracion: (pais: Pais) => api.get<{ cds: CdReporte[] }>("/reportes/cds/configuracion", { pais }),
-  guardar: (pais: Pais, cds: CdReporte[]) => api.put<{ cds: CdReporte[] }>("/reportes/cds/configuracion", { cds }, { params: { pais } }),
+  historial: (pais: Pais, dia?: string) => api.get<ActualizacionCds[]>("/reportes/cds/actualizaciones", { pais, dia }),
+  actualizacion: (pais: Pais, id: string) =>
+    api.get<{ actualizacion: ActualizacionCds; peticiones: PeticionCds[] }>(`/reportes/cds/actualizaciones/${id}`, { pais }),
+  configuracion: (pais: Pais) => api.get<ConfiguracionCdsLeida>("/reportes/cds/configuracion", { pais }),
+  /** Guarda los CDs del país y busca los ids de los que no los tengan */
+  guardar: (pais: Pais, cds: CdReporte[]) =>
+    api.put<{ pais: Pais; cds: number; actualizadoEn: string; ids: { guardados: number; buscados: number; errores: string[] } }>(
+      "/reportes/cds/configuracion",
+      { cds },
+      { params: { pais } },
+    ),
+  ids: (pais: Pais) => api.get<{ cds: IdsCdVista[] }>("/reportes/cds/ids", { pais }),
+  olvidarIds: (pais: Pais, codes?: string[]) => api.post<{ olvidados: number }>("/reportes/cds/ids/olvidar", { codes }, { params: { pais } }),
 };
 
 /* ───────── Reporte G12 ───────── */
