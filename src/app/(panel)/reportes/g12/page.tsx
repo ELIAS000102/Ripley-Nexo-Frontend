@@ -13,6 +13,7 @@ import { MonitoreoBanda } from "@/componentes/g12/monitoreo";
 import { Peticiones } from "@/componentes/g12/peticiones";
 import { Datos } from "@/componentes/g12/datos";
 import { ConfiguracionG12Vista } from "@/componentes/g12/configuracion";
+import { LeadTime } from "@/componentes/g12/lead-time";
 import { usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
 import { g12, type ClaveG12, type EstadoG12, type ReporteG12 } from "@/lib/api/rutas";
@@ -31,7 +32,7 @@ export default function PaginaG12() {
   return <G12 key={pais} pais={pais} />;
 }
 
-type Pestana = "plantilla" | "peticiones" | "datos" | "solicitudes" | "config";
+type Pestana = "plantilla" | "peticiones" | "datos" | "solicitudes" | "leadtime" | "config";
 const ESTADO_ACT: Record<string, string> = { terminada: "terminó", cancelada: "se canceló", abandonada: "se interrumpió", fallida: "falló" };
 
 function G12({ pais }: { pais: Pais }) {
@@ -43,6 +44,7 @@ function G12({ pais }: { pais: Pais }) {
   const [detalle, setDetalle] = useState<{ clave: ClaveG12; indice: number } | null>(null);
   const [sol, setSol] = useState<EstadoSol>({ tipo: "picking", buscar: "", filtros: filtrosVacios(), elegida: {} });
   const [recien, setRecien] = useState<Set<string>>(new Set());
+  const [buscarLt, setBuscarLt] = useState("");
   const [, setTic] = useState(0);
 
   const estado = useQuery({
@@ -123,6 +125,7 @@ function G12({ pais }: { pais: Pais }) {
     ["peticiones", "Peticiones", conError ? <span className="g12-p-cuenta mal">{conError}</span> : null],
     ["datos", "Datos"],
     ["solicitudes", "Solicitudes", cuentaSol ? <span className="g12-p-cuenta">{cuentaSol > 999 ? "999+" : cuentaSol}</span> : null],
+    ["leadtime", "Lead Time"],
     ["config", "Configuración"],
   ];
 
@@ -138,7 +141,7 @@ function G12({ pais }: { pais: Pais }) {
       </div>
       <Pestanas pestanas={pestanas} valor={pestana} onCambio={setPestana} />
 
-      {pestana !== "config" && <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} pais={pais} onLanzar={lanzar} irA={setPestana} />}
+      {pestana !== "config" && <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} buscarLt={buscarLt} setBuscarLt={setBuscarLt} pais={pais} onLanzar={lanzar} irA={setPestana} />}
       <Progreso a={a} yo={yo} onCancelar={cancelar} />
       {(pestana === "plantilla" || pestana === "config") && <OracleProgreso oracle={e?.oracle} yo={yo} />}
 
@@ -180,6 +183,7 @@ function G12({ pais }: { pais: Pais }) {
 
       {pestana === "peticiones" && <Peticiones pais={pais} estado={e} onReintentar={(claves) => lanzar({ tipo: "reintento", claves })} />}
       {pestana === "datos" && <Datos pais={pais} r={r} />}
+      {pestana === "leadtime" && <LeadTime pais={pais} version={e?.version} buscar={buscarLt} irAConfig={() => setPestana("config")} />}
       {pestana === "config" && (
         <ConfiguracionG12Vista
           pais={pais}
@@ -235,6 +239,8 @@ function BarraEstado({
   yo,
   sol,
   setSol,
+  buscarLt,
+  setBuscarLt,
   pais,
   onLanzar,
   irA,
@@ -245,6 +251,8 @@ function BarraEstado({
   yo: string | undefined;
   sol: EstadoSol;
   setSol: (fn: (x: EstadoSol) => EstadoSol) => void;
+  buscarLt: string;
+  setBuscarLt: (v: string) => void;
   pais: Pais;
   onLanzar: (c: Parameters<typeof g12.actualizar>[1]) => void;
   irA: (p: Pestana) => void;
@@ -324,6 +332,12 @@ function BarraEstado({
           <div className="control g12-buscar">
             <Icono nombre="buscar" />
             <input placeholder="Buscar tienda, OPL o código" value={sol.buscar} aria-label="Buscar en las solicitudes" onChange={(ev) => setSol((x) => ({ ...x, buscar: ev.target.value }))} />
+          </div>
+        )}
+        {pestana === "leadtime" && (
+          <div className="control g12-buscar">
+            <Icono nombre="buscar" />
+            <input placeholder="Buscar sucursal o código" value={buscarLt} aria-label="Buscar en Lead Time" onChange={(ev) => setBuscarLt(ev.target.value)} />
           </div>
         )}
         {(enSol || pestana === "plantilla") && (<>

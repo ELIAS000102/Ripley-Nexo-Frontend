@@ -354,7 +354,7 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
     if (!(await preguntar("Importar configuración", motivos, { si: "Importar", peligro: !!otro && otro !== pais }))) return;
     setAviso({ texto: `Leyendo «${f.name}»…` });
     try {
-      const r = await g12.importarConfiguracion(f);
+      const r = await g12.importarConfiguracion(pais, f);
       if (r.errores.length)
         return setAviso({
           error: true,
@@ -371,8 +371,14 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
             </>
           ),
         });
-      // Un Excel sin hoja de Solicitudes no trae las suyas: se quedan las del editor
-      setBorrador((b) => (r.configuracion.solicitudes || !b?.solicitudes ? r.configuracion : { ...r.configuracion, solicitudes: b.solicitudes }));
+      // Un Excel sin hoja de Solicitudes no trae las suyas, ni uno sin hoja «Lead time» sus grupos: se quedan los del editor
+      setBorrador((b) => {
+        const c = r.configuracion.solicitudes || !b?.solicitudes ? r.configuracion : { ...r.configuracion, solicitudes: b.solicitudes };
+        return {
+          ...c,
+          componentes: c.componentes.map((x) => (x.grupoLeadtimeId !== undefined ? x : { ...x, grupoLeadtimeId: b?.componentes.find((y) => y.clave === x.clave)?.grupoLeadtimeId })),
+        };
+      });
       setAviso({ texto: `Importada «${f.name}». Revísala y pulsa «Guardar».` });
     } catch (e) {
       setAviso({ texto: `No se importó: ${(e as Error).message}`, error: true });
@@ -485,7 +491,7 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
             </div>
           )}
           {CUADROS.filter((cu) => cu.clave === seccion).map((cu) => (
-            <CuadroEditor key={cu.clave} cu={cu} config={borrador} cambiar={cambiar} pais={pais} porDefecto={porDefecto?.subFlujosOracle} />
+            <CuadroEditor key={cu.clave} cu={cu} config={borrador} cambiar={cambiar} pais={pais} porDefecto={porDefecto?.subFlujosOracle} grupos={lectura.data?.gruposLeadtime} />
           ))}
           {seccion === "resumen" && <ResumenEditor config={borrador} cambiar={cambiar} />}
           {seccion === "solicitudes" && <SolicitudesEditor config={borrador} cambiar={cambiar} porDefecto={porDefecto?.solicitudes} />}
@@ -590,7 +596,7 @@ function Ids({ pais, terminada }: { pais: Pais; terminada: string | null }) {
 }
 
 /* ───────── Un cuadro: sus filas y sus bloques ───────── */
-function CuadroEditor({ cu, config, cambiar, pais, porDefecto }: { cu: CuadroConfig; config: ConfiguracionG12; cambiar: Cambiar; pais: Pais; porDefecto?: Record<string, string[]> }) {
+function CuadroEditor({ cu, config, cambiar, pais, porDefecto, grupos }: { cu: CuadroConfig; config: ConfiguracionG12; cambiar: Cambiar; pais: Pais; porDefecto?: Record<string, string[]>; grupos?: LecturaConfigG12["gruposLeadtime"] }) {
   const preguntar = usePreguntar();
   const comp = config.componentes.find((c) => c.clave === cu.clave);
   if (!comp) return null;
@@ -638,6 +644,7 @@ function CuadroEditor({ cu, config, cambiar, pais, porDefecto }: { cu: CuadroCon
           )}
         </div>
       </header>
+      {cu.tipos.includes("simulacion") && <VinculoLeadTime id={comp.grupoLeadtimeId ?? null} grupos={grupos} onCambio={(id) => enC((c) => (c.grupoLeadtimeId = id))} />}
           <div className="g12-c-seccion">
             <div className="g12-c-seccion-cab">
               <h4>Filas</h4>
@@ -796,6 +803,28 @@ function CuadroEditor({ cu, config, cambiar, pais, porDefecto }: { cu: CuadroCon
               + Añadir bloque
             </button>
           </div>
+    </div>
+  );
+}
+
+/* ───────── El grupo de Lead time con el que se comparan las fechas del cuadro ───────── */
+function VinculoLeadTime({ id, grupos, onCambio }: { id: string | null; grupos?: LecturaConfigG12["gruposLeadtime"]; onCambio: (id: string | null) => void }) {
+  const lista = grupos ?? [];
+  const perdido = !!id && !lista.some((g) => g.id === id);
+  return (
+    <div className="g12-lt-vinculo">
+      <span className="g12-lt-vinculo-texto">
+        <b>Lead time</b>
+        <small>{id && !perdido ? "En «Lead Time», sus fechas se comparan con este grupo, por el código del operador de cada fila." : "Elige la matriz o malla con la que comparar sus fechas en «Lead Time»."}</small>
+      </span>
+      <Desplegable
+        valor={perdido ? "" : (id ?? "")}
+        onCambio={(v) => onCambio(v || null)}
+        ancho={260}
+        vacio="Sin grupo"
+        opciones={[{ valor: "", texto: "Sin grupo" }, ...lista.map((g) => ({ valor: g.id, texto: `${g.nombre} · ${g.tipo === "matriz" ? "matrices" : "mallas"}` }))]}
+        error={perdido ? "El grupo vinculado ya no existe" : undefined}
+      />
     </div>
   );
 }

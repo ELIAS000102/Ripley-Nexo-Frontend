@@ -519,7 +519,8 @@ export interface FilaConfigG12 {
   oracle?: string[];
 }
 export interface ConfiguracionG12 {
-  componentes: { clave: ClaveG12; filas: FilaConfigG12[]; bloques: BloqueConfigG12[] }[];
+  /** grupoLeadtimeId: solo los cuadros con simulación; null = quitarlo, sin la clave = se queda el guardado */
+  componentes: { clave: ClaveG12; filas: FilaConfigG12[]; bloques: BloqueConfigG12[]; grupoLeadtimeId?: string | null }[];
   resumen: { nombre: string; partes: { componente: ClaveG12; fila?: string }[] }[];
   solicitudes?: {
     umbrales: Record<TipoSolicitud, number>;
@@ -533,6 +534,44 @@ export interface LecturaConfigG12 {
   actualizadoEn: string | null;
   configuracion: ConfiguracionG12;
   porDefecto?: { solicitudes?: { umbrales: Record<TipoSolicitud, number>; ventanas: Record<string, { desde: number; dias: number }> }; subFlujosOracle?: Record<string, string[]> };
+  /** Los grupos de Lead time del país, para vincular cada cuadro con simulación */
+  gruposLeadtime?: { id: string; nombre: string; tipo: "matriz" | "malla" }[];
+}
+
+/* Lead Time: la fecha del simulador contra la teórica de la matriz o malla vinculada */
+export type EstadoLeadTimeG12 = "ok" | "atraso" | "adelanto" | "sin_fecha" | "sin_teorica";
+export interface FilaLeadTimeG12 {
+  fila: string;
+  flujo: string | null;
+  codigo: string | null;
+  nombre: string | null;
+  codigoLeadtime: string | null;
+  corte: string | null;
+  ventaEn: string | null;
+  venta: string;
+  teorica: string | null;
+  simulada: string | null;
+  desfase: number | null;
+  estado: EstadoLeadTimeG12;
+  usada: string | null;
+  motivo: string | null;
+  etapas: { etapa: string; teorica: string | null; simulada: string | null }[];
+}
+export interface CuadroLeadTimeG12 {
+  clave: ClaveG12;
+  titulo: string;
+  grupo: { id: string; nombre: string; tipo: "matriz" | "malla" } | null;
+  hoy: string | null;
+  generado: string | null;
+  conteo: Record<EstadoLeadTimeG12, number>;
+  filas: FilaLeadTimeG12[];
+  aviso: string | null;
+}
+export interface LeadTimeG12 {
+  pais: string;
+  hoy: string;
+  calculado: string;
+  cuadros: CuadroLeadTimeG12[];
 }
 export interface PruebaG12 {
   hoy: string;
@@ -589,6 +628,8 @@ export const g12 = {
   exportarActualizacion: (id: string) => descargar("GET", `/reportes/g12/actualizaciones/${id}/xlsx`, {}, `G12-peticiones-${id}.xlsx`),
   /* Datos: lo que devolvió Ripley en un cuadro */
   cuadro: (pais: Pais, clave: ClaveG12) => api.get<{ clave: ClaveG12; hoy: string; generado: string; peticiones: PeticionG12[] }>(`/reportes/g12/cuadros/${clave}`, { pais }),
+  /* Lead Time: se calcula con lo guardado, sin ir a Ripley */
+  leadTime: (pais: Pais) => api.get<LeadTimeG12>("/reportes/g12/lead-time", { pais }),
   /* Configuración */
   configuracion: (pais: Pais) => api.get<LecturaConfigG12>("/reportes/g12/configuracion", { pais }),
   /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */
@@ -597,10 +638,11 @@ export const g12 = {
       params: { pais, version: !forzar ? (version ?? undefined) : undefined, forzar: forzar ? "true" : undefined },
     }),
   exportarConfiguracion: (pais: Pais, config: ConfiguracionG12) => descargar("POST", "/reportes/g12/configuracion/exportar", { params: { pais }, body: config }, `G12-configuracion-${pais}.xlsx`),
-  importarConfiguracion: (archivo: File) => {
+  importarConfiguracion: (pais: Pais, archivo: File) => {
     const datos = new FormData();
     datos.append("archivo", archivo);
-    return api.subir<{ configuracion: ConfiguracionG12; errores: string[] }>("/reportes/g12/configuracion/importar", datos);
+    // Con el país: los grupos de Lead time van por nombre y se buscan en el suyo
+    return api.subir<{ configuracion: ConfiguracionG12; errores: string[] }>("/reportes/g12/configuracion/importar", datos, { params: { pais } });
   },
   probar: (pais: Pais, componente: ClaveG12, bloque: BloqueConfigG12) => api.post<PruebaG12>("/reportes/g12/probar", { componente, bloque }, { params: { pais } }),
   ids: (pais: Pais) => api.get<{ items: number; conIds: number; sinIds: number; consultadosEn: string | null }>("/reportes/g12/ids", { pais }),

@@ -224,3 +224,49 @@ html[data-tema="oscuro"] .btn.peligro { color: #1a0d0b; }
   .g12-indice { position: static; max-height: none; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .g12-indice-grupo + .g12-indice-grupo { margin-top: 0; padding-top: 0; border-top: 0; }
 }
+
+/* ───────── Lead Time: el simulador contra la matriz o malla vinculada ───────── */
+.g12-lt { display: grid; gap: 12px; }
+.g12-lt-kpis { flex-wrap: wrap; }
+.g12-lt-kpis .kpi { text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.g12-lt-kpis .kpi:hover { background: var(--superficie-2); }
+.g12-lt-kpis .kpi.activo { background: color-mix(in srgb, var(--k) 9%, var(--superficie)); border-color: var(--k); }
+.g12-lt-kpis .kpi:focus-visible { outline: 2px solid var(--primario); outline-offset: 2px; }
+.g12-lt-cuadro { padding: 14px 16px 16px; display: grid; gap: 10px; }
+.g12-lt-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.g12-lt-cab h3 { font-size: 14px; font-weight: 600; margin-right: 2px; }
+.g12-lt-cuentas { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.g12-lt-generado { margin-left: auto; font-size: 12px; color: var(--apagado); }
+.g12-lt-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.g12-lt-tabla > thead > tr > th { padding: 8px; text-align: left; white-space: nowrap; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; color: #fff; background: #1f2533; }
+html[data-tema="oscuro"] .g12-lt-tabla > thead > tr > th { background: #2a3246; }
+.g12-lt-tabla > tbody > tr > td { padding: 6px 8px; border-top: 1px solid var(--linea-2); white-space: nowrap; }
+.g12-lt-tabla > * > tr > .ce { text-align: center; }
+.g12-lt-tabla > * > tr > .nu { text-align: right; }
+.g12-lt-tabla > tbody > tr > td.no { font-weight: 500; white-space: normal; display: flex; align-items: center; gap: 6px; }
+.g12-lt-tabla > tbody > tr > td.no svg { color: var(--apagado); flex-shrink: 0; }
+.g12-lt-tabla > tbody > tr > td.co { color: var(--tinta-2); }
+.g12-lt-tabla > tbody > tr > td.fe { color: var(--tinta-2); }
+.g12-lt-tabla > tbody > tr > td.nu.mal { color: var(--mal); font-weight: 600; }
+.g12-lt-tabla > tbody > tr > td.nu.alerta { color: var(--alerta); font-weight: 600; }
+.g12-lt-tabla > tbody > tr > td.vacio { text-align: center; color: var(--apagado); padding: 14px; }
+.g12-lt-tabla > tbody > tr:not(.g12-lt-detalle) { cursor: pointer; }
+.g12-lt-tabla > tbody > tr:not(.g12-lt-detalle):hover > td { background: color-mix(in srgb, var(--primario) 5%, var(--superficie)); }
+.g12-lt-tabla > tbody > tr.abierta > td { background: color-mix(in srgb, var(--primario) 9%, var(--superficie)); }
+.g12-lt-detalle > td { background: var(--superficie-2); padding: 10px 12px 12px 28px; white-space: normal; }
+.g12-lt-det { display: grid; gap: 8px; }
+.g12-lt-det dl { display: flex; gap: 18px; flex-wrap: wrap; margin: 0; }
+.g12-lt-det dt { font-size: 11px; color: var(--apagado); }
+.g12-lt-det dd { margin: 0; font-size: 12.5px; font-weight: 500; }
+.g12-lt-motivo { font-size: 12.5px; color: var(--mal); }
+.g12-lt-etapas { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 380px; }
+.g12-lt-etapas th { text-align: left; font-size: 11px; font-weight: 600; color: var(--apagado); padding: 3px 14px 3px 0; border-bottom: 1px solid var(--linea); }
+.g12-lt-etapas td { padding: 4px 14px 4px 0; border-bottom: 1px solid var(--linea-2); }
+.g12-lt-etapas .nu { text-align: right; }
+.g12-lt-etapas td.mal { color: var(--mal); font-weight: 600; }
+.g12-lt-etapas td.alerta { color: var(--alerta); font-weight: 600; }
+.g12-lt-pie { font-size: 12px; color: var(--apagado); }
+.g12-lt-vinculo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-2); }
+.g12-lt-vinculo-texto { display: grid; gap: 1px; flex: 1 1 260px; }
+.g12-lt-vinculo-texto b { font-size: 13px; font-weight: 600; }
+.g12-lt-vinculo-texto small { font-size: 12px; color: var(--apagado); }
