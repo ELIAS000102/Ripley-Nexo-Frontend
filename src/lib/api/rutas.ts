@@ -1331,3 +1331,53 @@ export const tokenRipley = {
   guardar: (pais: Pais, token: string) => api.post<unknown>("/configuracion/token-ripley", { pais, token }),
   eliminar: (pais: Pais) => api.delete<{ mensaje: string }>("/configuracion/token-ripley", { pais }),
 };
+
+/* ───────── Tablero de tareas del equipo ───────── */
+
+export type EstadoTarea = "pendiente" | "en_curso" | "en_revision" | "hecha";
+export type PrioridadTarea = "baja" | "media" | "alta";
+
+export interface Integrante {
+  id: string;
+  nombre: string;
+}
+
+export interface Tarea {
+  id: string;
+  titulo: string;
+  descripcion: string | null;
+  estado: EstadoTarea;
+  prioridad: PrioridadTarea;
+  responsable: Integrante | null;
+  fechaLimite: string | null;
+  /** Tiene fecha límite, ya pasó y no está hecha */
+  vencida: boolean;
+  completadaEn: string | null;
+  creadoPor: string;
+  creadoEn: string;
+  actualizadoEn: string;
+}
+
+export interface Tablero {
+  columnas: { estado: EstadoTarea; titulo: string; tareas: Tarea[] }[];
+  equipo: Integrante[];
+  resumen: { total: number; vencidas: number; porEstado: Record<EstadoTarea, number> };
+}
+
+export interface CuerpoTarea {
+  titulo: string;
+  descripcion?: string | null;
+  estado?: EstadoTarea;
+  prioridad?: PrioridadTarea;
+  responsableId?: string | null;
+  fechaLimite?: string | null;
+}
+
+export const tareas = {
+  /** `responsable`: un id, o "sin" para las que no tienen */
+  tablero: (responsable?: string) => api.get<Tablero>("/tareas", responsable ? { responsable } : {}),
+  crear: (t: CuerpoTarea) => api.post<Tarea>("/tareas", t),
+  editar: (id: string, t: Partial<CuerpoTarea>) => api.put<Tarea>(`/tareas/${id}`, t),
+  mover: (id: string, estado: EstadoTarea) => api.put<Tarea>(`/tareas/${id}/estado`, { estado }),
+  borrar: (id: string) => api.delete<{ borrada: true; id: string; titulo: string }>(`/tareas/${id}`),
+};

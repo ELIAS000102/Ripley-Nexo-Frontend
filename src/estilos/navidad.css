@@ -1,0 +1,112 @@
+/*
+ * Navidad (del 1 de diciembre al 6 de enero; se apaga en Ajustes → Apariencia).
+ * Todo cuelga de html[data-navidad="si"], que pone componentes/navidad.tsx:
+ * fuera de temporada no se ve nada de esto.
+ */
+
+:root { --nv-rojo: #e41728; --nv-verde: #1f9d55; --nv-oro: #ffc807; --nieve: 84, 108, 158; }
+html[data-tema="oscuro"] { --nieve: 255, 255, 255; }
+
+/* ───────── La nieve: dentro del fondo, detrás de los paneles ───────── */
+.nieve { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ───────── El gorro de la marca ───────── */
+.marca .marca-gorro { display: none; position: absolute; inset: auto; pointer-events: none; background: url("/marca/gorro-navidad.svg") center / contain no-repeat; transform: rotate(var(--gorro-giro, 0deg)); transform-origin: 30% 80%; }
+html[data-navidad="si"] .marca .marca-gorro { display: block; }
+.marca-simbolo > img { display: block; width: 100%; height: 100%; }
+/* Al pasar por el logo, el gorro se mece */
+html[data-navidad="si"] .marca:hover .marca-gorro { animation: nv-mecer 0.9s ease-in-out; }
+@keyframes nv-mecer { 30% { transform: rotate(calc(var(--gorro-giro, 0deg) - 8deg)); } 65% { transform: rotate(calc(var(--gorro-giro, 0deg) + 5deg)); } }
+
+/* ───────── La guirnalda de luces bajo la barra de arriba ───────── */
+html[data-navidad="si"] .barra::before,
+html[data-navidad="si"] .barra::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 14px; pointer-events: none; background-repeat: repeat-x; background-size: 96px 14px; }
+html[data-navidad="si"] .barra::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='14'%3E%3Cpath d='M0 2 Q24 12 48 2 Q72 12 96 2' fill='none' stroke='%23476b4f' stroke-width='1.2'/%3E%3Crect x='10.6' y='5' width='2.8' height='2.2' rx='.6' fill='%237d7d7d'/%3E%3Cellipse cx='12' cy='10' rx='2.4' ry='3.3' fill='%23e41728'/%3E%3Crect x='58.6' y='5' width='2.8' height='2.2' rx='.6' fill='%237d7d7d'/%3E%3Cellipse cx='60' cy='10' rx='2.4' ry='3.3' fill='%231f9d55'/%3E%3C/svg%3E");
+  animation: nv-titilar 2.4s ease-in-out infinite;
+}
+html[data-navidad="si"] .barra::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='14'%3E%3Crect x='34.6' y='5' width='2.8' height='2.2' rx='.6' fill='%237d7d7d'/%3E%3Cellipse cx='36' cy='10' rx='2.4' ry='3.3' fill='%23ffc807'/%3E%3Crect x='82.6' y='5' width='2.8' height='2.2' rx='.6' fill='%237d7d7d'/%3E%3Cellipse cx='84' cy='10' rx='2.4' ry='3.3' fill='%233b82f6'/%3E%3C/svg%3E");
+  animation: nv-titilar 2.4s ease-in-out -1.2s infinite;
+}
+@keyframes nv-titilar { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* ───────── El acebo junto al título de cada apartado ───────── */
+html[data-navidad="si"] .cabecera h1::after {
+  content: ""; display: inline-block; width: 1.1em; height: 0.82em; margin-left: 0.35em; vertical-align: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 32'%3E%3Cpath d='M22 20 C14 22 6 18 2 10 C6 11 8 8 8 5 C11 8 15 7 16 4 C18 9 22 12 22 20Z' fill='%231f9d55'/%3E%3Cpath d='M22 20 C30 22 38 18 42 10 C38 11 36 8 36 5 C33 8 29 7 28 4 C26 9 22 12 22 20Z' fill='%23177a42'/%3E%3Ccircle cx='18' cy='22' r='4' fill='%23e41728'/%3E%3Ccircle cx='26' cy='22' r='4' fill='%23c5121f'/%3E%3Ccircle cx='22' cy='27' r='4' fill='%23e41728'/%3E%3Ccircle cx='16.8' cy='20.8' r='1.1' fill='%23fff' opacity='.7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ───────── Un arbolito en los estados vacíos ───────── */
+html[data-navidad="si"] .vacio h2::before {
+  content: ""; display: block; width: 30px; height: 34px; margin: 0 auto 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 34'%3E%3Cpath d='M15 4 L24 16 H19 L27 26 H3 L11 16 H6Z' fill='%231f9d55'/%3E%3Crect x='13' y='26' width='4' height='6' rx='1' fill='%238b5a2b'/%3E%3Cpath d='M15 0.5 l1.2 2.4 2.6.4-1.9 1.8.5 2.6L15 6.5l-2.4 1.2.5-2.6-1.9-1.8 2.6-.4Z' fill='%23ffc807'/%3E%3Ccircle cx='12' cy='14' r='1.5' fill='%23e41728'/%3E%3Ccircle cx='18' cy='20' r='1.5' fill='%23ffc807'/%3E%3Ccircle cx='10' cy='23' r='1.5' fill='%233b82f6'/%3E%3Ccircle cx='21' cy='24' r='1.5' fill='%23e41728'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ───────── Las cargas ───────── */
+
+/* Los esqueletos barren con un brillo rojo y verde */
+html[data-navidad="si"] .esqueleto {
+  background-image: linear-gradient(90deg, var(--linea-2) 22%, color-mix(in srgb, var(--nv-rojo) 16%, var(--superficie-2)) 40%, color-mix(in srgb, var(--nv-verde) 16%, var(--superficie-2)) 60%, var(--linea-2) 78%);
+}
+
+/* Las barras de avance: bastón de caramelo que avanza */
+html[data-navidad="si"] :is(.barra-progreso i, .g12-progreso-barra span, .progreso-aplicar i, .g12-ids-barra span) {
+  background-color: var(--nv-rojo);
+  background-image: linear-gradient(-45deg, rgba(255, 255, 255, 0.85) 25%, transparent 25% 50%, rgba(255, 255, 255, 0.85) 50% 75%, transparent 75%);
+  background-size: 14px 14px;
+  animation: nv-baston 0.8s linear infinite;
+}
+@keyframes nv-baston { to { background-position: 14px 0; } }
+
+/* El giro grande es un copo de nieve; los chicos, rojo y verde */
+html[data-navidad="si"] .giro {
+  border: 0; border-radius: 0; background: var(--primario); animation-duration: 2.4s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 5.5l-2-2M12 5.5l2-2M12 18.5l-2 2M12 18.5l2 2M6 8.5l-2.8.5M6 8.5L5.2 5.8M18 15.5l2.8-.5M18 15.5l.8 2.7M6 15.5l-.8 2.7M6 15.5l-2.8-.5M18 8.5l.8-2.7M18 8.5l2.8.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 5.5l-2-2M12 5.5l2-2M12 18.5l-2 2M12 18.5l2 2M6 8.5l-2.8.5M6 8.5L5.2 5.8M18 15.5l2.8-.5M18 15.5l.8 2.7M6 15.5l-.8 2.7M6 15.5l-2.8-.5M18 8.5l.8-2.7M18 8.5l2.8.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html[data-navidad="si"] :is(.g12-pasos li.actual i, .sv-paso-icono.curso) { border-top-color: var(--nv-rojo); border-right-color: var(--nv-verde); }
+html[data-navidad="si"] .giro-chico { border-color: var(--nv-rojo); border-right-color: transparent; border-bottom-color: var(--nv-verde); }
+
+/* «Actualizando»: el punto que late es una bola de árbol que se mece */
+html[data-navidad="si"] .g12-chip-curso::before {
+  width: 8px; height: 8px; margin-top: 2px;
+  background: radial-gradient(circle at 35% 35%, #ff9a9a, var(--nv-rojo) 55%, #9b0d1a);
+  box-shadow: 0 -2.5px 0 -1px var(--nv-oro);
+  transform-origin: 50% -3px;
+  animation: nv-adorno 1.6s ease-in-out infinite;
+}
+@keyframes nv-adorno { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
+
+/* ───────── El menú lateral: sutil ───────── */
+
+/* Tres bolas que cuelgan junto al logo y se mecen despacio */
+html[data-navidad="si"] .lateral .logo { position: relative; }
+html[data-navidad="si"] .lateral .logo::after {
+  content: ""; position: absolute; top: 0; right: 16px; width: 58px; height: 38px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='38'%3E%3Cg stroke='%23fff' stroke-opacity='.28' stroke-width='.8'%3E%3Cpath d='M12 0V15'/%3E%3Cpath d='M30 0V24'/%3E%3Cpath d='M46 0V11'/%3E%3C/g%3E%3Crect x='10.2' y='14' width='3.6' height='3' rx='.6' fill='%23d9a400'/%3E%3Ccircle cx='12' cy='22.5' r='6' fill='%23e41728'/%3E%3Ccircle cx='10' cy='20.5' r='1.6' fill='%23fff' opacity='.55'/%3E%3Crect x='28.4' y='23' width='3.2' height='2.6' rx='.5' fill='%23b8860b'/%3E%3Ccircle cx='30' cy='30.5' r='5' fill='%23ffc807'/%3E%3Ccircle cx='28.4' cy='28.8' r='1.3' fill='%23fff' opacity='.6'/%3E%3Crect x='44.3' y='10' width='3.4' height='2.8' rx='.5' fill='%23d9a400'/%3E%3Ccircle cx='46' cy='18' r='5.5' fill='%231f9d55'/%3E%3Ccircle cx='44.2' cy='16.2' r='1.4' fill='%23fff' opacity='.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform-origin: 50% 0; animation: nv-colgar 7s ease-in-out infinite;
+}
+@keyframes nv-colgar { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+@media (max-width: 1000px) { html[data-navidad="si"] .lateral .logo::after { right: 56px; } }
+
+/* Copos quietos al pie del menú, más tenues hacia arriba */
+html[data-navidad="si"] .lateral { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='248' height='170'%3E%3Ccircle cx='82.4' cy='28.4' r='0.8' fill='%23fff' opacity='0.07'/%3E%3Ccircle cx='23.1' cy='90.8' r='1' fill='%23fff' opacity='0.14'/%3E%3Ccircle cx='143.5' cy='151.4' r='1' fill='%23fff' opacity='0.23'/%3E%3Ccircle cx='14.8' cy='74.3' r='0.8' fill='%23fff' opacity='0.11'/%3E%3Ccircle cx='62.8' cy='93.3' r='0.8' fill='%23fff' opacity='0.14'/%3E%3Ccircle cx='201.1' cy='24.1' r='1' fill='%23fff' opacity='0.06'/%3E%3Ccircle cx='154.8' cy='98.4' r='0.8' fill='%23fff' opacity='0.15'/%3E%3Ccircle cx='142.2' cy='68.3' r='1' fill='%23fff' opacity='0.11'/%3E%3Ccircle cx='17.0' cy='143.1' r='1' fill='%23fff' opacity='0.22'/%3E%3Ccircle cx='104.9' cy='91.6' r='1.5' fill='%23fff' opacity='0.14'/%3E%3Ccircle cx='78.8' cy='136.2' r='1' fill='%23fff' opacity='0.21'/%3E%3Ccircle cx='30.3' cy='96.5' r='1' fill='%23fff' opacity='0.14'/%3E%3Ccircle cx='93.9' cy='92.7' r='0.8' fill='%23fff' opacity='0.14'/%3E%3Ccircle cx='139.2' cy='104.3' r='1.2' fill='%23fff' opacity='0.16'/%3E%3Ccircle cx='166.6' cy='73.3' r='1' fill='%23fff' opacity='0.11'/%3E%3Ccircle cx='115.9' cy='153.6' r='1' fill='%23fff' opacity='0.24'/%3E%3Ccircle cx='76.7' cy='132.7' r='1' fill='%23fff' opacity='0.20'/%3E%3Ccircle cx='25.3' cy='52.6' r='1.2' fill='%23fff' opacity='0.09'/%3E%3Ccircle cx='212.5' cy='122.2' r='1' fill='%23fff' opacity='0.18'/%3E%3Ccircle cx='149.7' cy='15.9' r='1.5' fill='%23fff' opacity='0.06'/%3E%3Ccircle cx='104.7' cy='126.7' r='1' fill='%23fff' opacity='0.19'/%3E%3Ccircle cx='226.3' cy='72.3' r='0.8' fill='%23fff' opacity='0.11'/%3E%3Ccircle cx='186.4' cy='96.8' r='1' fill='%23fff' opacity='0.14'/%3E%3Ccircle cx='86.3' cy='60.7' r='1.2' fill='%23fff' opacity='0.10'/%3E%3Ccircle cx='142.9' cy='77.9' r='0.8' fill='%23fff' opacity='0.12'/%3E%3Ccircle cx='228.9' cy='80.8' r='0.8' fill='%23fff' opacity='0.12'/%3E%3Ccircle cx='20.3' cy='117.6' r='1.5' fill='%23fff' opacity='0.18'/%3E%3Ccircle cx='240.4' cy='137.2' r='1' fill='%23fff' opacity='0.21'/%3E%3Ccircle cx='175.1' cy='147.7' r='1' fill='%23fff' opacity='0.23'/%3E%3Ccircle cx='11.3' cy='78.8' r='1' fill='%23fff' opacity='0.12'/%3E%3Ccircle cx='150.2' cy='84.0' r='1' fill='%23fff' opacity='0.13'/%3E%3Ccircle cx='187.3' cy='25.0' r='1' fill='%23fff' opacity='0.06'/%3E%3Ccircle cx='99.9' cy='152.5' r='1.2' fill='%23fff' opacity='0.24'/%3E%3Ccircle cx='25.0' cy='76.8' r='1.5' fill='%23fff' opacity='0.12'/%3E%3Cpath d='M36 124V132M32.5 126.0L39.5 130.0M32.5 130.0L39.5 126.0' stroke='%23fff' stroke-width='.8' stroke-linecap='round' opacity='0.22'/%3E%3Cpath d='M196 92.5V99.5M193.0 94.2L199.0 97.8M193.0 97.8L199.0 94.2' stroke='%23fff' stroke-width='.8' stroke-linecap='round' opacity='0.22'/%3E%3Cpath d='M120 147V153M117.4 148.5L122.6 151.5M117.4 151.5L122.6 148.5' stroke='%23fff' stroke-width='.8' stroke-linecap='round' opacity='0.22'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: center bottom 58px; background-size: 100% auto; }
+
+/* Un poco de nieve acumulada sobre el pie, y la marca de la página como bastón de caramelo */
+html[data-navidad="si"] .lateral-pie { position: relative; }
+html[data-navidad="si"] .lateral-pie::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; height: 7px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='8'%3E%3Cpath d='M0 8V4Q7.5 0 15 3.5T30 3T45 4T60 4V8Z' fill='%23fff'/%3E%3C/svg%3E") left bottom / 60px 8px repeat-x; opacity: 0.16; }
+html[data-navidad="si"] .menu a[aria-current="page"]::before { background: repeating-linear-gradient(180deg, #e41728 0 4px, #fff 4px 7px); }
+
+/* ───────── Sin movimiento con «Efectos ligeros» o «reducir movimiento» ───────── */
+html[data-efectos="ligeros"][data-navidad="si"] .barra::before,
+html[data-efectos="ligeros"][data-navidad="si"] .barra::after,
+html[data-efectos="ligeros"][data-navidad="si"] .lateral .logo::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-navidad="si"] .barra::before,
+  html[data-navidad="si"] .barra::after,
+  html[data-navidad="si"] .g12-chip-curso::before,
+  html[data-navidad="si"] .lateral .logo::after,
+  html[data-navidad="si"] :is(.barra-progreso i, .g12-progreso-barra span, .progreso-aplicar i, .g12-ids-barra span) { animation: none; }
+  html[data-navidad="si"] .marca:hover .marca-gorro { animation: none; }
+}

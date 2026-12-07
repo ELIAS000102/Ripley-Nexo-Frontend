@@ -12,6 +12,7 @@ import { usePreguntar } from "@/componentes/preguntar";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
 import { usePreferencias, type PreferenciaTema, type Tamano } from "@/hooks/use-tema";
 import type { PreferenciaEfectos } from "@/lib/efectos";
+import { elegirNavidad, enTemporada, useNavidad } from "@/lib/navidad";
 import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
@@ -275,6 +276,7 @@ const EFECTOS: { valor: PreferenciaEfectos; texto: string }[] = [
 
 function SeccionApariencia() {
   const { tema, tamano, efectos, efectosActivos, elegirTema, elegirTamano, elegirEfectos } = usePreferencias();
+  const navidad = useNavidad();
   // El porcentaje real tras el cambio (el automático depende del ancho de la pantalla)
   const [porcentaje, setPorcentaje] = useState(100);
   useEffect(() => {
@@ -312,6 +314,11 @@ function SeccionApariencia() {
       >
         <Segmento opciones={EFECTOS} valor={efectos} onCambio={elegirEfectos} ancho etiqueta="Efectos visuales" />
       </Fila>
+      {enTemporada() && (
+        <Fila titulo="Navidad" texto="El gorro en el logo, la nieve de fondo, la guirnalda y las cargas navideñas. Hasta el 6 de enero.">
+          <Interruptor etiqueta="Detalles navideños" activo={navidad} onCambio={elegirNavidad} />
+        </Fila>
+      )}
     </Seccion>
   );
 }

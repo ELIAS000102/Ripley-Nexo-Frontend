@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 100">
+  <defs>
+    <linearGradient id="rojo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4b5c"/>
+      <stop offset="0.55" stop-color="#e41728"/>
+      <stop offset="1" stop-color="#a50d1c"/>
+    </linearGradient>
+    <linearGradient id="piel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4e8f0"/>
+    </linearGradient>
+  </defs>
+  <!-- El cuerpo, caído hacia la derecha -->
+  <path d="M14 76 C 20 40, 46 8, 80 10 C 101 11, 114 26, 113 47 C 106 38, 95 36, 89 43 C 85 53, 91 66, 101 76 Z" fill="url(#rojo)"/>
+  <!-- El pliegue -->
+  <path d="M89 43 C 85 53, 91 66, 101 76 L 92 76 C 82 64, 80 50, 89 43 Z" fill="#000" opacity="0.16"/>
+  <path d="M30 60 C 38 36, 56 20, 76 18" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.28"/>
+  <!-- El borde de piel -->
+  <rect x="6" y="66" width="104" height="24" rx="12" fill="url(#piel)" stroke="#d3d8e2" stroke-width="1.5"/>
+  <g fill="#fff" opacity="0.9">
+    <circle cx="20" cy="74" r="4"/><circle cx="38" cy="72" r="3.5"/><circle cx="58" cy="75" r="4"/><circle cx="78" cy="72" r="3.5"/><circle cx="96" cy="75" r="4"/>
+  </g>
+  <!-- La borla -->
+  <circle cx="111" cy="52" r="11" fill="url(#piel)" stroke="#d3d8e2" stroke-width="1.5"/>
+  <circle cx="107.5" cy="48.5" r="3.5" fill="#fff"/>
+</svg>

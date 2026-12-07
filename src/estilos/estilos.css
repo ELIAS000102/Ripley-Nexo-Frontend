@@ -175,7 +175,8 @@ html[data-efectos="ligeros"] .md-tabla-velo { backdrop-filter: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: var(--r-1); font-weight: 500; font-size: 13.5px; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
 .btn:active { transform: translateY(1px); }
 .btn.primario { background: var(--primario); color: #fff; }
-html[data-tema="oscuro"] .btn.primario { color: #1d0a1f; }
+/* Texto oscuro sobre el lila claro del tema oscuro; deshabilitado, no: sobre el fondo gris no se leía */
+html[data-tema="oscuro"] .btn.primario:not(:disabled) { color: #1d0a1f; }
 .btn.primario:hover { background: var(--primario-hover); }
 .btn.secundario { background: var(--superficie); border: 1px solid var(--linea); color: var(--tinta); box-shadow: var(--sombra-1); }
 .btn.secundario:hover { border-color: var(--tenue); }
@@ -185,6 +186,7 @@ html[data-tema="oscuro"] .btn.primario { color: #1d0a1f; }
 .btn.icono { width: 36px; padding: 0; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primario:disabled { opacity: 1; background: var(--superficie-2); color: var(--tenue); box-shadow: inset 0 0 0 1px var(--linea); }
+html[data-tema="oscuro"] .btn.primario:disabled { color: var(--apagado); }
 
 .campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .campo label { font-size: 12.5px; font-weight: 500; color: var(--tinta-2); }

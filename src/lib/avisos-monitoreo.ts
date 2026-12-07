@@ -102,12 +102,23 @@ export function reclamarAviso(clave: string, ventana: number): boolean {
  * Cada sonido es una pequeña frase. Cuanto más grave la alerta, más veces se
  * repite: vigilancia una, crítico dos, lleno tres (y un poco más fuerte).
  */
-export type IdSonido = "campanilla" | "marimba" | "pulso" | "gota" | "digital" | "sirena";
+export type IdSonido = "campanilla" | "marimba" | "pulso" | "gota" | "digital" | "sirena" | "campanas";
 export type Volumen = "bajo" | "medio" | "alto";
 const GANANCIA: Record<Volumen, number> = { bajo: 0.08, medio: 0.18, alto: 0.32 };
 
 type Nota = { f: number; en: number; dura: number; forma?: OscillatorType; hasta?: number; arm?: number };
-export const SONIDOS: Record<IdSonido, { nombre: string; descripcion: string; notas: Nota[]; largo: number }> = {
+
+type Sonido = {
+  nombre: string;
+  descripcion: string;
+  notas: Nota[];
+  largo: number;
+  /** Un sonido grabado (en public/sonidos) en vez de notas: se baja una vez y se guarda */
+  archivo?: string;
+  /** Cuánto se sube o baja el archivo para sonar parejo con los demás */
+  nivel?: number;
+};
+export const SONIDOS: Record<IdSonido, Sonido> = {
   campanilla: {
     nombre: "Campanilla",
     descripcion: "Dos toques claros, como un timbre de mostrador.",
@@ -161,6 +172,14 @@ export const SONIDOS: Record<IdSonido, { nombre: string; descripcion: string; no
     ],
     largo: 0.75,
   },
+  campanas: {
+    nombre: "Campanas navideñas",
+    descripcion: "Tres toques de campanas de Navidad. Corto.",
+    notas: [],
+    archivo: "/sonidos/campanas-navidad.mp3",
+    nivel: 1.4,
+    largo: 1.3,
+  },
 };
 
 let audio: AudioContext | null = null;
@@ -173,20 +192,52 @@ export function desbloquearAudio() {
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") void audio.resume();
+    precargar();
   } catch {
     /* sin audio */
   }
 }
 export const audioListo = () => audio?.state === "running";
 
-function tocar(id: IdSonido, veces: number, ganancia: number) {
+/** Los sonidos grabados, ya decodificados: se bajan la primera vez que hacen falta */
+const grabados = new Map<string, Promise<AudioBuffer | null>>();
+function grabado(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+  let p = grabados.get(url);
+  if (!p) {
+    p = fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((datos) => ctx.decodeAudioData(datos))
+      .catch(() => {
+        grabados.delete(url);
+        return null;
+      });
+    grabados.set(url, p);
+  }
+  return p;
+}
+/** Deja listo el sonido elegido, para que la primera alerta no espere la descarga */
+function precargar() {
+  const archivo = SONIDOS[preferenciasAvisos().tono]?.archivo;
+  if (audio && archivo) void grabado(audio, archivo);
+}
+
+async function tocar(id: IdSonido, veces: number, ganancia: number) {
   const ctx = audio!;
   const sonido = SONIDOS[id] ?? SONIDOS.campanilla;
+  // Si el grabado no se pudo bajar, suena la campanilla de siempre
+  const buffer = sonido.archivo ? await grabado(ctx, sonido.archivo) : null;
+  if (sonido.archivo && !buffer) return tocar("campanilla", veces, ganancia);
   const salida = ctx.createGain();
-  salida.gain.value = ganancia;
+  salida.gain.value = ganancia * (sonido.nivel ?? 1);
   salida.connect(ctx.destination);
   for (let v = 0; v < veces; v++) {
     const base = ctx.currentTime + 0.02 + v * (sonido.largo + 0.12);
+    if (buffer) {
+      const fuente = ctx.createBufferSource();
+      fuente.buffer = buffer;
+      fuente.connect(salida);
+      fuente.start(base);
+    }
     for (const n of sonido.notas) {
       const t = base + n.en;
       const parciales: [number, number][] = n.arm ? [[n.f, 1], [n.f * n.arm, 0.25]] : [[n.f, 1]];
@@ -215,7 +266,7 @@ export async function sonar(nivel: NivelMonitorG12, eleccion?: { tono?: IdSonido
     const prefs = preferenciasAvisos();
     const veces = nivel === "lleno" ? 3 : nivel === "critico" ? 2 : 1;
     const ganancia = GANANCIA[eleccion?.volumen ?? prefs.volumen] * (nivel === "lleno" ? 1.25 : 1);
-    tocar(eleccion?.tono ?? prefs.tono, veces, ganancia);
+    await tocar(eleccion?.tono ?? prefs.tono, veces, ganancia);
   } catch {
     // Sin permiso para sonar (falta un clic en la página): se avisa igual, en silencio
   }
@@ -334,20 +385,56 @@ export function marcarTitulo(aviso: string | null) {
 
 let faviconOriginal: string | null = null;
 let faviconPuesto: string | null = null;
+/** El favicon de base cuando no es el de la página (el de Navidad, con gorro) */
+let faviconBase: string | null = null;
+/** Lo último que se puso en los enlaces, para volver a ponerlo si Next los cambia */
+let faviconHref: string | null = null;
+
+const enlacesIcono = () => [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')];
+function ponerFavicon(href: string) {
+  faviconHref = href;
+  enlacesIcono().forEach((l) => l.href !== href && (l.href = href));
+}
+
+/**
+ * Next vuelve a pintar los <link rel="icon"> al cambiar de apartado y deja el
+ * de siempre: esto vuelve a poner el que toca (el de alerta o el de Navidad).
+ */
+export function vigilarFavicon(): () => void {
+  const observador = new MutationObserver(() => {
+    if (faviconHref && enlacesIcono().some((l) => l.href !== faviconHref)) ponerFavicon(faviconHref);
+  });
+  observador.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+  return () => observador.disconnect();
+}
+
+/** Cambia el favicon de base (null = el de la página) y vuelve a poner el punto de alerta si lo había */
+export function fijarFaviconBase(url: string | null) {
+  if (faviconBase === url) return;
+  faviconBase = url;
+  const nivel = faviconPuesto;
+  faviconPuesto = null;
+  // Aunque los enlaces aún no estén: el vigilante lo pondrá cuando aparezcan
+  if ((!nivel || nivel === "normal") && url) faviconHref = url;
+  void marcarFavicon(nivel === "normal" ? null : (nivel as NivelMonitorG12 | null));
+}
+
 /** El favicon con un punto del color del nivel (ámbar o rojo); sin alertas, el de siempre */
 export async function marcarFavicon(nivel: NivelMonitorG12 | null) {
-  const enlaces = [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')];
+  const enlaces = enlacesIcono();
   if (!enlaces.length) return;
-  faviconOriginal ??= enlaces[0].href;
+  // El de la página: el primero que no sea uno dibujado aquí
+  faviconOriginal ??= enlaces.map((l) => l.href).find((h) => !h.startsWith("data:")) ?? null;
+  const base = faviconBase ?? faviconOriginal ?? "/icon.png";
   const clave = nivel ?? "normal";
   if (faviconPuesto === clave) return;
   faviconPuesto = clave;
   if (!nivel || nivel === "normal") {
-    enlaces.forEach((l) => (l.href = faviconOriginal!));
+    ponerFavicon(base);
     return;
   }
   const img = new Image();
-  img.src = faviconOriginal;
+  img.src = base;
   await img.decode().catch(() => null);
   const lienzo = document.createElement("canvas");
   lienzo.width = lienzo.height = 64;
@@ -361,6 +448,5 @@ export async function marcarFavicon(nivel: NivelMonitorG12 | null) {
   c.arc(48, 16, 12, 0, Math.PI * 2);
   c.fillStyle = nivel === "vigilancia" ? "#ffc807" : "#e41728";
   c.fill();
-  const url = lienzo.toDataURL("image/png");
-  enlaces.forEach((l) => (l.href = url));
+  ponerFavicon(lienzo.toDataURL("image/png"));
 }

@@ -1,0 +1,80 @@
+/* ───────── Tablero de tareas del equipo ───────── */
+
+.tb-acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tb-filtro { min-width: 220px; }
+
+.tb-resumen { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 16px; }
+.tb-cifra { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 11px; border-radius: 999px; background: var(--superficie); border: 1px solid var(--linea); font-size: 12.5px; color: var(--apagado); }
+.tb-cifra b { font-size: 14px; font-weight: 600; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.tb-cifra.bien b { color: var(--bien); }
+.tb-cifra.mal { background: var(--mal-suave); border-color: transparent; }
+.tb-cifra.mal b { color: var(--mal); }
+
+/* Las cuatro columnas */
+.tb-tablero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.tb-columna { --color: var(--tenue); display: flex; flex-direction: column; min-height: 220px; border-radius: var(--r-2); background: var(--superficie-2); border: 1px solid var(--linea-2); transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s; }
+.tb-columna.en_curso { --color: var(--primario); }
+.tb-columna.en_revision { --color: var(--alerta); }
+.tb-columna.hecha { --color: var(--bien); }
+.tb-columna.destino { border-color: var(--color); background: var(--primario-suave); box-shadow: inset 0 0 0 1px var(--color); }
+.tb-columna-cab { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; }
+.tb-columna-cab h2 { font-size: 13.5px; font-weight: 600; }
+.tb-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--color); }
+.tb-cuenta { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--superficie); border: 1px solid var(--linea); font-size: 12px; text-align: center; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.tb-columna-cab .btn { margin-left: auto; }
+.tb-columna-cuerpo { display: grid; gap: 10px; padding: 0 10px 12px; }
+.tb-vacia { padding: 18px 8px; border: 1px dashed var(--linea); border-radius: var(--r-1); font-size: 12.5px; text-align: center; color: var(--tenue); }
+
+/* Las tarjetas */
+.tb-tarjeta { display: grid; gap: 8px; padding: 11px 12px 8px; border-radius: var(--r-1); background: var(--superficie); border: 1px solid var(--linea); box-shadow: var(--sombra-1); cursor: grab; transition: box-shadow 0.15s, border-color 0.15s, opacity 0.15s; }
+.tb-tarjeta:hover { border-color: var(--tenue); }
+.tb-tarjeta.arrastrando { opacity: 0.45; }
+.tb-tarjeta.vencida { border-left: 3px solid var(--mal); }
+.tb-tarjeta h3 { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.tb-tarjeta-cab { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.tb-tarjeta-acciones { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+.tb-tarjeta:hover .tb-tarjeta-acciones, .tb-tarjeta:focus-within .tb-tarjeta-acciones { opacity: 1; }
+.tb-tarjeta-acciones .btn { width: 26px; height: 26px; }
+.tb-descripcion { font-size: 12.5px; line-height: 1.45; color: var(--apagado); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+
+.tb-prioridad { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.tb-prioridad.alta { background: var(--mal-suave); color: var(--mal); }
+.tb-prioridad.media { background: var(--alerta-suave); color: var(--alerta); }
+.tb-prioridad.baja { background: var(--superficie-2); color: var(--apagado); }
+
+.tb-tarjeta-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--tinta-2); }
+.tb-responsable { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-responsable.sin { color: var(--tenue); }
+.tb-avatar { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primario-suave); color: var(--primario); font-size: 10px; font-weight: 700; }
+.tb-responsable.sin .tb-avatar { background: var(--superficie-2); color: var(--tenue); }
+.tb-fecha { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.tb-fecha svg.i { width: 13px; height: 13px; }
+.tb-fecha.vencida { color: var(--mal); font-weight: 600; }
+
+.tb-mover { display: flex; justify-content: space-between; margin: 0 -6px; padding-top: 4px; border-top: 1px solid var(--linea-2); }
+.tb-mover .btn { height: 26px; padding: 0 6px; font-size: 12px; gap: 4px; }
+.tb-mover .btn svg.i { width: 14px; height: 14px; }
+.tb-columna.hecha .tb-mover .btn:last-child { visibility: hidden; }
+
+/* El formulario */
+.tb-form { display: grid; gap: 14px; margin-bottom: 16px; padding: 18px 20px; animation: lt-entrar 0.3s ease-out both; }
+.tb-form-que { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--primario); }
+.tb-form h2 { font-size: 18px; font-weight: 600; }
+.tb-form-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.tb-ancho { grid-column: 1 / -1; }
+.tb-fecha-control { display: flex; align-items: center; gap: 4px; }
+.tb-fecha-control > .control { flex: 1; }
+.tb-textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--linea); border-radius: var(--r-1); font: inherit; font-size: 13.5px; color: var(--tinta); background: var(--campo); resize: vertical; }
+.tb-textarea:focus { outline: 0; border-color: var(--primario); background: var(--superficie); box-shadow: 0 0 0 3px var(--primario-suave); }
+.tb-error-form { font-size: 13px; color: var(--mal); }
+.tb-form-pie { display: flex; justify-content: flex-end; gap: 8px; }
+.tb-error { padding: 16px 18px; color: var(--mal); }
+
+@media (max-width: 1100px) {
+  .tb-tablero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tb-form-campos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .tb-tablero { grid-template-columns: minmax(0, 1fr); }
+  .tb-tarjeta-acciones { opacity: 1; }
+}
