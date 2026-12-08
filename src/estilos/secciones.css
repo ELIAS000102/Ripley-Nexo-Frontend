@@ -655,6 +655,10 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 .nov-grupo li { padding-left: 12px; border-left: 2px solid var(--linea-2); }
 .nov-grupo li b { display: block; font-size: 13.5px; font-weight: 600; }
 .nov-grupo li p { margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--apagado); }
+/* Un cambio con captura ocupa toda la fila: la imagen se lee a su tamaño */
+.nov-grupo li.con-imagen { grid-column: 1 / -1; }
+.nov-figura { margin: 10px 0 4px; max-width: 640px; border: 1px solid var(--linea); border-radius: var(--r-1); overflow: hidden; background: var(--superficie-2); box-shadow: var(--sombra-1); }
+.nov-figura img { display: block; width: 100%; height: auto; }
 .nov-version.ntf-resaltado { animation: none; }
 .nov-version.ntf-resaltado .nov-tarjeta { animation: nov-resalto 2.4s ease-out; }
 @keyframes nov-resalto { 0%, 35% { box-shadow: 0 0 0 3px var(--primario-borde); } 100% { box-shadow: var(--sombra-1); } }

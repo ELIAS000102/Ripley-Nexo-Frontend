@@ -308,9 +308,15 @@ function Novedades({ destino }: { destino: string }) {
                     </h3>
                     <ul>
                       {lista.map((c) => (
-                        <li key={c.titulo}>
+                        <li key={c.titulo} className={c.imagen ? "con-imagen" : undefined}>
                           <b>{c.titulo}</b>
                           <p>{c.texto}</p>
+                          {c.imagen && (
+                            <figure className="nov-figura">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- capturas estáticas de public/, sin optimizar */}
+                              <img src={c.imagen.src} alt={c.imagen.alt} loading="lazy" />
+                            </figure>
+                          )}
                         </li>
                       ))}
                     </ul>

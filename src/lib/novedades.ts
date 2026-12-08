@@ -21,6 +21,8 @@ export interface Cambio {
   titulo: string;
   /** Qué significa para quien usa Nexo, en una o dos frases */
   texto: string;
+  /** Una captura que enseña cómo se usa (en public/novedades) */
+  imagen?: { src: string; alt: string };
 }
 export interface Novedad {
   version: string;
@@ -38,6 +40,34 @@ export interface Novedad {
  * internos, sin «se ha implementado»: «ahora puedes…», «ya no…».
  */
 export const NOVEDADES: Novedad[] = [
+  {
+    version: "1.3.1",
+    fecha: "2026-12-08",
+    titulo: "Capacidades y cortes, desde el mismo Reporte de CDs",
+    resumen: "Ya no hace falta ir a Ripley para mover la capacidad de una jornada o cortar un día: lo haces con un clic derecho sobre la tabla, y todo el equipo ve el cambio.",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "Clic derecho en el día de una jornada",
+        texto: "Abre un menú con la capacidad, lo utilizado y el estado de ese día. Desde ahí cambias la capacidad o activas y desactivas el día en Ripley.",
+        imagen: { src: "/novedades/cds-menu-dia.png", alt: "Menú del clic derecho sobre el día PM de un CD, con las opciones cambiar, sumar, reasignar y desactivar" },
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Cambiar, sumar o reasignar capacidad",
+        texto: "Fija una capacidad nueva, suma un monto a la que ya tiene o pasa una parte a otra jornada del mismo día. Antes de confirmar ves en cuánto queda cada jornada.",
+        imagen: { src: "/novedades/cds-reasignar.png", alt: "Reasignar 120 de la jornada PM a NOCHE: PM queda en 680 y NOCHE en 420" },
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Activar o cortar todas las jornadas de un CD",
+        texto: "Con clic derecho en el total del CD, activas o desactivas todas sus jornadas de esa fecha a la vez. Nexo te pide confirmación antes de mandarlo.",
+        imagen: { src: "/novedades/cds-total.png", alt: "Menú del total de un CD: activar todas las jornadas (la que está en negativo no) o desactivarlas todas" },
+      },
+      { tipo: "mejora", titulo: "Los días en negativo se cuidan solos", texto: "Si la capacidad queda por debajo de lo utilizado, el día se desactiva automáticamente y no se vuelve a activar hasta que la subas, tampoco en la activación masiva. En la tabla, esa capacidad se ve en rojo." },
+      { tipo: "mejora", titulo: "El cambio se sigue en vivo", texto: "Nexo hace los cambios en segundo plano: ves el avance arriba del reporte, puedes seguir trabajando en otro apartado y te avisa cómo salió cuando termina." },
+    ],
+  },
   {
     version: "1.3.0",
     fecha: "2026-12-01",
