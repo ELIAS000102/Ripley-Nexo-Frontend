@@ -5,13 +5,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Desplegable, SelectorFecha } from "@/componentes/controles";
 import { ConfiguracionCdsVista } from "@/componentes/cds/configuracion";
 import { SolicitudesCds } from "@/componentes/cds/solicitudes";
+import { celdaCds, useMenuPickingCds, type MenuPickingCds } from "@/componentes/cds/editar-picking";
 import { Pestanas } from "@/componentes/pestanas";
 import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { usePais, NOMBRE_PAIS } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
-import { reporteCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
+import { reporteCds, type ActualizacionCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { aIso, deIso, duracion, fechaHora, hora, hoy, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
@@ -28,6 +29,9 @@ import { escala } from "@/lib/escala";
  * segundo plano (se puede cambiar de país o cerrar la pestaña), una persona a
  * la vez por país, y todo el equipo ve el último. Perú y Chile van cada uno
  * por su lado; mientras otro reporte del mismo país se actualiza, este espera.
+ *
+ * Con el clic derecho se cambian días del picking de los CDs (la capacidad, o
+ * activarlos), como RT y DT en el ST: ver componentes/cds/editar-picking.
  */
 
 export default function PaginaReporteCds() {
@@ -89,13 +93,33 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
     return () => clearInterval(t);
   }, [a]);
 
+  // Cómo salió un cambio de días del picking (lo hace el servidor, como una actualización)
+  const avisarCambio = (c: ActualizacionCds) => {
+    const total = c.resumen?.total ?? c.total;
+    const hechos = c.resumen ? c.resumen.total - c.resumen.error - c.resumen.omitidas : null;
+    const dias = (n: number) => (n === 1 ? "1 día" : `${n} días`);
+    const quien = c.usuarioEmail === yo ? "" : ` Por ${c.usuarioEmail ?? "otra persona"}.`;
+    if (c.estado === "terminada" && hechos !== null) {
+      if (!c.error) notificar("Picking de los CDs cambiado", `${dias(hechos)} cambiado${hechos === 1 ? "" : "s"} en Ripley.${quien}`, "bien");
+      else notificar(hechos ? `Picking de los CDs: ${hechos} de ${dias(total)} cambiados` : "Picking de los CDs: no se cambió ningún día", c.error, hechos ? "alerta" : "mal");
+    } else if (c.estado === "cancelada")
+      notificar("Cambio del picking cancelado", `Alcanzaron a pasar ${c.hechas} de ${dias(total)} (y los que ya estaban en marcha); el reporte se corrige con esos.`, "alerta");
+    else notificar(`El cambio del picking ${ESTADO_ACT[c.estado] ?? c.estado}`, c.error ?? undefined, "mal");
+  };
+
   // Avisa cuando termina una actualización (la mía, o la de otra persona si ya estaba mirando)
   const antes = useRef<EstadoCds | undefined>(undefined);
   useEffect(() => {
     const previo = antes.current;
     antes.current = e;
     const fue = previo?.enCurso;
-    if (!fue || e?.enCurso || !e?.ultima || e.ultima.id !== fue.id) return;
+    if (!fue || e?.enCurso) return;
+    // Un cambio de días del picking: cómo salió viene en su fila
+    if (fue.tipo === "cambio") {
+      if (e?.cambio?.id === fue.id) avisarCambio(e.cambio);
+      return;
+    }
+    if (!e?.ultima || e.ultima.id !== fue.id) return;
     const u = e.ultima;
     if (u.estado === "terminada")
       notificar(
@@ -125,13 +149,15 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
     try {
       await reporteCds.cancelar(pais, a.id);
       await cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
-      notificar("Actualización cancelada", "Las agendas en marcha terminan; las demás no se piden. El reporte anterior sigue a la vista.", "alerta");
+      if (a.tipo !== "cambio")
+        notificar("Actualización cancelada", "Las agendas en marcha terminan; las demás no se piden. El reporte anterior sigue a la vista.", "alerta");
     } catch (err) {
       notificar("No se pudo cancelar", (err as Error).message, "mal");
     }
   };
 
   const ocupado = lanzando || !!a || !!e?.otroReporte || !e;
+  const { menu, vista } = useMenuPickingCds({ pais, r, ocupado: a, otro: e?.otroReporte ?? null, yo });
   return (
     <>
       <div className="cabecera">
@@ -161,7 +187,7 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
         </div>
         <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : undefined}>
           {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
-          {a ? "Actualizando…" : "Actualizar"}
+          {a ? (a.tipo === "cambio" ? "Cambiando…" : "Actualizando…") : "Actualizar"}
         </button>
         <EstadoCdsLinea e={e} r={r} yo={yo} pais={pais} />
       </form>
@@ -225,8 +251,16 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
                   <span className="imagen-hora">Generado el {fechaHora(new Date(r.generado))}</span>
                 </div>
               </div>
-              <Pivot r={r} />
-              <PivotMovil r={r} />
+              <p className="st-pista">
+                <Icono nombre="info" />
+                <span>
+                  Clic derecho en el día de una jornada para cambiar su capacidad (o sumarle, o reasignarla a otra jornada) y activarlo o
+                  desactivarlo; en el total del CD, para activar o desactivar todas sus jornadas de esa fecha.
+                </span>
+              </p>
+              <Pivot r={r} menu={menu} />
+              <PivotMovil r={r} menu={menu} />
+              {vista}
             </>
           ) : (
             <div className="vacio" style={{ padding: "32px 16px" }}>
@@ -247,7 +281,20 @@ function EstadoCdsLinea({ e, r, yo, pais }: { e: EstadoCds | undefined; r: Repor
   const u = e?.ultima;
   const otro = e?.otroReporte;
   let estado: ReactNode = null;
-  if (a)
+  if (a?.tipo === "cambio")
+    estado = (
+      <>
+        <span className="etiqueta primaria g12-chip-curso">Cambiando días</span>
+        <span className="g12-estado-texto">
+          {a.usuarioEmail === yo ? "El reporte se corrige aquí cuando termina" : (
+            <>
+              por <b>{a.usuarioEmail ?? "alguien"}</b>: nadie más puede actualizar mientras tanto
+            </>
+          )}
+        </span>
+      </>
+    );
+  else if (a)
     estado = (
       <>
         <span className="etiqueta primaria g12-chip-curso">Actualizando</span>
@@ -315,6 +362,10 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
   const pasos = x.pasos ?? [];
   const mio = x.usuarioEmail === yo;
   const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
+  // Un cambio de días del picking (clic derecho) se sigue igual, contando días
+  const cambio = x.tipo === "cambio";
+  const que = cambio ? "cambiando días del picking de los CDs" : "actualizando el Reporte de CDs";
+  const unidad = cambio ? "días" : "agendas";
   return (
     <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
       <div className="g12-progreso-dentro">
@@ -323,10 +374,10 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
           <div className="g12-progreso-titulo">
             <div>
               {mio ? (
-                <b>Estás actualizando el Reporte de CDs</b>
+                <b>Estás {que}</b>
               ) : (
                 <>
-                  <b>{x.usuarioEmail ?? "Alguien"}</b> está actualizando el Reporte de CDs
+                  <b>{x.usuarioEmail ?? "Alguien"}</b> está {que}
                 </>
               )}{" "}
               <span className="etiqueta neutra">{x.pais}</span>
@@ -346,7 +397,7 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
               ) : null}
             </small>
           </div>
-          <span className="g12-progreso-cifra" title="Agendas consultadas">
+          <span className="g12-progreso-cifra" title={cambio ? "Días terminados" : "Agendas consultadas"}>
             {x.hechas}
             <small>/{x.total || "…"}</small>
           </span>
@@ -356,7 +407,7 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
             </button>
           )}
         </div>
-        <div className="g12-progreso-barra" role="progressbar" aria-label="Agendas consultadas" aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
+        <div className="g12-progreso-barra" role="progressbar" aria-label={cambio ? "Días terminados" : "Agendas consultadas"} aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
           <span style={{ width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%` }} />
         </div>
         {pasos.length > 0 && (
@@ -364,7 +415,7 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
             {pasos.map((p) => {
               const est = p.hechas >= p.total ? (p.errores ? "fallo" : "hecho") : p === actual ? "actual" : "pendiente";
               return (
-                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total} agendas${p.errores ? ` · ${p.errores} no respondieron` : ""}`}>
+                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total} ${unidad}${p.errores ? (cambio ? ` · ${p.errores} sin cambiar` : ` · ${p.errores} no respondieron`) : ""}`}>
                   <i aria-hidden="true">
                     {est === "hecho" && <Icono nombre="check" />}
                     {est === "fallo" && <Icono nombre="cerrar" />}
@@ -378,7 +429,11 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
             })}
           </ol>
         )}
-        <p className="g12-progreso-pie">Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina.</p>
+        <p className="g12-progreso-pie">
+          {cambio
+            ? "Lo hace el servidor en Ripley, día por día: puedes cambiar de país o cerrar la pestaña. El reporte se corrige para todo el equipo cuando termina."
+            : "Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina."}
+        </p>
       </div>
     </div>
   );
@@ -435,7 +490,7 @@ function Avisos({ r, irASolicitudes }: { r: ReporteCds; irASolicitudes: () => vo
  * con una ficha por CD y sus jornadas en filas. La imagen sigue saliendo del
  * pivote completo.
  */
-function PivotMovil({ r }: { r: ReporteCds }) {
+function PivotMovil({ r, menu }: { r: ReporteCds; menu?: MenuPickingCds }) {
   const fechas = r.parametros.fechas.length ? r.parametros.fechas : [...new Set(r.registros.map((x) => x.fecha))].sort();
   const [dia, setDia] = useState(fechas[0]);
   const actual = fechas.includes(dia) ? dia : fechas[0];
@@ -472,7 +527,7 @@ function PivotMovil({ r }: { r: ReporteCds }) {
           const total = pct(u, a);
           return (
             <section key={cd.code} className="pm-cd">
-              <header>
+              <header data-cds={celdaCds(cd.code, "*", actual)} onContextMenu={menu?.alTotal(cd, actual)}>
                 <div>
                   <b>{nombreCd(cd)}</b>
                   <small>
@@ -497,7 +552,7 @@ function PivotMovil({ r }: { r: ReporteCds }) {
                     const inactiva = j.activo === false;
                     const p = pct(j.utilizado, j.asignado);
                     return (
-                      <tr key={j.jornada} className={inactiva ? "apagada" : ""}>
+                      <tr key={j.jornada} className={inactiva ? "apagada" : ""} data-cds={celdaCds(cd.code, j.jornada, actual)} onContextMenu={menu?.alDia(cd, j.jornada, actual)}>
                         <td>{j.jornada}</td>
                         <td>{nf(j.utilizado)}</td>
                         <td>{nf(j.asignado)}</td>
@@ -514,7 +569,7 @@ function PivotMovil({ r }: { r: ReporteCds }) {
   );
 }
 
-function Pivot({ r }: { r: ReporteCds }) {
+function Pivot({ r, menu }: { r: ReporteCds; menu?: MenuPickingCds }) {
   const zona = useRef<HTMLDivElement>(null);
   const marco = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(0);
@@ -558,20 +613,22 @@ function Pivot({ r }: { r: ReporteCds }) {
     return m;
   }, [r.registros]);
 
-  const celdas = (d: { utilizado: number; asignado: number; activo?: boolean } | undefined, sinColor: boolean, titulo = "") => {
+  // El clic derecho: las tres celdas del día (o del total) abren el mismo menú
+  type Clic = { "data-cds": string; onContextMenu?: (e: React.MouseEvent<HTMLElement>) => void };
+  const celdas = (d: { utilizado: number; asignado: number; activo?: boolean } | undefined, sinColor: boolean, titulo = "", clic?: Clic) => {
     if (!d) return [<td key="u" className="apagada">—</td>, <td key="a" className="apagada">—</td>, <td key="p" className="pct sep apagada">—</td>];
     const pct = d.asignado > 0 ? Math.round((d.utilizado / d.asignado) * 100) : 0;
     const inactivo = d.activo === false;
     const conColor = !sinColor && !inactivo;
     const clase = inactivo ? "apagada" : "";
     return [
-      <td key="u" className={clase}>
+      <td key="u" className={clase} {...clic}>
         {nf(d.utilizado)}
       </td>,
-      <td key="a" className={clase}>
+      <td key="a" className={`${clase}${d.asignado < d.utilizado ? " cds-negativo" : ""}`} {...clic}>
         {nf(d.asignado)}
       </td>,
-      <td key="p" className={`pct sep ${clase} ${conColor ? "con-calor" : ""}`} style={conColor ? { background: colorPorcentaje(pct) } : undefined} title={titulo}>
+      <td key="p" className={`pct sep ${clase} ${conColor ? "con-calor" : ""}`} style={conColor ? { background: colorPorcentaje(pct) } : undefined} title={titulo} {...clic}>
         {pct}%
       </td>,
     ];
@@ -599,7 +656,12 @@ function Pivot({ r }: { r: ReporteCds }) {
           <td className="col-jornada">{jornada}</td>
           {fechas.flatMap((f) => {
             const d = jornadas.get(jornada)!.get(f);
-            return celdas(d, false, d ? `${nombreCd(cd)}, ${jornada}, ${diaSemana(f)} ${f.slice(8)}/${f.slice(5, 7)}: ${nf(d.utilizado)} de ${nf(d.asignado)}` : "").map((c, i) => <CeldaClave key={`${f}-${i}`}>{c}</CeldaClave>);
+            return celdas(
+              d,
+              false,
+              d ? `${nombreCd(cd)}, ${jornada}, ${diaSemana(f)} ${f.slice(8)}/${f.slice(5, 7)}: ${nf(d.utilizado)} de ${nf(d.asignado)}` : "",
+              { "data-cds": celdaCds(cd.code, jornada, f), onContextMenu: menu?.alDia(cd, jornada, f) },
+            ).map((c, i) => <CeldaClave key={`${f}-${i}`}>{c}</CeldaClave>);
           })}
         </tr>
       ));
@@ -613,7 +675,7 @@ function Pivot({ r }: { r: ReporteCds }) {
             asignado += x.asignado;
           }
         }
-        return celdas({ utilizado, asignado }, true).map((c, i) => <CeldaClave key={`${f}-${i}`}>{c}</CeldaClave>);
+        return celdas({ utilizado, asignado }, true, "", { "data-cds": celdaCds(cd.code, "*", f), onContextMenu: menu?.alTotal(cd, f) }).map((c, i) => <CeldaClave key={`${f}-${i}`}>{c}</CeldaClave>);
       });
       return [
         ...filasCd,
@@ -660,7 +722,7 @@ function Pivot({ r }: { r: ReporteCds }) {
         }}
       >
         <div id="r-tabla">
-          <table className="pivot" style={{ width: llenar ? "100%" : `${ANCHO_CD + ANCHO_JORNADA + anchoDia * fechas.length}px` }}>
+          <table className={`pivot${menu ? " cds-editable" : ""}`} style={{ width: llenar ? "100%" : `${ANCHO_CD + ANCHO_JORNADA + anchoDia * fechas.length}px` }}>
             <colgroup>
               <col style={{ width: ANCHO_CD }} />
               <col style={{ width: ANCHO_JORNADA }} />

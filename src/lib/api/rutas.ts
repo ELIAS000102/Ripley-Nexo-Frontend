@@ -188,6 +188,23 @@ export interface ReporteCdsGuardado extends ReporteCds {
   generado: string;
   usuarioEmail: string | null;
   actualizacionId: string | null;
+  /** El último cambio de días hecho desde el reporte (clic derecho) */
+  editado?: { en: string; por: string | null; dias: number } | null;
+}
+/**
+ * Un día de una jornada de un CD, cambiado desde el reporte. Va una sola cosa:
+ * la capacidad (`asignado`, puede ser negativa), lo que se le `suma`, activarlo
+ * o desactivarlo, o `reasignar` una cantidad a otra jornada del mismo día.
+ * Si la capacidad queda en negativo, el día se desactiva solo.
+ */
+export interface CambioPickingCds {
+  cd: string;
+  jornada: string;
+  fecha: string;
+  asignado?: number;
+  sumar?: number;
+  activa?: boolean;
+  reasignar?: { jornada: string; cantidad: number };
 }
 /** Un CD de una actualización: cuántas agendas lleva de cuántas */
 export interface PasoCds {
@@ -200,6 +217,8 @@ export interface PasoCds {
 export interface ActualizacionCds {
   id: string;
   pais: string;
+  /** Una actualización del reporte, o un cambio de días del picking desde el reporte */
+  tipo: "actualizacion" | "cambio";
   estado: "en_curso" | "terminada" | "cancelada" | "abandonada" | "fallida";
   usuarioEmail: string | null;
   inicio: string;
@@ -259,6 +278,8 @@ export interface OtroReporteEnCurso {
 export interface EstadoCds {
   enCurso: ActualizacionCds | null;
   ultima: ActualizacionCds | null;
+  /** El último cambio de días del picking que terminó: con él se avisa cómo salió */
+  cambio: ActualizacionCds | null;
   version: string | null;
   otroReporte: OtroReporteEnCurso | null;
 }
@@ -285,6 +306,9 @@ export const reporteCds = {
     ),
   ids: (pais: Pais) => api.get<{ cds: IdsCdVista[] }>("/reportes/cds/ids", { pais }),
   olvidarIds: (pais: Pais, codes?: string[]) => api.post<{ olvidados: number }>("/reportes/cds/ids/olvidar", { codes }, { params: { pais } }),
+  /** Cambia días del picking de los CDs en Ripley (clic derecho): lo hace el servidor en segundo plano */
+  editarPicking: (pais: Pais, cambios: CambioPickingCds[]) =>
+    api.put<ActualizacionCds>("/reportes/cds/picking", { cambios }, { params: { pais } }),
 };
 
 /* ───────── Reporte G12 ───────── */
