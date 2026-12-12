@@ -5,9 +5,9 @@ import type { ClaveG12, FilaG12 } from "@/lib/api/rutas";
 
 /*
  * "Por CD" (2026-12-11): lo del CD Aldeas (Iskay), el de gran volumen, con lo
- * ya guardado (no pide nada a Ripley). En dos columnas: el BT Lima por
- * sucursal y el DD Courrier BT; el DD provincia BT y el Site to store GV (SG),
- * Lima y luego Provincia. Lo de PQT (CD Villa
+ * ya guardado (no pide nada a Ripley). En las cuatro columnas de la plantilla:
+ * el BT Lima por sucursal y el DD provincia BT; el DD Courrier BT; el Site to
+ * store GV (SG) Lima; y el de Provincia. Lo de PQT (CD Villa
  * El Salvador) se quitó a pedido del usuario: ya está en la plantilla.
  *
  * Una fila es del CD Aldeas si sus simulaciones sacan el stock del 20096; si
@@ -96,25 +96,22 @@ interface Cuadro {
 }
 
 /**
- * En dos columnas que acaban a la par (2026-12-12): con el DD Courrier BT (26
- * filas) los tres DD juntos hacían una columna mucho más larga y la otra
- * estiraba sus filas. A la izquierda el BT Lima y el courier; a la derecha el
- * DD provincia BT y la Site to store GV. Las filas no se engrosan.
+ * En las cuatro columnas de la plantilla principal (2026-12-12), así ocupa el
+ * mismo ancho y sus tablas salen del mismo tamaño; con menos sitio pasan a dos,
+ * como allí. Las filas no se engrosan. En una fila sin fecha se lee "-", no OFF.
  */
-const COLUMNAS: [Cuadro[], Cuadro[]] = [
+const COLUMNAS: Cuadro[][] = [
   [
     { titulo: "BT LIMA - DD", clave: "dd_lima", parte: BT_LIMA },
-    { titulo: "DD COURRIER BT", clave: "dd_courier_bt" },
-  ],
-  [
     { titulo: "DD PROVINCIA BT", clave: "dd_troncal", parte: DD_BT },
-    { titulo: "SITE TO STORE GV (SG) - LIMA", clave: "sg_lima" },
-    { titulo: "SITE TO STORE GV (SG) - PROVINCIA", clave: "sg_provincia" },
   ],
+  [{ titulo: "DD COURRIER BT", clave: "dd_courier_bt" }],
+  [{ titulo: "SITE TO STORE GV (SG) - LIMA", clave: "sg_lima" }],
+  [{ titulo: "SITE TO STORE GV (SG) - PROVINCIA", clave: "sg_provincia" }],
 ];
 
 export function PorCd({ e }: { e: EstadoPlantilla }) {
-  const { marco, plantilla } = useAjusteG12([e.r, e.cargando], 2, false);
+  const { marco, plantilla } = useAjusteG12([e.r, e.cargando], 4, false);
   return (
     <section className="bloque g12-hoja g12-entra">
       <div className="g12-marco" ref={marco}>
@@ -128,7 +125,7 @@ export function PorCd({ e }: { e: EstadoPlantilla }) {
               {columna.map((c) => (
                 <div className="g12-grupo" key={c.parte?.marca ?? c.clave}>
                   <h3 className="g12-titulo">{c.titulo}</h3>
-                  <CajaCuadro clave={c.clave} e={e} parte={c.parte} />
+                  <CajaCuadro clave={c.clave} e={e} parte={c.parte} sinFecha="-" />
                 </div>
               ))}
             </div>

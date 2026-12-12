@@ -21,6 +21,8 @@ export interface CuadroLayout {
   etFecha?: string;
   total?: boolean;
   sinFecha: string;
+  /** Lo que se lee en una fila apagada; sin él, "APAGADO" */
+  apagado?: string;
   sinLt?: string;
 }
 interface GrupoLayout {
@@ -173,7 +175,7 @@ function CeldasFila({ cuadro, f, nivel }: { cuadro: CuadroLayout; f: FilaG12; ni
                 ERROR
               </td>
             );
-          return <td key={col} className="g12-apagada">{f.estado === "apagado" ? "APAGADO" : cuadro.sinFecha}</td>;
+          return <td key={col} className="g12-apagada">{f.estado === "apagado" ? (cuadro.apagado ?? "APAGADO") : cuadro.sinFecha}</td>;
         }
         if (col === "u")
           return (
@@ -251,10 +253,11 @@ function totalDeFilas(filas: FilaG12[]): TotalG12 {
   return { unidades, capacidad, porcentaje: unidades === null || capacidad <= 0 ? null : Math.round((unidades / capacidad) * 100) };
 }
 
-export function CajaCuadro({ clave, e, parte }: { clave: ClaveG12; e: EstadoPlantilla; parte?: ParteCuadro }) {
+/** `sinFecha`: lo que se lee en una fila sin fecha o apagada en lugar de "OFF"/"APAGADO" ("Por CD": "-") */
+export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: EstadoPlantilla; parte?: ParteCuadro; sinFecha?: string }) {
   const base = cuadroG12(clave)!;
   const color = base.color;
-  const cuadro: CuadroLayout = { ...base.cuadro, ...parte?.cambios };
+  const cuadro: CuadroLayout = { ...base.cuadro, ...parte?.cambios, ...(sinFecha ? { sinFecha, apagado: sinFecha } : {}) };
   const marca = parte?.marca ?? clave;
   const comp = componenteDe(e.r, clave);
   const cargando = e.cargando.has(clave);
