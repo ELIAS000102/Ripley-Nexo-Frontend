@@ -86,10 +86,11 @@ export const ORDEN_G12 = LAYOUT_G12.flat().flatMap((g) => (g.cuadros ?? []).map(
 
 /**
  * Los cuadros que no están en la plantilla: solo salen en "Por CD". Se
- * configuran en su apartado "Site to store GV (SG)".
+ * configuran en su apartado: "Site to store GV (SG)" y "DD Courrier BT".
  */
 export const CUADROS_FUERA_DE_PLANTILLA: CuadroLayout[] = [
   { clave: "sg_lima", titulo: "Site to store GV (SG) - Lima", color: "morado", arriba: ["SITE TO STORE GV (SG) - LIMA"], primera: "TIENDAS", cols: ["flujo", "fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
+  { clave: "dd_courier_bt", titulo: "DD Courrier BT", color: "rojo", arriba: ["Sucursal", "Primera Fecha Despacho Disponible"], primera: "DD Courrier BT", cols: ["fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
   { clave: "sg_provincia", titulo: "Site to store GV (SG) - Provincia", color: "morado", arriba: ["SITE TO STORE GV (SG) - PROVINCIA"], primera: "TIENDAS", cols: ["flujo", "fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
 ];
 /** Todas las tablas que genera el backend, en orden: las de la plantilla y las de "Por CD" */

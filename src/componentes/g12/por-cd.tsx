@@ -6,7 +6,7 @@ import type { ClaveG12, FilaG12 } from "@/lib/api/rutas";
 /*
  * "Por CD" (2026-12-11): lo del CD Aldeas (Iskay), el de gran volumen, con lo
  * ya guardado (no pide nada a Ripley). En dos columnas: a la izquierda el
- * despacho a domicilio (BT Lima por sucursal y luego DD provincia BT), a la
+ * despacho a domicilio (BT Lima por sucursal, DD provincia BT y DD Courrier BT), a la
  * derecha el Site to store GV (SG), Lima y luego Provincia. Lo de PQT (CD Villa
  * El Salvador) se quitó a pedido del usuario: ya está en la plantilla.
  *
@@ -75,6 +75,7 @@ const COLUMNAS: [Cuadro[], Cuadro[]] = [
   [
     { titulo: "BT LIMA - DD", clave: "dd_lima", parte: BT_LIMA },
     { titulo: "DD PROVINCIA BT", clave: "dd_troncal", parte: DD_BT },
+    { titulo: "DD COURRIER BT", clave: "dd_courier_bt" },
   ],
   [
     { titulo: "SITE TO STORE GV (SG) - LIMA", clave: "sg_lima" },

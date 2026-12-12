@@ -325,7 +325,8 @@ export type ClaveG12 =
   | "retiro_cercano"
   | "se_express"
   | "sg_lima"
-  | "sg_provincia";
+  | "sg_provincia"
+  | "dd_courier_bt";
 
 export interface PasoSimulacionG12 {
   tipo: string;
