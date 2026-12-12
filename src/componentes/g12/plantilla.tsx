@@ -485,7 +485,8 @@ const COL = 470, HUECO = 16, LECTURA_MINIMA = 0.58, ZOOM_MAXIMO = 1.2, MAS_ALTO_
  * CD", de dos, y en el celular una. Las columnas de una misma fila de la
  * rejilla se igualan de alto.
  */
-export function useAjusteG12(deps: unknown[], columnas: 2 | 4 = 4) {
+/** `igualar`: las filas de la columna más corta se engrosan hasta acabar a la par ("Por CD" no) */
+export function useAjusteG12(deps: unknown[], columnas: 2 | 4 = 4, igualar = true) {
   const marco = useRef<HTMLDivElement>(null);
   const plantilla = useRef<HTMLDivElement>(null);
 
@@ -496,7 +497,7 @@ export function useAjusteG12(deps: unknown[], columnas: 2 | 4 = 4) {
       tr.style.height = "";
       tr.classList.remove("g12-gruesa");
     });
-    if (p.classList.contains("g12-c2") || p.classList.contains("g12-c1")) return;
+    if (!igualar || p.classList.contains("g12-c2") || p.classList.contains("g12-c1")) return;
     // Por filas de la rejilla: en "Por CD" cada mitad es una fila y se iguala sola
     const filasRejilla = new Map<number, HTMLElement[]>();
     for (const c of p.querySelectorAll<HTMLElement>(":scope > .g12-col")) {
@@ -518,7 +519,7 @@ export function useAjusteG12(deps: unknown[], columnas: 2 | 4 = 4) {
         });
       });
     }
-  }, []);
+  }, [igualar]);
 
   const ajustar = useCallback(() => {
     const p = plantilla.current, m = marco.current;
