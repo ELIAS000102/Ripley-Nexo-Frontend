@@ -92,6 +92,7 @@ export const ORDEN_G12 = LAYOUT_G12.flat().flatMap((g) => (g.cuadros ?? []).map(
  */
 export const CUADROS_FUERA_DE_PLANTILLA: CuadroLayout[] = [
   { clave: "sg_lima", titulo: "Site to store GV (SG) - Lima", color: "morado", arriba: ["SITE TO STORE GV (SG) - LIMA"], primera: "TIENDAS", cols: ["flujo", "fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
+  { clave: "picking_aldeas", titulo: "Picking CD Aldeas", color: "celeste", arriba: ["PICKING CD ALDEAS"], primera: "JORNADA", cols: ["fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
   { clave: "dd_courier_bt", titulo: "DD Courrier BT", color: "rojo", arriba: ["Sucursal", "Primera Fecha Despacho Disponible"], primera: "DD Courrier BT", cols: ["fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
   { clave: "sg_provincia", titulo: "Site to store GV (SG) - Provincia", color: "morado", arriba: ["SITE TO STORE GV (SG) - PROVINCIA"], primera: "TIENDAS", cols: ["flujo", "fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
 ];
@@ -254,6 +255,13 @@ function totalDeFilas(filas: FilaG12[]): TotalG12 {
 }
 
 /** `sinFecha`: lo que se lee en una fila sin fecha o apagada en lugar de "OFF"/"APAGADO" ("Por CD": "-") */
+/** El total que enseña un cuadro (o una parte suya): el de "Por CD" para su resumen. Sin generar, null */
+export function totalDelCuadro(r: ReporteG12, clave: ClaveG12, parte?: ParteCuadro): TotalG12 | null {
+  const comp = componenteDe(r, clave);
+  if (!comp) return null;
+  return parte ? totalDeFilas(comp.filas.filter((f) => parte.filtro(f.nombre, f))) : comp.total;
+}
+
 export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: EstadoPlantilla; parte?: ParteCuadro; sinFecha?: string }) {
   const base = cuadroG12(clave)!;
   const color = base.color;
@@ -380,12 +388,13 @@ export function AccionesTabla({ clave, e, marca, titulo }: { clave: ClaveG12 | "
   );
 }
 
-function CajaResumen({ e }: { e: EstadoPlantilla }) {
-  const r = e.r.resumen;
+/** El resumen de consumo: el de la plantilla o, con `resumen` y su `marca`, otro ("Por CD") */
+export function CajaResumen({ e, resumen, marca = "resumen" }: { e: EstadoPlantilla; resumen?: ReporteG12["resumen"]; marca?: string }) {
+  const r = resumen ?? e.r.resumen;
   const cols: Col[] = ["fecha", "u", "c", "p"];
   return (
-    <div className="g12-caja g12-amarillo" data-clave="resumen">
-      <AccionesTabla clave="resumen" e={e} />
+    <div className="g12-caja g12-amarillo" data-clave={marca}>
+      <AccionesTabla clave="resumen" e={e} marca={marca} />
       <table className="g12-tabla">
         <Colgroup cols={cols} />
         <thead>

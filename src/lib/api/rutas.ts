@@ -326,7 +326,8 @@ export type ClaveG12 =
   | "se_express"
   | "sg_lima"
   | "sg_provincia"
-  | "dd_courier_bt";
+  | "dd_courier_bt"
+  | "picking_aldeas";
 
 export interface PasoSimulacionG12 {
   tipo: string;

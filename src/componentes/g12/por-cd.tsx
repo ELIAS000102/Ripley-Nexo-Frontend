@@ -1,13 +1,14 @@
 "use client";
 
-import { CajaCuadro, Encabezado, useAjusteG12, type EstadoPlantilla, type ParteCuadro } from "./plantilla";
-import type { ClaveG12, FilaG12 } from "@/lib/api/rutas";
+import { CajaCuadro, CajaResumen, Encabezado, totalDelCuadro, useAjusteG12, type EstadoPlantilla, type ParteCuadro } from "./plantilla";
+import type { ClaveG12, FilaG12, ReporteG12, TotalG12 } from "@/lib/api/rutas";
 
 /*
  * "Por CD" (2026-12-11): lo del CD Aldeas (Iskay), el de gran volumen, con lo
  * ya guardado (no pide nada a Ripley). En las cuatro columnas de la plantilla:
  * el BT Lima por sucursal y el DD provincia BT; el DD Courrier BT; el Site to
- * store GV (SG) Lima; y el de Provincia. Lo de PQT (CD Villa
+ * store GV (SG) Lima y el picking S/SG; el de Provincia y el resumen de
+ * consumo. Lo de PQT (CD Villa
  * El Salvador) se quitó a pedido del usuario: ya está en la plantilla.
  *
  * Una fila es del CD Aldeas si sus simulaciones sacan el stock del 20096; si
@@ -94,24 +95,59 @@ interface Cuadro {
   clave: ClaveG12;
   parte?: ParteCuadro;
 }
+/** Una caja de "Por CD": un cuadro o su resumen de consumo */
+type Caja = Cuadro | { titulo: string; resumen: true };
+
+const BT_LIMA_DD: Cuadro = { titulo: "BT LIMA - DD", clave: "dd_lima", parte: BT_LIMA };
+const DD_PROVINCIA_BT: Cuadro = { titulo: "DD PROVINCIA BT", clave: "dd_troncal", parte: DD_BT };
+const DD_COURIER: Cuadro = { titulo: "DD COURRIER BT", clave: "dd_courier_bt" };
+const SG_LIMA: Cuadro = { titulo: "SITE TO STORE GV (SG) - LIMA", clave: "sg_lima" };
+const SG_PROVINCIA: Cuadro = { titulo: "SITE TO STORE GV (SG) - PROVINCIA", clave: "sg_provincia" };
 
 /**
- * En las cuatro columnas de la plantilla principal (2026-12-12), así ocupa el
- * mismo ancho y sus tablas salen del mismo tamaño; con menos sitio pasan a dos,
- * como allí. Las filas no se engrosan. En una fila sin fecha se lee "-", no OFF.
+ * El resumen de consumo del CD Aldeas (2026-12-12), como el de la plantilla:
+ * cada flujo suma los TOTALES que se ven en sus tablas. El picking S/SG no
+ * entra: es el del CD para esos mismos flujos y los contaría dos veces.
  */
-const COLUMNAS: Cuadro[][] = [
-  [
-    { titulo: "BT LIMA - DD", clave: "dd_lima", parte: BT_LIMA },
-    { titulo: "DD PROVINCIA BT", clave: "dd_troncal", parte: DD_BT },
-  ],
-  [{ titulo: "DD COURRIER BT", clave: "dd_courier_bt" }],
-  [{ titulo: "SITE TO STORE GV (SG) - LIMA", clave: "sg_lima" }],
-  [{ titulo: "SITE TO STORE GV (SG) - PROVINCIA", clave: "sg_provincia" }],
+const FLUJOS: { nombre: string; partes: Cuadro[] }[] = [
+  { nombre: "Despacho a domicilio", partes: [BT_LIMA_DD, DD_PROVINCIA_BT, DD_COURIER] },
+  { nombre: "Site to store GV", partes: [SG_LIMA, SG_PROVINCIA] },
+];
+const sumar = (nombre: string, totales: (TotalG12 | null)[]) => {
+  const con = totales.filter((t): t is TotalG12 => !!t);
+  const unidades = con.some((t) => t.unidades !== null) ? con.reduce((x, t) => x + (t.unidades ?? 0), 0) : null;
+  const capacidad = con.reduce((x, t) => x + t.capacidad, 0);
+  return {
+    nombre,
+    unidades,
+    capacidad,
+    porcentaje: unidades === null || capacidad <= 0 ? null : Math.round((unidades / capacidad) * 100),
+    // A alguna parte le faltan las unidades o no está generada: lo dice el asterisco, como en la plantilla
+    incompleta: con.length < totales.length || con.some((t) => t.unidades === null),
+  };
+};
+function resumenAldeas(r: ReporteG12): ReporteG12["resumen"] | undefined {
+  if (!r.resumen) return undefined;
+  const lineas = FLUJOS.map((l) => sumar(l.nombre, l.partes.map((c) => totalDelCuadro(r, c.clave, c.parte))));
+  return { fecha: r.resumen.fecha, lineas, total: sumar("TOTAL", lineas) };
+}
+
+/**
+ * En las cuatro columnas de la plantilla principal, del mismo ancho y tamaño;
+ * con menos sitio pasan a dos, como allí. Repartidas para que acaben casi a la
+ * par (2026-12-12): el DD Courrier BT (26 filas) solo, y lo corto debajo de lo
+ * largo; las filas se engrosan lo poco que falte, como en la plantilla, y el
+ * reporte cierra en una línea. En una fila sin fecha se lee "-", no OFF.
+ */
+const COLUMNAS: Caja[][] = [
+  [BT_LIMA_DD, DD_PROVINCIA_BT],
+  [DD_COURIER],
+  [SG_LIMA, { titulo: "AGENDA DE PICKING S / SG", clave: "picking_aldeas" }],
+  [SG_PROVINCIA, { titulo: "RESUMEN DE CONSUMO FLUJOS", resumen: true }],
 ];
 
 export function PorCd({ e }: { e: EstadoPlantilla }) {
-  const { marco, plantilla } = useAjusteG12([e.r, e.cargando], 4, false);
+  const { marco, plantilla } = useAjusteG12([e.r, e.cargando], 4);
   return (
     <section className="bloque g12-hoja g12-entra">
       <div className="g12-marco" ref={marco}>
@@ -123,9 +159,9 @@ export function PorCd({ e }: { e: EstadoPlantilla }) {
           {COLUMNAS.map((columna, k) => (
             <div className="g12-col" key={k}>
               {columna.map((c) => (
-                <div className="g12-grupo" key={c.parte?.marca ?? c.clave}>
+                <div className="g12-grupo" key={"resumen" in c ? "resumen" : (c.parte?.marca ?? c.clave)}>
                   <h3 className="g12-titulo">{c.titulo}</h3>
-                  <CajaCuadro clave={c.clave} e={e} parte={c.parte} sinFecha="-" />
+                  {"resumen" in c ? <CajaResumen e={e} resumen={resumenAldeas(e.r)} marca="resumen-aldeas" /> : <CajaCuadro clave={c.clave} e={e} parte={c.parte} sinFecha="-" />}
                 </div>
               ))}
             </div>
