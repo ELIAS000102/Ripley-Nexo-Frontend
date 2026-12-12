@@ -648,6 +648,7 @@ function CuadroEditor({ cu, config, cambiar, pais, porDefecto, grupos }: { cu: C
         </div>
       </header>
       {cu.tipos.includes("simulacion") && <VinculoLeadTime id={comp.grupoLeadtimeId ?? null} grupos={grupos} onCambio={(id) => enC((c) => (c.grupoLeadtimeId = id))} />}
+      {CON_SKU_PROPIO.has(cu.clave) && <SkuDeSimulaciones bloques={comp.bloques} pais={pais} onCambio={(sku) => enC((c) => ponerSkuEnSimulaciones(c.bloques, sku))} />}
           <div className="g12-c-seccion">
             <div className="g12-c-seccion-cab">
               <h4>Filas</h4>
@@ -806,6 +807,74 @@ function CuadroEditor({ cu, config, cambiar, pais, porDefecto, grupos }: { cu: C
               + Añadir bloque
             </button>
           </div>
+    </div>
+  );
+}
+
+/* ───────── Site to store GV (SG): el SKU de gran volumen con el que se simulan sus tiendas ───────── */
+/**
+ * La SG se propone con la simulación de la ST, y con ella su SKU, que no es de
+ * gran volumen (2026-12-11, pedido del usuario): su propio selector pone un
+ * SKU en todas sus simulaciones. Cada ítem puede cambiarlo después en su fila.
+ */
+const CON_SKU_PROPIO = new Set<ClaveG12>(["sg_lima", "sg_provincia"]);
+
+const simulacionesDe = (bloques: BloqueConfigG12[]) => bloques.filter((b) => b.tipo === "simulacion").flatMap((b) => b.items);
+
+function ponerSkuEnSimulaciones(bloques: BloqueConfigG12[], sku: string) {
+  for (const it of simulacionesDe(bloques)) {
+    const campos = { ...(it.campos ?? {}) };
+    if (sku) campos.sku = sku;
+    else delete campos.sku;
+    it.campos = campos;
+  }
+}
+
+function SkuDeSimulaciones({ bloques, pais, onCambio }: { bloques: BloqueConfigG12[]; pais: Pais; onCambio: (sku: string) => void }) {
+  // Lo escrito se queda aquí hasta elegir una opción, pulsar Enter o salir del campo: no se reparte letra a letra
+  const [escrito, setEscrito] = useState<string | null>(null);
+  const items = simulacionesDe(bloques);
+  const skus = [...new Set(items.map((it) => texto(it.campos?.sku)).filter(Boolean))];
+  const uno = skus.length === 1 && items.every((it) => texto(it.campos?.sku) === skus[0]);
+  const valor = uno ? skus[0] : "";
+  const aplicar = (v: string) => {
+    setEscrito(null);
+    const sku = v.replace(/\s/g, "");
+    if (items.length && (sku || uno) && sku !== valor) onCambio(sku);
+  };
+  const ayuda = !items.length
+    ? "Añade primero las simulaciones de sus tiendas."
+    : uno
+      ? `Todas sus simulaciones (${items.length}) se piden con este SKU. Cada una puede cambiarlo abajo, en su fila.`
+      : skus.length
+        ? `Sus ${items.length} simulaciones tienen ${skus.length > 1 ? `${skus.length} SKU distintos` : "el SKU solo en algunas"}: elegir uno aquí lo pone en todas.`
+        : `Elige el SKU de gran volumen con el que se simulan sus ${items.length} tiendas.`;
+  return (
+    <div className="g12-lt-vinculo">
+      <span className="g12-lt-vinculo-texto">
+        <b>SKU de las simulaciones</b>
+        <small>{ayuda}</small>
+      </span>
+      <div
+        className="g12-sugerido ancho g12-sku-sg"
+        onKeyDown={(e) => e.key === "Enter" && escrito !== null && (e.preventDefault(), aplicar(escrito))}
+        onBlur={(e) => {
+          const destino = e.relatedTarget as HTMLElement | null;
+          // Bajar con las flechas a la lista de opciones no es salir del campo
+          if (escrito !== null && !e.currentTarget.contains(destino) && !destino?.closest("[role=listbox]")) aplicar(escrito);
+        }}
+      >
+        <CampoSugerido
+          valor={escrito ?? valor}
+          onCambio={setEscrito}
+          onElegir={(o) => aplicar(o.valor)}
+          catalogo={CATALOGOS.simulacion?.sku}
+          clave="sku"
+          contexto={{ pais, sku: escrito ?? valor }}
+          etiqueta="SKU de todas las simulaciones"
+          placeholder={skus.length > 1 ? "Varios: elige uno" : "Con stock en el CD Aldeas"}
+        />
+      </div>
     </div>
   );
 }

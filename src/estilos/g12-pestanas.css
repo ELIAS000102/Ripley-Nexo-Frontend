@@ -272,3 +272,5 @@ html[data-tema="oscuro"] .g12-lt-tabla > thead > tr > th { background: #2a3246; 
 .g12-lt-vinculo-texto { display: grid; gap: 1px; flex: 1 1 260px; }
 .g12-lt-vinculo-texto b { font-size: 13px; font-weight: 600; }
 .g12-lt-vinculo-texto small { font-size: 12px; color: var(--apagado); }
+/* El SKU de la Site to store GV (SG): del ancho del desplegable de Lead time */
+.g12-sku-sg { width: 260px; max-width: 100%; }
