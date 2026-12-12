@@ -66,6 +66,15 @@
 /* País y hora: van dentro de la imagen */
 .g12-encabezado { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 0 2px 10px; border-bottom: 1px solid var(--linea); font-size: 12.5px; color: var(--apagado); }
 .g12-encabezado b { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; color: var(--tinta); }
+/* El título de consumo con su línea: PAQUETERÍA (naranja de DD) o GRAN VOLUMEN (morado de la SG), y el CD más suave */
+.g12-enc-titulo { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
+.g12-enc-titulo i { font-style: normal; font-weight: 400; color: var(--apagado); }
+.g12-enc-linea { font-weight: 700; }
+.g12-enc-linea.pqt { color: #c55a11; }
+.g12-enc-linea.gv { color: #6b2fa0; }
+html[data-tema="oscuro"] .g12-enc-linea.pqt { color: #f0954a; }
+html[data-tema="oscuro"] .g12-enc-linea.gv { color: #b98ae0; }
+.g12-enc-linea small { font-size: inherit; font-weight: 500; color: var(--tinta-2); }
 .g12-encabezado-tabla { display: grid; gap: 1px; margin-bottom: 10px; padding-bottom: 8px; }
 .g12-encabezado-tabla b { font-size: 13px; }
 .g12-encabezado-tabla span { font-size: 12px; color: var(--tinta-2); }
@@ -437,7 +446,4 @@ html[data-tema="oscuro"] .g12-mon-tabla tr.lleno .g12-mon-nivel { color: #1a0d0e
 .g12-vigia-fila.lleno { background: var(--mal); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mal) 30%, transparent); animation: g12-latido 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .g12-vigia i, .g12-vigia-fila.lleno { animation: none; } }
 
-/* ───────── Por CD: el CD Aldeas (gran volumen), con las columnas de la plantilla ───────── */
-.g12-mitad-titulo { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin-top: 6px; padding-bottom: 6px; border-bottom: 2px solid var(--linea); font-size: 15px; font-weight: 700; letter-spacing: 0.03em; color: var(--tinta); }
-.g12-mitad-titulo span { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--apagado); }
 /* "Por CD" usa las cuatro columnas de la plantilla (y sus dos y una) */

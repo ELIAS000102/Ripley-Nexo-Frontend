@@ -462,8 +462,26 @@ function CajaPie({ g, e }: { g: GrupoLayout; e: EstadoPlantilla }) {
 }
 
 /** País y hora: en la imagen que se comparte no hay otra forma de saberlo */
-export function Encabezado({ e, que = "REPORTE G12" }: { e: EstadoPlantilla; que?: string }) {
+/**
+ * Las dos líneas del reporte de consumo (2026-12-12): la plantilla es la de
+ * paquetería, del CD Villa El Salvador; "GV - BT", la de gran volumen, del CD
+ * Aldeas. Los dos CD son de Perú: en Chile el título va sin la línea.
+ */
+export type LineaG12 = "pqt" | "gv";
+const LINEAS_G12: Record<LineaG12, { nombre: string; cd: string }> = {
+  pqt: { nombre: "PAQUETERÍA", cd: "CD V.E.S." },
+  gv: { nombre: "GRAN VOLUMEN", cd: "CD ALDEAS" },
+};
+const lineaDelPais = (pais: string, linea?: LineaG12) => (pais === "CL" || !linea ? null : LINEAS_G12[linea]);
+/** El título en una línea, para las imágenes de una tabla */
+export function tituloReporteG12(pais: string, linea?: LineaG12) {
+  const l = lineaDelPais(pais, linea);
+  return `REPORTE DE CONSUMO ${pais === "CL" ? "CHILE" : "PERÚ"}${l ? ` - ${l.nombre} (${l.cd})` : ""}`;
+}
+
+export function Encabezado({ e, linea }: { e: EstadoPlantilla; linea: LineaG12 }) {
   const pais = e.pais === "CL" ? "Chile" : "Perú";
+  const l = lineaDelPais(e.pais, linea);
   const generados = e.r.cuadros.map((c) => new Date(c.generado)).sort((a, b) => +a - +b);
   let cuando = "Sin generar";
   if (generados.length) {
@@ -472,8 +490,16 @@ export function Encabezado({ e, que = "REPORTE G12" }: { e: EstadoPlantilla; que
   }
   return (
     <div className="g12-encabezado">
-      <b>
-        {que} · {pais.toUpperCase()}
+      <b className="g12-enc-titulo">
+        REPORTE DE CONSUMO {pais.toUpperCase()}
+        {l && (
+          <>
+            <i aria-hidden="true">-</i>
+            <span className={`g12-enc-linea ${linea}`}>
+              {l.nombre} <small>({l.cd})</small>
+            </span>
+          </>
+        )}
       </b>
       <span>
         {cuando} (hora de {pais})
@@ -497,7 +523,7 @@ const COL = 470, HUECO = 16, LECTURA_MINIMA = 0.58, ZOOM_MAXIMO = 1.2, MAS_ALTO_
  * CD", de dos, y en el celular una. Las columnas de una misma fila de la
  * rejilla se igualan de alto.
  */
-/** `igualar`: las filas de la columna más corta se engrosan hasta acabar a la par ("Por CD" no) */
+/** `igualar`: las filas de la columna más corta se engrosan hasta acabar a la par */
 export function useAjusteG12(deps: unknown[], columnas: 2 | 4 = 4, igualar = true) {
   const marco = useRef<HTMLDivElement>(null);
   const plantilla = useRef<HTMLDivElement>(null);
@@ -565,7 +591,7 @@ export function Plantilla({ e }: { e: EstadoPlantilla }) {
     <section className="bloque g12-hoja g12-entra">
       <div className="g12-marco" ref={marco}>
         <div className="g12-plantilla" id="g12-plantilla" ref={plantilla}>
-          <Encabezado e={e} />
+          <Encabezado e={e} linea="pqt" />
           {LAYOUT_G12.map((columna, k) => (
             <div className="g12-col" key={k}>
               {columna.map((g) => (
@@ -633,7 +659,9 @@ function tablaComoPng(clave: ClaveG12 | "resumen", e: EstadoPlantilla, marca: st
   copia.style.width = `${COL}px`;
   const cab = document.createElement("div");
   cab.className = "g12-encabezado g12-encabezado-tabla";
-  cab.innerHTML = `<b>REPORTE G12 · ${pais.toUpperCase()}</b><span></span><small></small>`;
+  cab.innerHTML = `<b></b><span></span><small></small>`;
+  // La tabla es de "GV - BT" si su caja está en esa plantilla
+  cab.querySelector("b")!.textContent = tituloReporteG12(e.pais, caja.closest("#g12-por-cd") ? "gv" : "pqt");
   cab.querySelector("span")!.textContent = grupo.toUpperCase() === nombre.toUpperCase() ? nombre : `${grupo} · ${nombre}`;
   cab.querySelector("small")!.textContent = generados.length ? `${fechaHora(generados[0])} (hora de ${pais})` : "sin generar";
   copia.append(cab, clon);
@@ -717,7 +745,7 @@ function simulacionComoPng(el: HTMLElement, c: { pais: string; cuadro: string; f
   copia.style.width = `${Math.max(560, el.offsetWidth)}px`;
   const cab = document.createElement("div");
   cab.className = "g12-encabezado g12-encabezado-tabla";
-  cab.innerHTML = `<b>REPORTE G12 · ${pais.toUpperCase()}</b><span></span><small></small>`;
+  cab.innerHTML = `<b>REPORTE DE CONSUMO ${pais.toUpperCase()}</b><span></span><small></small>`;
   cab.querySelector("span")!.textContent = `${c.cuadro} · ${c.fila} · simulación ${c.servicio}`;
   cab.querySelector("small")!.textContent = c.generado ? `${fechaHora(new Date(c.generado))} (hora de ${pais})` : "";
   copia.append(cab, clon);

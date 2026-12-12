@@ -152,10 +152,7 @@ export function PorCd({ e }: { e: EstadoPlantilla }) {
     <section className="bloque g12-hoja g12-entra">
       <div className="g12-marco" ref={marco}>
         <div className="g12-plantilla g12-por-cd" id="g12-por-cd" ref={plantilla}>
-          <Encabezado e={e} que="REPORTE G12 POR CD" />
-          <h2 className="g12-mitad-titulo">
-            CD ALDEAS (ISKAY) <span>{ALDEAS}</span>
-          </h2>
+          <Encabezado e={e} linea="gv" />
           {COLUMNAS.map((columna, k) => (
             <div className="g12-col" key={k}>
               {columna.map((c) => (

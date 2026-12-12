@@ -46,8 +46,8 @@ const CUADROS: CuadroConfig[] = [
   { clave: "se_express", titulo: "Site to store express", color: "morado", tipos: ["picking"], pista: "El primer día activo y con cupo del picking SE del CD, solo de lunes a viernes." },
   { clave: "sg_lima", titulo: "Site to store GV (SG) - Lima", color: "morado", tipos: ["simulacion", "recepcion"], pista: "Gran volumen, del CD Aldeas. Fecha: el simulador con SG. Capacidad: la recepción SG de la tienda ese día. Si aún no se guardó, viene propuesto con la ST y las recepciones SG de Solicitudes." },
   { clave: "sg_provincia", titulo: "Site to store GV (SG) - Provincia", color: "morado", tipos: ["simulacion", "recepcion"], pista: "Igual que Lima." },
-  { clave: "dd_courier_bt", titulo: "DD Courrier BT", color: "rojo", tipos: ["simulacion", "despacho", "capacidad"], pista: "Big Ticket a provincia por courier, del CD Aldeas: una fila por OPL. Fecha: el simulador. Capacidad: la zona de despacho (suma sus agendas) o un cupo a mano. Sale en «Por CD»." },
-  { clave: "picking_aldeas", titulo: "Picking CD Aldeas", color: "celeste", tipos: ["picking"], pista: "Las jornadas S y SG del CD Aldeas (20096): su agenda de picking, el primer día con cupo. Sale en «Por CD»." },
+  { clave: "dd_courier_bt", titulo: "DD Courrier BT", color: "rojo", tipos: ["simulacion", "despacho", "capacidad"], pista: "Big Ticket a provincia por courier, del CD Aldeas: una fila por OPL. Fecha: el simulador. Capacidad: la zona de despacho (suma sus agendas) o un cupo a mano. Sale en «GV - BT»." },
+  { clave: "picking_aldeas", titulo: "Picking CD Aldeas", color: "celeste", tipos: ["picking"], pista: "Las jornadas S y SG del CD Aldeas (20096): su agenda de picking, el primer día con cupo. Sale en «GV - BT»." },
 ];
 /** En Site to store, SE se simula según la recepción SE de hoy de cada tienda: sin muestra */
 const SIN_MUESTRA = new Set<ClaveG12>(["sts_lima", "sts_provincia"]);

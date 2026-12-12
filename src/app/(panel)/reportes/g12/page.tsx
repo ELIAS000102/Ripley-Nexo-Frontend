@@ -122,8 +122,9 @@ function G12({ pais }: { pais: Pais }) {
   const fallidas = (e?.ultima?.cuadros ?? []).filter((c) => c.fallo).length;
   const conError = (e?.ultima?.resumen?.error ?? 0) + fallidas;
   const pestanas: [Pestana, string, React.ReactNode?][] = [
-    ["plantilla", "Plantilla"],
-    ["porcd", "Por CD"],
+    // PQT: la plantilla de paquetería (CD V.E.S.); GV - BT: gran volumen y Big Ticket (CD Aldeas)
+    ["plantilla", "PQT"],
+    ["porcd", "GV - BT"],
     ["peticiones", "Peticiones", conError ? <span className="g12-p-cuenta mal">{conError}</span> : null],
     ["datos", "Datos"],
     ["solicitudes", "Solicitudes", cuentaSol ? <span className="g12-p-cuenta">{cuentaSol > 999 ? "999+" : cuentaSol}</span> : null],
@@ -401,7 +402,7 @@ function BarraEstado({
               <Icono nombre="tabla" />
               <span>
                 <b>Solo el G12</b>
-                <small>Las {CLAVES_G12.length} tablas de la plantilla y de «Por CD»</small>
+                <small>Las {CLAVES_G12.length} tablas de PQT y de GV - BT</small>
               </span>
             </button>
             <button role="menuitem" className="item" onClick={() => elegir({ tipo: "solicitudes" })}>
