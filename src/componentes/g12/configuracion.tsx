@@ -110,14 +110,48 @@ const COLUMNAS_BUSCADAS: Partial<Record<TipoBloqueG12, Campo[]>> = {
 /**
  * Una fila cuyo nombre empieza por el código de su OPL («1404 - BT Lima Urbano
  * Perif», como el DD Courrier BT) se reconoce: al añadir un bloque de
- * despacho o de simulación sale un ítem por cada una con su operador puesto.
+ * despacho o de simulación sale un ítem por cada una con su operador puesto
+ * (y, en la simulación, su destino de `DESTINO_OPL`).
  */
 const codigoOplDeFila = (nombre: string) => /^\s*(\d{3,5})\s*-\s*\S/.exec(nombre)?.[1] ?? "";
 const CAMPO_OPL: Partial<Record<TipoBloqueG12, string>> = { despacho: "codigo", simulacion: "operador" };
+/**
+ * Adónde se simula cada OPL del DD Courrier BT (2026-12-12, del usuario): su
+ * simulación sale con la región, la provincia y el distrito puestos.
+ */
+const DESTINO_OPL: Record<string, { region: string; provincia: string; distrito: string }> = {
+  "1404": { region: "Lima (Provincias)", provincia: "Huaura", distrito: "Huacho" },
+  "1431": { region: "Apurímac", provincia: "Abancay", distrito: "Abancay" },
+  "1433": { region: "Cusco", provincia: "Cusco", distrito: "Cusco" },
+  "1438": { region: "Pasco", provincia: "Pasco", distrito: "Chaupimarca" },
+  "1440": { region: "Moquegua", provincia: "Mariscal Nieto", distrito: "Moquegua" },
+  "1441": { region: "Madre de Dios", provincia: "Tambopata", distrito: "Tambopata" },
+  "1446": { region: "Lambayeque", provincia: "Lambayeque", distrito: "Lambayeque" },
+  "1470": { region: "Áncash", provincia: "Huaraz", distrito: "Huaraz" },
+  "1473": { region: "Junín", provincia: "Tarma", distrito: "Tarma" },
+  "1474": { region: "Huánuco", provincia: "Huánuco", distrito: "Huanuco" },
+  "1475": { region: "Ayacucho", provincia: "Huamanga", distrito: "Ayacucho" },
+  "1478": { region: "Cajamarca", provincia: "Cajamarca", distrito: "Cajamarca" },
+  "1481": { region: "Ica", provincia: "Chincha", distrito: "Chincha Alta" },
+  "1482": { region: "La Libertad", provincia: "Pacasmayo", distrito: "San Pedro de Lloc" },
+  "1486": { region: "Ucayali", provincia: "Coronel Portillo", distrito: "Pucallpa" },
+  "1494": { region: "Tumbes", provincia: "Tumbes", distrito: "Tumbes" },
+  "1496": { region: "Loreto", provincia: "Maynas", distrito: "Iquitos" },
+  "1497": { region: "Puno", provincia: "Puno", distrito: "Puno" },
+  "1901": { region: "Amazonas", provincia: "Chachapoyas", distrito: "Chachapoyas" },
+  "1902": { region: "Áncash", provincia: "Huari", distrito: "Huari" },
+  "1904": { region: "Arequipa", provincia: "Castilla", distrito: "Aplao" },
+  "1912": { region: "La Libertad", provincia: "Sánchez Carrión", distrito: "Huamachuco" },
+  "1915": { region: "Cajamarca", provincia: "Chota", distrito: "Chota" },
+  "1918": { region: "Piura", provincia: "Ayabaca", distrito: "Ayabaca" },
+  "1919": { region: "Puno", provincia: "Azángaro", distrito: "Azángaro" },
+  "1920": { region: "San Martín", provincia: "San Martín", distrito: "Tarapoto" },
+};
 const camposConOpl = (tipo: TipoBloqueG12, fila: string): Record<string, string> => {
   const campo = CAMPO_OPL[tipo];
   const codigo = codigoOplDeFila(fila);
-  return campo && codigo ? { [campo]: codigo } : {};
+  if (!campo || !codigo) return {};
+  return { [campo]: codigo, ...(tipo === "simulacion" ? DESTINO_OPL[codigo] : {}) };
 };
 const itemsPorOpl = (tipo: TipoBloqueG12, filas: string[]) =>
   CAMPO_OPL[tipo] ? filas.filter(codigoOplDeFila).map((fila) => ({ fila, campos: camposConOpl(tipo, fila) })) : [];
@@ -1053,16 +1087,23 @@ function BloqueEditor({
                       onCambio={(f) =>
                         cambiar((x) => {
                           const it = x.items[k];
-                          const campo = CAMPO_OPL[x.tipo];
-                          // Si llevaba el OPL de su fila (o ninguno), pasa al de la nueva; lo elegido a mano se respeta
-                          if (campo && codigoOplDeFila(f) && (!texto(it.campos?.[campo]) || texto(it.campos?.[campo]) === codigoOplDeFila(it.fila)) && codigoOplDeFila(f) !== texto(it.campos?.[campo])) {
-                            const campos = { ...(it.campos ?? {}), [campo]: codigoOplDeFila(f) };
-                            if (x.tipo === "despacho") {
-                              delete campos.zona;
-                              delete campos.agenda;
+                          // Lo que llevaba de su fila (o vacío) pasa a lo de la nueva; lo escrito a mano se respeta
+                          const antes = camposConOpl(x.tipo, it.fila);
+                          const campos = { ...(it.campos ?? {}) };
+                          let cambio = false;
+                          for (const [c, nuevo] of Object.entries(camposConOpl(x.tipo, f))) {
+                            const actual = texto(campos[c]);
+                            if (actual !== nuevo && (!actual || actual === antes[c])) {
+                              campos[c] = nuevo;
+                              cambio = true;
                             }
-                            it.campos = campos;
                           }
+                          // Otro operador de despacho: su zona y su agenda eran del anterior
+                          if (cambio && x.tipo === "despacho" && texto(campos.codigo) !== texto(it.campos?.codigo)) {
+                            delete campos.zona;
+                            delete campos.agenda;
+                          }
+                          if (cambio) it.campos = campos;
                           it.fila = f;
                         })
                       }
