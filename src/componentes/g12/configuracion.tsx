@@ -44,6 +44,8 @@ const CUADROS: CuadroConfig[] = [
   { clave: "dd_troncal", titulo: "DD provincia troncal (Flota exclusiva)", color: "rojo", tipos: ["simulacion", "despacho", "capacidad"], pista: "Fecha: el simulador. Capacidad: la zona de despacho (suma sus agendas)." },
   { clave: "retiro_cercano", titulo: "Retiro cercano CD", color: "celeste", tipos: ["picking"], pista: "El primer día activo y con cupo del picking RC del CD." },
   { clave: "se_express", titulo: "Site to store express", color: "morado", tipos: ["picking"], pista: "El primer día activo y con cupo del picking SE del CD, solo de lunes a viernes." },
+  { clave: "sg_lima", titulo: "Site to store GV (SG) - Lima", color: "morado", tipos: ["simulacion", "recepcion"], pista: "Gran volumen, del CD Aldeas. Fecha: el simulador con SG. Capacidad: la recepción SG de la tienda ese día. Si aún no se guardó, viene propuesto con la ST y las recepciones SG de Solicitudes." },
+  { clave: "sg_provincia", titulo: "Site to store GV (SG) - Provincia", color: "morado", tipos: ["simulacion", "recepcion"], pista: "Igual que Lima." },
 ];
 /** En Site to store, SE se simula según la recepción SE de hoy de cada tienda: sin muestra */
 const SIN_MUESTRA = new Set<ClaveG12>(["sts_lima", "sts_provincia"]);
@@ -181,6 +183,7 @@ const GRUPOS_INDICE: { titulo: string; claves: ClaveG12[] }[] = [
   { titulo: "Pickup in store", claves: ["pickup_lima", "pickup_provincia"] },
   { titulo: "Site to store", claves: ["sts_lima", "sts_provincia"] },
   { titulo: "Troncal y picking RC / SE", claves: ["dd_troncal", "retiro_cercano", "se_express"] },
+  { titulo: "Site to store GV (SG)", claves: ["sg_lima", "sg_provincia"] },
 ];
 
 type PropsItemIndice = { id: Seccion; titulo: string; sub: string; color?: string; alerta?: number; sucio?: boolean; actual: Seccion; onElegir: (s: Seccion) => void };

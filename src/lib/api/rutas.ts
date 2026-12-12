@@ -323,7 +323,9 @@ export type ClaveG12 =
   | "sts_provincia"
   | "dd_troncal"
   | "retiro_cercano"
-  | "se_express";
+  | "se_express"
+  | "sg_lima"
+  | "sg_provincia";
 
 export interface PasoSimulacionG12 {
   tipo: string;
@@ -393,6 +395,8 @@ export interface FilaG12 {
   unidades: number | null;
   /** DD Lima: los SUB_FLUJO del Oracle que sumó esta fila */
   subFlujosOracle?: string[];
+  /** DD Lima: las unidades de cada SUB_FLUJO en la fecha de la fila; en el Big Ticket Lima, sus seis sucursales (2026-12-11) */
+  desgloseOracle?: { subFlujo: string; unidades: number }[];
   capacidad: number | null;
   porcentaje: number | null;
   estado: EstadoFilaG12;
@@ -409,6 +413,7 @@ export interface ComponenteG12 {
   filas: FilaG12[];
   total: TotalG12;
 }
+
 export interface ReporteG12 {
   version: string;
   parametros: { pais: string; hoy: string; generado: string | null };

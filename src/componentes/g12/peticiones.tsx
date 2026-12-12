@@ -8,7 +8,7 @@ import { useNotificar } from "../notas";
 import { g12, type ActualizacionConResumen, type ClaveG12, type EstadoG12, type PeticionG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { duracion, fechaHora, nf } from "@/lib/formato";
-import { ORDEN_G12, tituloG12 } from "./plantilla";
+import { CLAVES_G12, tituloG12 } from "./plantilla";
 
 /*
  * Cada petición a Ripley de una actualización: la del equipo (en curso o la
@@ -103,7 +103,7 @@ export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado:
     ...otras.map((x) => ({ valor: x.id, texto: etiquetaActualizacion(x) })),
   ];
 
-  const cuadros = [...ORDEN_G12, "solicitudes"].filter((c) => todas.some((p) => p.componente === c));
+  const cuadros = [...CLAVES_G12, "solicitudes"].filter((c) => todas.some((p) => p.componente === c));
   const cuenta = (f: (p: PeticionG12) => boolean) => todas.filter(f).length;
   const reintentadas = cuenta((p) => (p.meta?.intentos ?? 1) > 1);
   const con429 = cuenta((p) => (p.meta?.reintentos ?? []).some((m) => /429/.test(m)) || /429/.test(p.mensaje ?? ""));

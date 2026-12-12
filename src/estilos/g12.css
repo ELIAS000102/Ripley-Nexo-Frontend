@@ -436,3 +436,9 @@ html[data-tema="oscuro"] .g12-mon-tabla tr.lleno .g12-mon-nivel { color: #1a0d0e
 .g12-vigia-fila.critico { background: var(--mal); }
 .g12-vigia-fila.lleno { background: var(--mal); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mal) 30%, transparent); animation: g12-latido 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .g12-vigia i, .g12-vigia-fila.lleno { animation: none; } }
+
+/* ───────── Por CD: el CD Aldeas (gran volumen), con las columnas de la plantilla ───────── */
+.g12-mitad-titulo { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin-top: 6px; padding-bottom: 6px; border-bottom: 2px solid var(--linea); font-size: 15px; font-weight: 700; letter-spacing: 0.03em; color: var(--tinta); }
+.g12-mitad-titulo span { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--apagado); }
+/* "Por CD": el CD Aldeas en dos columnas (despacho a domicilio | site to store); en el celular, una */
+.g12-plantilla.g12-por-cd:not(.g12-c1) { grid-template-columns: repeat(2, 470px); }

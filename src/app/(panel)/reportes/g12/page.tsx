@@ -6,7 +6,8 @@ import { Flotante, navegarConFlechas, useFlotante } from "@/componentes/flotante
 import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
-import { DetalleFila, nombrePngG12, ORDEN_G12, Plantilla, plantillaComoPng, tituloG12, fechaG12 } from "@/componentes/g12/plantilla";
+import { CLAVES_G12, DetalleFila, nombrePngG12, Plantilla, plantillaComoPng, tituloG12, fechaG12, type EstadoPlantilla } from "@/componentes/g12/plantilla";
+import { PorCd } from "@/componentes/g12/por-cd";
 import { filasCuadro, filtrosVacios, NOMBRE_TIPO_SOL, solicitudComoPng, Solicitudes, type EstadoSol } from "@/componentes/g12/solicitudes";
 import { OracleProgreso, excelDe } from "@/componentes/g12/oracle";
 import { MonitoreoBanda } from "@/componentes/g12/monitoreo";
@@ -32,7 +33,7 @@ export default function PaginaG12() {
   return <G12 key={pais} pais={pais} />;
 }
 
-type Pestana = "plantilla" | "peticiones" | "datos" | "solicitudes" | "leadtime" | "config";
+type Pestana = "plantilla" | "porcd" | "peticiones" | "datos" | "solicitudes" | "leadtime" | "config";
 const ESTADO_ACT: Record<string, string> = { terminada: "terminó", cancelada: "se canceló", abandonada: "se interrumpió", fallida: "falló" };
 
 function G12({ pais }: { pais: Pais }) {
@@ -122,6 +123,7 @@ function G12({ pais }: { pais: Pais }) {
   const conError = (e?.ultima?.resumen?.error ?? 0) + fallidas;
   const pestanas: [Pestana, string, React.ReactNode?][] = [
     ["plantilla", "Plantilla"],
+    ["porcd", "Por CD"],
     ["peticiones", "Peticiones", conError ? <span className="g12-p-cuenta mal">{conError}</span> : null],
     ["datos", "Datos"],
     ["solicitudes", "Solicitudes", cuentaSol ? <span className="g12-p-cuenta">{cuentaSol > 999 ? "999+" : cuentaSol}</span> : null],
@@ -130,6 +132,7 @@ function G12({ pais }: { pais: Pais }) {
   ];
 
   const cargando = new Set<string>(a?.cuadroActual ? [a.cuadroActual] : []);
+  const estadoPlantilla = (r: ReporteG12): EstadoPlantilla => ({ r, pais, cargando, recien, ocupado: !!a, onRecargar: (clave) => lanzar({ tipo: "tabla", claves: [clave] }), onFila: (clave, indice) => setDetalle({ clave, indice }) });
 
   return (
     <>
@@ -143,7 +146,7 @@ function G12({ pais }: { pais: Pais }) {
 
       {pestana !== "config" && <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} buscarLt={buscarLt} setBuscarLt={setBuscarLt} pais={pais} onLanzar={lanzar} irA={setPestana} />}
       <Progreso a={a} yo={yo} onCancelar={cancelar} />
-      {(pestana === "plantilla" || pestana === "config") && <OracleProgreso oracle={e?.oracle} yo={yo} />}
+      {(pestana === "plantilla" || pestana === "porcd" || pestana === "config") && <OracleProgreso oracle={e?.oracle} yo={yo} />}
 
       {(estado.isError || reporte.isError) && (
         <div className="aviso-linea error" role="alert">
@@ -152,13 +155,17 @@ function G12({ pais }: { pais: Pais }) {
         </div>
       )}
 
-      {pestana === "plantilla" &&
+      {(pestana === "plantilla" || pestana === "porcd") &&
         (r ? (
-          <>
-            <MonitoreoBanda m={r.monitoreo} pais={pais} hoy={r.parametros.hoy} conectados={e?.oracle?.conectados} />
-            <Plantilla e={{ r, pais, cargando, recien, ocupado: !!a, onRecargar: (clave) => lanzar({ tipo: "tabla", claves: [clave] }), onFila: (clave, indice) => setDetalle({ clave, indice }) }} />
-            <Cobertura r={r} />
-          </>
+          pestana === "porcd" ? (
+            <PorCd e={estadoPlantilla(r)} />
+          ) : (
+            <>
+              <MonitoreoBanda m={r.monitoreo} pais={pais} hoy={r.parametros.hoy} conectados={e?.oracle?.conectados} />
+              <Plantilla e={estadoPlantilla(r)} />
+              <Cobertura r={r} />
+            </>
+          )
         ) : (
           <section className="bloque" style={{ padding: 16, display: "grid", gap: 10 }}>
             {Array.from({ length: 6 }, (_, k) => (
@@ -318,7 +325,7 @@ function BarraEstado({
     );
   } else estado = <span className="g12-estado-texto">Todavía nadie ha generado el G12 de este país: pulsa «Actualizar». Lo verá todo el equipo.</span>;
 
-  const generar = enSol && s ? () => solicitudComoPng(s, sol.tipo, pais) : plantillaComoPng;
+  const generar = enSol && s ? () => solicitudComoPng(s, sol.tipo, pais) : () => plantillaComoPng(pestana === "porcd" ? "g12-por-cd" : "g12-plantilla");
   const elegir = (c: Parameters<typeof g12.actualizar>[1]) => {
     menu.cerrar();
     onLanzar(c);
@@ -340,14 +347,14 @@ function BarraEstado({
             <input placeholder="Buscar sucursal o código" value={buscarLt} aria-label="Buscar en Lead Time" onChange={(ev) => setBuscarLt(ev.target.value)} />
           </div>
         )}
-        {(enSol || pestana === "plantilla") && (<>
+        {(enSol || pestana === "plantilla" || pestana === "porcd") && (<>
         <BotonImagen
           modo="copiar"
           deshabilitado={enSol ? !s : false}
           generar={generar}
-          aviso={enSol ? `Solicitudes de ${NOMBRE_TIPO_SOL[sol.tipo].toLowerCase()} copiadas como imagen` : "G12 copiado como imagen"}
+          aviso={enSol ? `Solicitudes de ${NOMBRE_TIPO_SOL[sol.tipo].toLowerCase()} copiadas como imagen` : pestana === "porcd" ? "G12 por CD copiado como imagen" : "G12 copiado como imagen"}
         />
-        <BotonImagen modo="descargar" soloIcono deshabilitado={enSol ? !s : false} generar={generar} nombre={nombrePngG12(pais, enSol ? `solicitudes-${sol.tipo}` : "")} titulo="Descargar la imagen" />
+        <BotonImagen modo="descargar" soloIcono deshabilitado={enSol ? !s : false} generar={generar} nombre={nombrePngG12(pais, enSol ? `solicitudes-${sol.tipo}` : pestana === "porcd" ? "por-cd" : "")} titulo="Descargar la imagen" />
         </>)}
         {enSol && (
           <button
@@ -394,7 +401,7 @@ function BarraEstado({
               <Icono nombre="tabla" />
               <span>
                 <b>Solo el G12</b>
-                <small>Las {ORDEN_G12.length} tablas de la plantilla</small>
+                <small>Las {CLAVES_G12.length} tablas de la plantilla y de «Por CD»</small>
               </span>
             </button>
             <button role="menuitem" className="item" onClick={() => elegir({ tipo: "solicitudes" })}>

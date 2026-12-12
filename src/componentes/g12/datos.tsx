@@ -7,7 +7,7 @@ import { Icono } from "../icono";
 import { g12, type ClaveG12, type PeticionG12, type ReporteG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, nf } from "@/lib/formato";
-import { componenteDe, cuadroG12, fechaG12, ORDEN_G12, tituloG12 } from "./plantilla";
+import { componenteDe, cuadroG12, fechaG12, CLAVES_G12, tituloG12 } from "./plantilla";
 import { EtiquetasPedido, NOMBRE_TIPO_G12, textoPedido } from "./peticiones";
 
 /*
@@ -27,7 +27,7 @@ type Simulada = Extract<NonNullable<PeticionG12["datos"]>, { servicios: unknown 
 type Agendas = Extract<NonNullable<PeticionG12["datos"]>, unknown[]>;
 
 export function Datos({ pais, r }: { pais: Pais; r: ReporteG12 | undefined }) {
-  const disponibles = ORDEN_G12.filter((c) => r?.cuadros.some((x) => x.clave === c));
+  const disponibles = CLAVES_G12.filter((c) => r?.cuadros.some((x) => x.clave === c));
   const [elegido, setElegido] = useState<ClaveG12 | null>(null);
   const [buscar, setBuscar] = useState("");
   const clave = elegido && disponibles.includes(elegido) ? elegido : (disponibles[0] ?? null);

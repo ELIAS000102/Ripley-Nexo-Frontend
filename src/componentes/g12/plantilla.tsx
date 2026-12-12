@@ -10,8 +10,8 @@ import { fechaHora, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
 
 /* ───────── La plantilla, columna a columna (la del Excel) ───────── */
-type Col = "lt" | "flujo" | "fecha" | "u" | "c" | "p";
-interface CuadroLayout {
+export type Col = "lt" | "flujo" | "fecha" | "u" | "c" | "p";
+export interface CuadroLayout {
   clave: ClaveG12;
   titulo: string;
   color?: string;
@@ -83,6 +83,17 @@ export const LAYOUT_G12: GrupoLayout[][] = [
 ];
 
 export const ORDEN_G12 = LAYOUT_G12.flat().flatMap((g) => (g.cuadros ?? []).map((c) => c.clave));
+
+/**
+ * Los cuadros que no están en la plantilla: solo salen en "Por CD". Se
+ * configuran en su apartado "Site to store GV (SG)".
+ */
+export const CUADROS_FUERA_DE_PLANTILLA: CuadroLayout[] = [
+  { clave: "sg_lima", titulo: "Site to store GV (SG) - Lima", color: "morado", arriba: ["SITE TO STORE GV (SG) - LIMA"], primera: "TIENDAS", cols: ["flujo", "fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
+  { clave: "sg_provincia", titulo: "Site to store GV (SG) - Provincia", color: "morado", arriba: ["SITE TO STORE GV (SG) - PROVINCIA"], primera: "TIENDAS", cols: ["flujo", "fecha", "u", "c", "p"], total: true, sinFecha: "OFF" },
+];
+/** Todas las tablas que genera el backend, en orden: las de la plantilla y las de "Por CD" */
+export const CLAVES_G12: ClaveG12[] = [...ORDEN_G12, ...CUADROS_FUERA_DE_PLANTILLA.map((c) => c.clave)];
 const NOMBRE_COL: Record<Col, string> = { lt: "Lead Time", fecha: "Fecha", flujo: "FLUJO", u: "Unidad", c: "Capacidad", p: "%" };
 const ANCHO_COL: Record<Col, number> = { lt: 11, flujo: 10, fecha: 14, u: 12, c: 16, p: 10 };
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"];
@@ -92,7 +103,8 @@ export function cuadroG12(clave: string) {
     const c = g.cuadros?.find((x) => x.clave === clave);
     if (c) return { cuadro: c, color: c.color ?? g.color ?? "azul", grupo: g };
   }
-  return null;
+  const fuera = CUADROS_FUERA_DE_PLANTILLA.find((x) => x.clave === clave);
+  return fuera ? { cuadro: fuera, color: fuera.color ?? "azul", grupo: { titulo: fuera.titulo, color: fuera.color } as GrupoLayout } : null;
 }
 /**
  * La tabla de un cuadro. En el reporte ligero (el que pide el panel) viene
@@ -111,12 +123,12 @@ export const fechaG12 = (iso: string | null | undefined) => {
 };
 
 /* ───────── Celdas ───────── */
-const Barra = ({ texto, pct, clase = "" }: { texto: string; pct: number | null | undefined; clase?: string }) => (
+export const Barra = ({ texto, pct, clase = "" }: { texto: string; pct: number | null | undefined; clase?: string }) => (
   <td className={`g12-barra ${clase}`} style={{ ["--p" as string]: `${Math.max(0, Math.min(100, pct ?? 0))}%` }}>
     {texto}
   </td>
 );
-const Numero = ({ n, porque }: { n: number | null | undefined; porque: string }) =>
+export const Numero = ({ n, porque }: { n: number | null | undefined; porque: string }) =>
   n === null || n === undefined ? (
     <span className="g12-falta" title={porque}>
       —
@@ -124,7 +136,7 @@ const Numero = ({ n, porque }: { n: number | null | undefined; porque: string })
   ) : (
     <>{nf(n)}</>
   );
-const Pct = ({ p }: { p: number | null | undefined }) => (p === null || p === undefined ? <td className="g12-num g12-pct">—</td> : <Barra texto={`${p}%`} pct={p} clase="g12-num g12-pct" />);
+export const Pct = ({ p }: { p: number | null | undefined }) => (p === null || p === undefined ? <td className="g12-num g12-pct">—</td> : <Barra texto={`${p}%`} pct={p} clase="g12-num g12-pct" />);
 
 const NIVEL_TITULO: Record<string, string> = { vigilancia: "En vigilancia", critico: "Crítico", lleno: "Lleno" };
 /** La marca del monitoreo en el % de un módulo con alerta abierta (no sale en las imágenes) */
@@ -180,7 +192,7 @@ function CeldasFila({ cuadro, f, nivel }: { cuadro: CuadroLayout; f: FilaG12; ni
   );
 }
 
-function FilaTotal({ cols, etiqueta, t }: { cols: Col[]; etiqueta: string; t: TotalG12 }) {
+export function FilaTotal({ cols, etiqueta, t }: { cols: Col[]; etiqueta: string; t: TotalG12 }) {
   const antes = cols.filter((c) => c !== "u" && c !== "c" && c !== "p").length;
   return (
     <tr className="g12-total">
@@ -194,7 +206,7 @@ function FilaTotal({ cols, etiqueta, t }: { cols: Col[]; etiqueta: string; t: To
   );
 }
 
-const Colgroup = ({ cols }: { cols: Col[] }) => (
+export const Colgroup = ({ cols }: { cols: Col[] }) => (
   <colgroup>
     <col />
     {cols.map((c, k) => (
@@ -216,8 +228,33 @@ export interface EstadoPlantilla {
   onFila: (clave: ClaveG12, indice: number) => void;
 }
 
-function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
-  const { cuadro, color } = cuadroG12(clave)!;
+/**
+ * Una parte de un cuadro, para "Por CD": solo las filas que pasan el filtro
+ * (con su total), con otro encabezado si hace falta. `marca` la distingue de
+ * otra parte del mismo cuadro (DD Flota exclusiva sale en las dos mitades).
+ */
+export interface ParteCuadro {
+  filtro: (nombre: string, f?: FilaG12) => boolean;
+  marca: string;
+  cambios?: Partial<Pick<CuadroLayout, "titulo" | "arriba" | "primera" | "total">>;
+  /** Las filas que se enseñan en lugar de una (el BT Lima por sucursal); null: la fila tal cual. El total no cambia */
+  desglosar?: (f: FilaG12) => FilaG12[] | null;
+}
+
+/** El total de unas filas: las de total no entran, que ya cuentan en sus partes */
+function totalDeFilas(filas: FilaG12[]): TotalG12 {
+  const simples = filas.filter((f) => !f.esTotal);
+  const con = simples.filter((f) => f.unidades !== null);
+  const unidades = con.length ? con.reduce((t, f) => t + f.unidades!, 0) : null;
+  const capacidad = simples.reduce((t, f) => t + (f.capacidad ?? 0), 0);
+  return { unidades, capacidad, porcentaje: unidades === null || capacidad <= 0 ? null : Math.round((unidades / capacidad) * 100) };
+}
+
+export function CajaCuadro({ clave, e, parte }: { clave: ClaveG12; e: EstadoPlantilla; parte?: ParteCuadro }) {
+  const base = cuadroG12(clave)!;
+  const color = base.color;
+  const cuadro: CuadroLayout = { ...base.cuadro, ...parte?.cambios };
+  const marca = parte?.marca ?? clave;
   const comp = componenteDe(e.r, clave);
   const cargando = e.cargando.has(clave);
   const ancho = cuadro.cols.length + 1;
@@ -254,11 +291,12 @@ function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
 
   let cuerpo: React.ReactNode;
   if (comp) {
-    cuerpo = comp.filas.length ? (
+    const filas = comp.filas.map((f, i) => ({ f, i })).filter(({ f }) => !parte || parte.filtro(f.nombre, f));
+    cuerpo = filas.length ? (
       <>
-        {comp.filas.map((f, i) => (
+        {filas.flatMap(({ f, i }) => (parte?.desglosar?.(f) ?? [f]).map((d, k) => ({ f: d, i, k }))).map(({ f, i, k }) => (
           <tr
-            key={i}
+            key={`${i}-${k}`}
             className={`g12-fila${f.esTotal || resaltadas.includes(f.nombre) ? " g12-es-total" : ""}`}
             tabIndex={0}
             onClick={() => e.onFila(clave, i)}
@@ -270,17 +308,17 @@ function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
             <CeldasFila cuadro={cuadro} f={f} nivel={vigilados?.get(f.nombre)} />
           </tr>
         ))}
-        {cuadro.total && <FilaTotal cols={cuadro.cols} etiqueta="TOTAL" t={comp.total} />}
+        {cuadro.total && <FilaTotal cols={cuadro.cols} etiqueta="TOTAL" t={parte ? totalDeFilas(filas.map(({ f }) => f)) : comp.total} />}
       </>
     ) : (
       <tr>
         <td colSpan={ancho} className="g12-apagada">
-          Sin filas: configúralo en el panel de prueba
+          {parte ? "Sin filas de este CD" : clave.startsWith("sg_") ? "Sin tiendas con recepción SG en Solicitudes" : "Sin filas: configúralo en el panel de prueba"}
         </td>
       </tr>
     );
   } else {
-    const filas = e.r.filas?.[clave] ?? [];
+    const filas = (e.r.filas?.[clave] ?? []).filter((n) => !parte || parte.filtro(n));
     cuerpo = filas.length ? (
       filas.map((n) => (
         <tr key={n}>
@@ -302,8 +340,8 @@ function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
   }
 
   return (
-    <div className={`g12-caja g12-${color}${cargando ? " g12-cargando" : ""}${e.recien.has(clave) ? " g12-listo" : ""}`} data-clave={clave} aria-busy={cargando}>
-      <AccionesTabla clave={clave} e={e} />
+    <div className={`g12-caja g12-${color}${cargando ? " g12-cargando" : ""}${e.recien.has(clave) ? " g12-listo" : ""}`} data-clave={marca} aria-busy={cargando}>
+      <AccionesTabla clave={clave} e={e} marca={marca} titulo={parte?.cambios?.titulo} />
       <table className="g12-tabla">
         <Colgroup cols={cuadro.cols} />
         <thead>
@@ -324,8 +362,8 @@ function CajaCuadro({ clave, e }: { clave: ClaveG12; e: EstadoPlantilla }) {
   );
 }
 
-function AccionesTabla({ clave, e }: { clave: ClaveG12 | "resumen"; e: EstadoPlantilla }) {
-  const nombre = clave === "resumen" ? "el resumen de consumo" : tituloG12(clave);
+export function AccionesTabla({ clave, e, marca, titulo }: { clave: ClaveG12 | "resumen"; e: EstadoPlantilla; marca?: string; titulo?: string }) {
+  const nombre = clave === "resumen" ? "el resumen de consumo" : (titulo ?? tituloG12(clave));
   return (
     <div className="g12-acciones fuera-de-imagen">
       {clave !== "resumen" && (
@@ -333,7 +371,7 @@ function AccionesTabla({ clave, e }: { clave: ClaveG12 | "resumen"; e: EstadoPla
           <Icono nombre="recargar" />
         </button>
       )}
-      <BotonImagen modo="copiar" soloIcono clase="g12-mini" titulo={`Copiar ${nombre} como imagen`} generar={() => tablaComoPng(clave, e)} aviso={`${clave === "resumen" ? "Resumen de consumo" : tituloG12(clave)}: copiada como imagen`} />
+      <BotonImagen modo="copiar" soloIcono clase="g12-mini" titulo={`Copiar ${nombre} como imagen`} generar={() => tablaComoPng(clave, e, marca ?? clave, titulo)} aviso={`${clave === "resumen" ? "Resumen de consumo" : (titulo ?? tituloG12(clave))}: copiada como imagen`} />
     </div>
   );
 }
@@ -411,7 +449,7 @@ function CajaPie({ g, e }: { g: GrupoLayout; e: EstadoPlantilla }) {
 }
 
 /** País y hora: en la imagen que se comparte no hay otra forma de saberlo */
-function Encabezado({ e }: { e: EstadoPlantilla }) {
+export function Encabezado({ e, que = "REPORTE G12" }: { e: EstadoPlantilla; que?: string }) {
   const pais = e.pais === "CL" ? "Chile" : "Perú";
   const generados = e.r.cuadros.map((c) => new Date(c.generado)).sort((a, b) => +a - +b);
   let cuando = "Sin generar";
@@ -421,7 +459,9 @@ function Encabezado({ e }: { e: EstadoPlantilla }) {
   }
   return (
     <div className="g12-encabezado">
-      <b>REPORTE G12 · {pais.toUpperCase()}</b>
+      <b>
+        {que} · {pais.toUpperCase()}
+      </b>
       <span>
         {cuando} (hora de {pais})
       </span>
@@ -438,7 +478,13 @@ function Encabezado({ e }: { e: EstadoPlantilla }) {
  */
 const COL = 470, HUECO = 16, LECTURA_MINIMA = 0.58, ZOOM_MAXIMO = 1.2, MAS_ALTO_FILA = 24;
 
-export function Plantilla({ e }: { e: EstadoPlantilla }) {
+/**
+ * El zoom de una plantilla de columnas de 470 px: la del G12, de cuatro
+ * columnas si caben a buena letra, si no dos, y en el celular una; la de "Por
+ * CD", de dos, y en el celular una. Las columnas de una misma fila de la
+ * rejilla se igualan de alto.
+ */
+export function useAjusteG12(deps: unknown[], columnas: 2 | 4 = 4) {
   const marco = useRef<HTMLDivElement>(null);
   const plantilla = useRef<HTMLDivElement>(null);
 
@@ -450,43 +496,56 @@ export function Plantilla({ e }: { e: EstadoPlantilla }) {
       tr.classList.remove("g12-gruesa");
     });
     if (p.classList.contains("g12-c2") || p.classList.contains("g12-c1")) return;
-    const columnas = [...p.querySelectorAll<HTMLElement>(":scope > .g12-col")];
-    const altos = columnas.map((c) => c.getBoundingClientRect().height);
-    const maximo = Math.max(...altos);
-    columnas.forEach((col, i) => {
-      const filas = [...col.querySelectorAll<HTMLTableRowElement>(".g12-caja tbody tr")];
-      if (maximo - altos[i] < 4 || !filas.length) return;
-      const css = filas.map((tr) => parseFloat(getComputedStyle(tr).height));
-      const escala = filas[0].getBoundingClientRect().height / css[0] || 1;
-      const extra = Math.min(MAS_ALTO_FILA, (maximo - altos[i]) / escala / filas.length);
-      filas.forEach((tr, k) => {
-        tr.style.height = `${(css[k] + extra).toFixed(1)}px`;
-        tr.classList.add("g12-gruesa");
+    // Por filas de la rejilla: en "Por CD" cada mitad es una fila y se iguala sola
+    const filasRejilla = new Map<number, HTMLElement[]>();
+    for (const c of p.querySelectorAll<HTMLElement>(":scope > .g12-col")) {
+      const arriba = Math.round(c.offsetTop);
+      filasRejilla.set(arriba, [...(filasRejilla.get(arriba) ?? []), c]);
+    }
+    for (const columnas of filasRejilla.values()) {
+      const altos = columnas.map((c) => c.getBoundingClientRect().height);
+      const maximo = Math.max(...altos);
+      columnas.forEach((col, i) => {
+        const filas = [...col.querySelectorAll<HTMLTableRowElement>(".g12-caja tbody tr")];
+        if (maximo - altos[i] < 4 || !filas.length) return;
+        const css = filas.map((tr) => parseFloat(getComputedStyle(tr).height));
+        const escala = filas[0].getBoundingClientRect().height / css[0] || 1;
+        const extra = Math.min(MAS_ALTO_FILA, (maximo - altos[i]) / escala / filas.length);
+        filas.forEach((tr, k) => {
+          tr.style.height = `${(css[k] + extra).toFixed(1)}px`;
+          tr.classList.add("g12-gruesa");
+        });
       });
-    });
+    }
   }, []);
 
   const ajustar = useCallback(() => {
     const p = plantilla.current, m = marco.current;
     if (!p || !m?.clientWidth) return;
     const ancho = (n: number) => n * COL + (n - 1) * HUECO;
-    const dos = m.clientWidth / ancho(4) < LECTURA_MINIMA;
+    const dos = columnas === 4 && m.clientWidth / ancho(4) < LECTURA_MINIMA;
     const una = m.clientWidth / ancho(2) < LECTURA_MINIMA;
     p.classList.toggle("g12-c2", dos && !una);
     p.classList.toggle("g12-c1", una);
     if (una) p.style.removeProperty("zoom");
-    else p.style.setProperty("zoom", String(Math.min(ZOOM_MAXIMO, Math.floor((m.clientWidth / ancho(dos ? 2 : 4)) * 1000) / 1000)));
+    else p.style.setProperty("zoom", String(Math.min(ZOOM_MAXIMO, Math.floor((m.clientWidth / ancho(dos ? 2 : columnas)) * 1000) / 1000)));
     engrosar();
-  }, [engrosar]);
+  }, [engrosar, columnas]);
 
   useLayoutEffect(() => {
     ajustar();
-  }, [e.r, e.cargando, ajustar]);
+  }, [...deps, ajustar]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const o = new ResizeObserver(ajustar);
     if (marco.current) o.observe(marco.current);
     return () => o.disconnect();
   }, [ajustar]);
+
+  return { marco, plantilla };
+}
+
+export function Plantilla({ e }: { e: EstadoPlantilla }) {
+  const { marco, plantilla } = useAjusteG12([e.r, e.cargando]);
 
   return (
     <section className="bloque g12-hoja g12-entra">
@@ -530,9 +589,9 @@ function quitarMarcasMonitoreo(clon: HTMLElement) {
   clon.querySelectorAll(".g12-vigia, .g12-vigia-fila").forEach((n) => n.remove());
 }
 
-/** La plantilla entera, siempre a cuatro columnas y a su tamaño real (sin el zoom de la pantalla) */
-export function plantillaComoPng() {
-  const original = document.querySelector<HTMLElement>("#g12-plantilla")!;
+/** La plantilla entera (o la de "Por CD"), siempre a cuatro columnas y a su tamaño real (sin el zoom de la pantalla) */
+export function plantillaComoPng(id = "g12-plantilla") {
+  const original = document.querySelector<HTMLElement>(`#${id}`)!;
   const clon = original.cloneNode(true) as HTMLElement;
   clon.style.removeProperty("zoom");
   clon.removeAttribute("id");
@@ -545,10 +604,11 @@ export function plantillaComoPng() {
 }
 
 /** Una tabla sola, con una cabecera que dice de qué es y de cuándo */
-function tablaComoPng(clave: ClaveG12 | "resumen", e: EstadoPlantilla) {
-  const caja = document.querySelector<HTMLElement>(`#g12-plantilla .g12-caja[data-clave="${clave}"]`)!;
+function tablaComoPng(clave: ClaveG12 | "resumen", e: EstadoPlantilla, marca: string, titulo?: string) {
+  // Solo se ve una pestaña a la vez: la marca basta para encontrar la caja
+  const caja = document.querySelector<HTMLElement>(`.g12-caja[data-clave="${marca}"]`)!;
   const grupo = caja.closest(".g12-grupo")?.querySelector(".g12-titulo")?.textContent ?? "";
-  const nombre = clave === "resumen" ? "Resumen de consumo flujos" : tituloG12(clave);
+  const nombre = clave === "resumen" ? "Resumen de consumo flujos" : (titulo ?? tituloG12(clave));
   const generados = (clave === "resumen" ? e.r.cuadros : e.r.cuadros.filter((c) => c.clave === clave)).map((c) => new Date(c.generado)).sort((a, b) => +b - +a);
   const clon = caja.cloneNode(true) as HTMLElement;
   clon.querySelectorAll<HTMLElement>("tr").forEach((tr) => (tr.style.height = ""));
