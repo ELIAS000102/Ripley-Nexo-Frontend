@@ -107,6 +107,27 @@ const COLUMNAS_BUSCADAS: Partial<Record<TipoBloqueG12, Campo[]>> = {
   ],
 };
 
+/**
+ * Una fila cuyo nombre empieza por el código de su OPL («1404 - BT Lima Urbano
+ * Perif», como el DD Courrier BT) se reconoce: al añadir un bloque de
+ * despacho o de simulación sale un ítem por cada una con su operador puesto.
+ */
+const codigoOplDeFila = (nombre: string) => /^\s*(\d{3,5})\s*-\s*\S/.exec(nombre)?.[1] ?? "";
+const CAMPO_OPL: Partial<Record<TipoBloqueG12, string>> = { despacho: "codigo", simulacion: "operador" };
+const camposConOpl = (tipo: TipoBloqueG12, fila: string): Record<string, string> => {
+  const campo = CAMPO_OPL[tipo];
+  const codigo = codigoOplDeFila(fila);
+  return campo && codigo ? { [campo]: codigo } : {};
+};
+const itemsPorOpl = (tipo: TipoBloqueG12, filas: string[]) =>
+  CAMPO_OPL[tipo] ? filas.filter(codigoOplDeFila).map((fila) => ({ fila, campos: camposConOpl(tipo, fila) })) : [];
+/** Un ítem que solo lleva el OPL que se le puso solo: cambiar el tipo no pierde nada */
+const soloOpl = (tipo: TipoBloqueG12, it: { fila: string; campos?: Record<string, unknown> }) => {
+  const puesto = camposConOpl(tipo, it.fila);
+  const claves = Object.keys(it.campos ?? {});
+  return claves.every((c) => c in puesto && texto(it.campos?.[c]) === puesto[c]);
+};
+
 type Poner = (cambios: Record<string, string | number | undefined>) => void;
 const texto = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
@@ -805,7 +826,7 @@ function CuadroEditor({ cu, config, cambiar, pais, porDefecto, grupos }: { cu: C
                 }}
               />
             ))}
-            <button className="btn fantasma chico g12-anadir" onClick={() => enC((c) => c.bloques.push({ tipo: cu.tipos[0], items: [] }))}>
+            <button className="btn fantasma chico g12-anadir" onClick={() => enC((c) => c.bloques.push({ tipo: cu.tipos[0], items: itemsPorOpl(cu.tipos[0], filasSimples) }))}>
               + Añadir bloque
             </button>
           </div>
@@ -967,10 +988,12 @@ function BloqueEditor({
             valor={b.tipo}
             onCambio={async (t) => {
               if (t === b.tipo) return;
-              if (b.items.some((it) => Object.keys(it.campos ?? {}).length) && !(await preguntar("Cambiar el tipo del bloque", ["Sus ítems se quedan sin campos: cada tipo pide datos distintos."], { si: "Cambiar", no: "Dejarlo", peligro: true }))) return;
+              if (!b.items.every((it) => soloOpl(b.tipo, it)) && !(await preguntar("Cambiar el tipo del bloque", ["Sus ítems se quedan sin campos: cada tipo pide datos distintos."], { si: "Cambiar", no: "Dejarlo", peligro: true }))) return;
               cambiar((x) => {
-                x.tipo = t as TipoBloqueG12;
-                x.items = x.items.map((it) => ({ fila: it.fila, campos: {} }));
+                const tipo = t as TipoBloqueG12;
+                x.tipo = tipo;
+                // Cada ítem se queda con el OPL de su fila; sin ítems, salen los de sus filas con OPL
+                x.items = x.items.length ? x.items.map((it) => ({ fila: it.fila, campos: camposConOpl(tipo, it.fila) })) : itemsPorOpl(tipo, filas);
                 delete x.muestra;
               });
             }}
@@ -1027,7 +1050,22 @@ function BloqueEditor({
                       mini
                       valor={filas.includes(it.fila) ? it.fila : ""}
                       vacio={it.fila || "Elige la fila"}
-                      onCambio={(f) => cambiar((x) => (x.items[k].fila = f))}
+                      onCambio={(f) =>
+                        cambiar((x) => {
+                          const it = x.items[k];
+                          const campo = CAMPO_OPL[x.tipo];
+                          // Si llevaba el OPL de su fila (o ninguno), pasa al de la nueva; lo elegido a mano se respeta
+                          if (campo && codigoOplDeFila(f) && (!texto(it.campos?.[campo]) || texto(it.campos?.[campo]) === codigoOplDeFila(it.fila)) && codigoOplDeFila(f) !== texto(it.campos?.[campo])) {
+                            const campos = { ...(it.campos ?? {}), [campo]: codigoOplDeFila(f) };
+                            if (x.tipo === "despacho") {
+                              delete campos.zona;
+                              delete campos.agenda;
+                            }
+                            it.campos = campos;
+                          }
+                          it.fila = f;
+                        })
+                      }
                       opciones={filas.map((f) => ({ valor: f, texto: f }))}
                       ancho={240}
                     />
@@ -1074,7 +1112,12 @@ function BloqueEditor({
       ) : (
         <p className="g12-sin-items">Sin ítems: añade el primero.</p>
       )}
-      <button className="btn fantasma chico g12-anadir" onClick={() => cambiar((x) => x.items.push({ fila: x.items.at(-1)?.fila ?? filas[0] ?? "", campos: {} }))}>
+      <button className="btn fantasma chico g12-anadir" onClick={() =>
+          cambiar((x) => {
+            const fila = x.items.at(-1)?.fila ?? filas[0] ?? "";
+            x.items.push({ fila, campos: camposConOpl(x.tipo, fila) });
+          })
+        }>
         + Añadir ítem
       </button>
 
