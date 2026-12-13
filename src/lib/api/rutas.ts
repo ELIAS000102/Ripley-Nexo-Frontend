@@ -537,6 +537,8 @@ export interface ItemConfigG12 {
   fila: string;
   nota?: string;
   campos: Record<string, string | number>;
+  /** Solo en "Cupo a mano": el cupo de una fecha concreta (AAAA-MM-DD), que manda sobre el de su día de la semana */
+  ajustes?: Record<string, number>;
 }
 export interface BloqueConfigG12 {
   tipo: TipoBloqueG12;
@@ -610,6 +612,7 @@ export interface PruebaG12 {
   simulaciones?: SimulacionG12[];
   agendas?: { tipo: string; agendas: { agenda: string; servicio: string | null; dias: { fecha: string; activo: boolean; asignado: number; ocupado: number }[] }[]; error?: string | null }[];
   cupos?: (number | null)[][];
+  ajustes?: Record<string, number>[];
 }
 
 export type TipoSolicitud = "picking" | "recepcion" | "despacho";

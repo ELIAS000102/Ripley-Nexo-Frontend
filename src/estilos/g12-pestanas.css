@@ -274,3 +274,20 @@ html[data-tema="oscuro"] .g12-lt-tabla > thead > tr > th { background: #2a3246; 
 .g12-lt-vinculo-texto small { font-size: 12px; color: var(--apagado); }
 /* El SKU de la Site to store GV (SG): del ancho del desplegable de Lead time */
 .g12-sku-sg { width: 260px; max-width: 100%; }
+
+/* Cupo a mano por fechas: esta semana y la siguiente (2026-12-13) */
+.g12-cupo-cabecera th.g12-cupo-semana { text-align: center; color: var(--tinta-2); border-bottom: 0; padding-bottom: 2px; }
+.g12-cupo-cabecera th.g12-cupo-semana + th.g12-cupo-semana, .g12-editor .g12-cupo-dia.lunes { border-left: 1px solid var(--linea); }
+.g12-editor th.g12-cupo-dia { padding: 2px 2px 5px; text-align: center; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.g12-editor th.g12-cupo-dia span { display: block; font-size: 11px; color: var(--tenue); }
+.g12-editor th.g12-cupo-dia.hoy { color: var(--primario); font-weight: 600; box-shadow: inset 0 -2px 0 var(--primario); }
+.g12-editor th.g12-cupo-dia.hoy span { color: var(--primario); }
+.g12-editor th.g12-cupo-dia.pasado { color: var(--tenue); }
+.g12-editor td.g12-cupo-dia { padding: 4px 2px; }
+.g12-editor td.g12-cupo-dia.hoy { background: var(--primario-suave); }
+.g12-cupo-celda { position: relative; }
+.g12-cupo-celda .g12-input.num { width: 100%; min-width: 44px; padding: 0 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.g12-cupo-dia.ajustado .g12-input { border-color: #e0a100; background: rgba(255, 193, 7, 0.16); font-weight: 600; }
+.g12-cupo-dia.pasado .g12-input { background: var(--superficie-2); }
+.g12-cupo-volver { position: absolute; top: -6px; right: -4px; width: 16px; height: 16px; border-radius: 50%; font-size: 11px; line-height: 16px; text-align: center; color: #1a1300; background: #e0a100; box-shadow: 0 0 0 2px var(--superficie); }
+.g12-cupo-volver:hover { background: #ffc107; }

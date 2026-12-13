@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flotante, navegarConFlechas, useFlotante } from "../flotante";
-import { Desplegable, Interruptor } from "../controles";
+import { Desplegable, Interruptor, Segmento } from "../controles";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
 import { usePreguntar } from "../preguntar";
@@ -164,6 +164,97 @@ const soloOpl = (tipo: TipoBloqueG12, it: { fila: string; campos?: Record<string
 };
 
 type Poner = (cambios: Record<string, string | number | undefined>) => void;
+
+/* ───────── Cupo a mano por fechas: esta semana y la siguiente ───────── */
+const DIA_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const DIA_LARGO = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const MES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+const ZONA_PAIS: Record<string, string> = { PE: "America/Lima", CL: "America/Santiago" };
+const CLAVE_DIA = CAMPOS.capacidad.map((c) => c.clave);
+
+/** "15-dic" */
+const fechaCorta = (f: string) => `${f.slice(8, 10)}-${MES_CORTO[Number(f.slice(5, 7)) - 1]}`;
+const masDias = (f: string, n: number) => {
+  const d = new Date(`${f}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+interface DiaCupo {
+  fecha: string;
+  /** De lunes (0) a domingo (6) */
+  dia: number;
+}
+/** Hoy en el país y los 14 días de esta semana y la siguiente, de lunes a domingo */
+function dosSemanas(pais: Pais) {
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_PAIS[pais] ?? "America/Lima" }).format(new Date());
+  const lunes = masDias(hoy, -((new Date(`${hoy}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const semanas = [0, 7].map((desde) => {
+    const dias: DiaCupo[] = Array.from({ length: 7 }, (_, d) => ({ fecha: masDias(lunes, desde + d), dia: d }));
+    const [a, b] = [dias[0].fecha, dias[6].fecha];
+    const mismoMes = a.slice(5, 7) === b.slice(5, 7);
+    const titulo = mismoMes
+      ? `Semana del ${Number(a.slice(8))} al ${Number(b.slice(8))} ${MES_CORTO[Number(b.slice(5, 7)) - 1]}`
+      : `Semana del ${Number(a.slice(8))} ${MES_CORTO[Number(a.slice(5, 7)) - 1]} al ${Number(b.slice(8))} ${MES_CORTO[Number(b.slice(5, 7)) - 1]}`;
+    return { titulo, dias };
+  });
+  return { hoy, semanas };
+}
+
+/**
+ * Las celdas de un cupo a mano por fechas. Cada una muestra el cupo de ese día:
+ * su ajuste si lo tiene; si no, el base de su día de la semana. Cambiarla
+ * ajusta solo esa fecha; dejarla vacía o igual al base vuelve al base. Los días
+ * pasados no se editan (sus ajustes se borran al guardar).
+ */
+function CeldasCupoFechas({ campos, ajustes, dias, hoy, fila, poner }: { campos: Record<string, string | number>; ajustes: Record<string, number>; dias: DiaCupo[]; hoy: string; fila: string; poner: (fecha: string, cupo: number | undefined) => void }) {
+  return (
+    <>
+      {dias.map(({ fecha, dia }) => {
+        const crudo = campos[CLAVE_DIA[dia]];
+        const base = crudo === undefined || crudo === "" ? null : Number(crudo);
+        const ajuste = ajustes[fecha];
+        const ajustado = ajuste !== undefined;
+        const pasado = fecha < hoy;
+        const valor = texto(ajustado ? ajuste : base);
+        const titulo = pasado
+          ? `Ya pasó: ${valor || "sin cupo"}`
+          : ajustado
+            ? `Base ${base ?? "—"} · ajuste solo el ${fechaCorta(fecha)}`
+            : `Base de cada ${DIA_LARGO[dia]}: ${base ?? "sin cupo"}. Cámbialo para ajustar solo el ${fechaCorta(fecha)}`;
+        const clases = ["g12-cupo-dia", ajustado && "ajustado", pasado && "pasado", fecha === hoy && "hoy", dia === 0 && "lunes"].filter(Boolean).join(" ");
+        return (
+          <td key={fecha} className={clases} title={titulo}>
+            <div className="g12-cupo-celda">
+              <input
+                key={`${fecha}-${valor}`}
+                className="g12-input num"
+                inputMode="numeric"
+                defaultValue={valor}
+                disabled={pasado}
+                aria-label={`Cupo de ${fila || "el ítem"} el ${DIA_LARGO[dia]} ${fechaCorta(fecha)}`}
+                onBlur={(e) => {
+                  const n = e.target.value.trim();
+                  if (n === valor) return;
+                  const cupo = Number(n);
+                  // Vacío, igual al base o que no es un entero de 0 en adelante: vuelve al base
+                  if (n === "" || !Number.isInteger(cupo) || cupo < 0 || cupo === base) poner(fecha, undefined);
+                  else poner(fecha, cupo);
+                  if (n !== "" && (!Number.isInteger(cupo) || cupo < 0)) e.target.value = valor;
+                }}
+              />
+              {ajustado && !pasado && (
+                <button type="button" className="g12-cupo-volver" aria-label={`Volver al base del ${DIA_LARGO[dia]} (${base ?? "sin cupo"})`} title={`Volver al base: ${base ?? "sin cupo"}`} onClick={() => poner(fecha, undefined)}>
+                  ↺
+                </button>
+              )}
+            </div>
+          </td>
+        );
+      })}
+    </>
+  );
+}
 const texto = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
 /**
@@ -1002,6 +1093,19 @@ function BloqueEditor({
     cambiarBloque(fn);
   };
   const columnas = COLUMNAS_BUSCADAS[b.tipo] ?? CAMPOS[b.tipo];
+  // El cupo a mano se ve por fechas (esta semana y la siguiente) o como el base de cada semana
+  const [vistaCupo, setVistaCupo] = useState<"fechas" | "base">("fechas");
+  const porFechas = b.tipo === "capacidad" && vistaCupo === "fechas";
+  const calendario = useMemo(() => dosSemanas(pais), [pais]);
+  const ponerAjuste = (k: number, fecha: string, cupo: number | undefined) =>
+    cambiar((x) => {
+      const it = x.items[k];
+      const ajustes = { ...(it.ajustes ?? {}) };
+      if (cupo === undefined) delete ajustes[fecha];
+      else ajustes[fecha] = cupo;
+      if (Object.keys(ajustes).length) it.ajustes = ajustes;
+      else delete it.ajustes;
+    });
 
   const probar = async () => {
     if (!b.items.length) return;
@@ -1049,6 +1153,17 @@ function BloqueEditor({
             Probar primero con uno
           </label>
         )}
+        {b.tipo === "capacidad" && (
+          <Segmento
+            etiqueta="Cómo ver el cupo"
+            valor={vistaCupo}
+            onCambio={setVistaCupo}
+            opciones={[
+              { valor: "fechas", texto: "Por fechas" },
+              { valor: "base", texto: "Cupo base semanal" },
+            ]}
+          />
+        )}
         <div className="g12-bloque-acciones">
           <button className="btn secundario chico" disabled={!b.items.length || prueba?.cargando} onClick={probar} title="Ejecutar este bloque ahora en Ripley, sin guardar">
             {prueba?.cargando ? <span className="giro-chico" /> : <Icono nombre="simular" />}
@@ -1064,23 +1179,52 @@ function BloqueEditor({
       {b.items.length ? (
         <div className="g12-desliza">
           <table className="g12-editor g12-items">
-            <thead>
-              <tr>
-                <th className="nu">#</th>
-                <th className="req">Fila</th>
-                {columnas.map((c) => (
-                  <th key={c.clave} className={c.req ? "req" : ""}>
-                    {c.et}
+            {porFechas ? (
+              <thead className="g12-cupo-cabecera">
+                <tr>
+                  <th className="nu" rowSpan={2}>
+                    #
                   </th>
-                ))}
-                <th />
-              </tr>
-            </thead>
+                  <th className="req" rowSpan={2}>
+                    Fila
+                  </th>
+                  {calendario.semanas.map((s) => (
+                    <th key={s.titulo} colSpan={7} className="g12-cupo-semana">
+                      {s.titulo}
+                    </th>
+                  ))}
+                  <th rowSpan={2} />
+                </tr>
+                <tr>
+                  {calendario.semanas.flatMap((s) =>
+                    s.dias.map(({ fecha, dia }) => (
+                      <th key={fecha} className={["g12-cupo-dia", fecha === calendario.hoy && "hoy", fecha < calendario.hoy && "pasado", dia === 0 && "lunes"].filter(Boolean).join(" ")} title={fecha === calendario.hoy ? "Hoy" : undefined}>
+                        <span>{DIA_CORTO[dia]}</span>
+                        {fechaCorta(fecha)}
+                      </th>
+                    )),
+                  )}
+                </tr>
+              </thead>
+            ) : (
+              <thead>
+                <tr>
+                  <th className="nu">#</th>
+                  <th className="req">Fila</th>
+                  {columnas.map((c) => (
+                    <th key={c.clave} className={c.req ? "req" : ""}>
+                      {c.et}
+                    </th>
+                  ))}
+                  <th />
+                </tr>
+              </thead>
+            )}
             <tbody>
               {b.items.map((it, k) => (
                 <tr key={k}>
                   <td className="nu tenue">{k + 1}</td>
-                  <td style={{ minWidth: 170 }}>
+                  <td style={{ minWidth: porFechas ? 140 : 170 }}>
                     <Desplegable
                       mini
                       valor={filas.includes(it.fila) ? it.fila : ""}
@@ -1112,22 +1256,26 @@ function BloqueEditor({
                       ancho={240}
                     />
                   </td>
-                  <CeldasItem
-                    tipo={b.tipo}
-                    campos={it.campos ?? {}}
-                    pais={pais}
-                    fila={it.fila}
-                    poner={(cambios) =>
-                      cambiar((x) => {
-                        const campos2 = { ...(x.items[k].campos ?? {}) };
-                        for (const [clave, valor] of Object.entries(cambios)) {
-                          if (valor === undefined || valor === "") delete campos2[clave];
-                          else campos2[clave] = valor;
-                        }
-                        x.items[k].campos = campos2;
-                      })
-                    }
-                  />
+                  {porFechas ? (
+                    <CeldasCupoFechas campos={it.campos ?? {}} ajustes={it.ajustes ?? {}} dias={calendario.semanas.flatMap((s) => s.dias)} hoy={calendario.hoy} fila={it.fila} poner={(fecha, cupo) => ponerAjuste(k, fecha, cupo)} />
+                  ) : (
+                    <CeldasItem
+                      tipo={b.tipo}
+                      campos={it.campos ?? {}}
+                      pais={pais}
+                      fila={it.fila}
+                      poner={(cambios) =>
+                        cambiar((x) => {
+                          const campos2 = { ...(x.items[k].campos ?? {}) };
+                          for (const [clave, valor] of Object.entries(cambios)) {
+                            if (valor === undefined || valor === "") delete campos2[clave];
+                            else campos2[clave] = valor;
+                          }
+                          x.items[k].campos = campos2;
+                        })
+                      }
+                    />
+                  )}
                   <td className="acciones">
                     <Mover
                       arriba={k > 0}
@@ -1232,7 +1380,15 @@ function ResultadoPrueba({ r, k }: { r: PruebaG12; k: number }) {
       </>
     );
   }
-  if (r.cupos) return <>{(r.cupos[k] ?? []).map((v, d) => `${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"][d]} ${v ?? "—"}`).join(" · ")}</>;
+  if (r.cupos) {
+    const ajustes = Object.entries(r.ajustes?.[k] ?? {}).map(([f, n]) => `${fechaCorta(f)}: ${n}`);
+    return (
+      <>
+        {(r.cupos[k] ?? []).map((v, d) => `${DIA_CORTO[d]} ${v ?? "—"}`).join(" · ")}
+        {ajustes.length ? <span className="tenue"> · Ajustes: {ajustes.join(" · ")}</span> : null}
+      </>
+    );
+  }
   return null;
 }
 
