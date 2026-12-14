@@ -983,7 +983,7 @@ export const serviciosOpl = {
   zonas: (courier: string, pais: Pais) => api.get<{ mainZone: string; nombre: string }[]>("/configuracion/tipo-servicio/opl/zonas", { courier, pais }),
   agendas: (mainZone: string, pais: Pais) => api.get<{ mainSchedule: string; nombre: string }[]>("/configuracion/tipo-servicio/opl/agendas", { mainZone, pais }),
   servicios: (u: UbicacionOpl) => api.post<{ servicios: ServicioOpl[] }>("/configuracion/tipo-servicio/opl/servicios", u),
-  guardar: (id: string, u: UbicacionOpl, cambios: { isActive: boolean; enabledForCheckout: boolean; maxOcurrence: number; slackDays: number; cortes: { id: number; value: string }[] }) =>
+  guardar: (id: string, u: UbicacionOpl, cambios: { isActive: boolean; enabledForCheckout: boolean; maxOcurrence: number; slackDays: number; cortes?: { id: number; value: string }[] }) =>
     api.put<unknown>(`/configuracion/tipo-servicio/opl/servicios/${id}`, { ...u, ...cambios }),
 };
 

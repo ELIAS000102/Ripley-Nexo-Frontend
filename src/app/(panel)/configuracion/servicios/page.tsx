@@ -165,7 +165,7 @@ function TarjetaServicio({ s, ubicacion }: { s: ServicioOpl; ubicacion: { courie
     setEstado("guardando");
     try {
       const cortes = (s.cortes ?? []).filter((c) => v.cortes[c.id] !== base.cortes[c.id]).map((c) => ({ id: c.id, value: v.cortes[c.id] }));
-      await serviciosOpl.guardar(s.idServicio, ubicacion, { isActive: v.isActive, enabledForCheckout: v.enabledForCheckout, maxOcurrence: Number(v.maxOcurrence) || 0, slackDays: Number(v.slackDays) || 0, cortes });
+      await serviciosOpl.guardar(s.idServicio, ubicacion, { isActive: v.isActive, enabledForCheckout: v.enabledForCheckout, maxOcurrence: Number(v.maxOcurrence) || 0, slackDays: Number(v.slackDays) || 0, ...(cortes.length ? { cortes } : {}) });
       setBase(v);
       setEstado("ok");
       notificar(`Servicio ${s.code} guardado en Ripley`, s.descripcion ?? undefined);
