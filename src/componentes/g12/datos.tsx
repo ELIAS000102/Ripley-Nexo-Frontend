@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Desplegable } from "../controles";
+import { Desplegable, Segmento } from "../controles";
 import { Icono } from "../icono";
 import { g12, type ClaveG12, type FilaG12, type PeticionG12, type ReporteG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
@@ -27,16 +27,23 @@ const sumarDias = (iso: string, n: number) => {
 type Simulada = Extract<NonNullable<PeticionG12["datos"]>, { servicios: unknown }>;
 type Agendas = Extract<NonNullable<PeticionG12["datos"]>, unknown[]>;
 
+type VistaDatos = "simulacion" | "capacidad";
+
 export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined; foco?: FocoConsumos | null }) {
   const disponibles = CLAVES_G12.filter((c) => r?.cuadros.some((x) => x.clave === c));
   // Desde el clic derecho de la plantilla se llega con Despacho domicilio elegido y sin filtro
   const [elegido, setElegido] = useState<ClaveG12 | null>(foco ? "dd_lima" : null);
   const [buscar, setBuscar] = useState("");
+  // Una vista a la vez (2026-12-14): lo que dio el simulador, o la capacidad (agendas y, en DD Lima,
+  // los consumos del Oracle). Sin bajar por toda la simulación para llegar a la capacidad. Vale para
+  // todos los cuadros: se queda al cambiar de cuadro
+  const [vista, setVista] = useState<VistaDatos>(foco ? "capacidad" : "simulacion");
   const [focoVisto, setFocoVisto] = useState(foco?.n);
   if (foco && foco.n !== focoVisto) {
     setFocoVisto(foco.n);
     setElegido("dd_lima");
     setBuscar("");
+    setVista("capacidad");
   }
   const clave = elegido && disponibles.includes(elegido) ? elegido : (disponibles[0] ?? null);
   const guardado = r?.cuadros.find((c) => c.clave === clave);
@@ -198,7 +205,7 @@ export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined
 
   return (
     <div className={`g12-entra g12-datos g12-${color}`}>
-      <section className="bloque filtros" style={{ gridTemplateColumns: "300px 300px 1fr" }}>
+      <section className="bloque filtros" style={{ gridTemplateColumns: "300px 300px auto 1fr" }}>
         <div className="campo">
           <label htmlFor="d-cuadro">Cuadro</label>
           <Desplegable id="d-cuadro" valor={clave} onCambio={(v) => setElegido(v as ClaveG12)} opciones={disponibles.map((c) => ({ valor: c, texto: tituloG12(c) }))} />
@@ -209,6 +216,19 @@ export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined
             <Icono nombre="buscar" />
             <input id="d-buscar" placeholder="Fila, código, agenda o zona" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
           </div>
+        </div>
+        <div className="campo">
+          <label id="d-vista-et">Ver</label>
+          <Segmento
+            id="d-vista"
+            etiqueta="Ver"
+            valor={vista}
+            onCambio={setVista}
+            opciones={[
+              { valor: "simulacion", texto: <>Simulación{!cuadro.isLoading && <span className="g12-vista-n">{sims.length}</span>}</> },
+              { valor: "capacidad", texto: <>Capacidad{!cuadro.isLoading && <span className="g12-vista-n">{nAgendas + (clave === "dd_lima" && r.oracle ? 1 : 0)}</span>}</> },
+            ]}
+          />
         </div>
         <div className="g12-origen">
           {guardado && (
@@ -232,7 +252,7 @@ export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined
         </div>
       )}
 
-      {sims.length > 0 && (
+      {vista === "simulacion" && sims.length > 0 && (
         <section className="bloque g12-tarjeta">
           <div className="dias-cab">
             <h3>
@@ -275,7 +295,7 @@ export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined
         </section>
       )}
 
-      {agendas.length > 0 && (
+      {vista === "capacidad" && agendas.length > 0 && (
         <section className="bloque g12-tarjeta">
           <div className="dias-cab">
             <h3>
@@ -323,13 +343,27 @@ export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined
         </section>
       )}
 
-      {clave === "dd_lima" && <ConsumosOracle r={r} dias={dias} q={q} foco={foco ?? null} />}
+      {vista === "capacidad" && clave === "dd_lima" && <ConsumosOracle r={r} dias={dias} q={q} foco={foco ?? null} />}
 
-      {!cuadro.isLoading && !sims.length && !agendas.length && clave !== "dd_lima" && (
+      {!cuadro.isLoading && !sims.length && !agendas.length && clave !== "dd_lima" ? (
         <div className="aviso-linea">
           <Icono nombre="info" estilo={{ width: 16 }} />
           <span>Este cuadro no hizo peticiones a Ripley en su última generación.</span>
         </div>
+      ) : (
+        !cuadro.isLoading &&
+        !cuadro.isError &&
+        (vista === "simulacion" ? !sims.length : !agendas.length && clave !== "dd_lima") && (
+          <div className="aviso-linea">
+            <Icono nombre="info" estilo={{ width: 16 }} />
+            <span>
+              {vista === "simulacion" ? `${tituloG12(clave!)} no simula: lo suyo son agendas.` : `${tituloG12(clave!)} no lee agendas ni capacidad: solo simula.`}{" "}
+              <button type="button" className="enlace-mini" style={{ fontSize: "inherit" }} onClick={() => setVista(vista === "simulacion" ? "capacidad" : "simulacion")}>
+                Ver {vista === "simulacion" ? "la capacidad" : "la simulación"}
+              </button>
+            </span>
+          </div>
+        )
       )}
     </div>
   );
@@ -489,7 +523,7 @@ function ConsumosOracle({ r, dias, q, foco }: { r: ReporteG12; dias: string[]; q
         <h3>
           Consumos del Oracle <span className="etiqueta neutra">{filas.length}</span>
           {!q && grupos.length > 0 && (
-            <button type="button" className="btn chico fantasma" style={{ marginLeft: 8 }} onClick={() => setAbiertos(todosAbiertos ? new Set() : new Set(grupos.map((g) => g.nombre)))}>
+            <button type="button" className="btn fantasma chico" style={{ marginLeft: 8 }} onClick={() => setAbiertos(todosAbiertos ? new Set() : new Set(grupos.map((g) => g.nombre)))}>
               {todosAbiertos ? "Plegar todo" : "Desplegar todo"}
             </button>
           )}
