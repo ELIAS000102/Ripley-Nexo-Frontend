@@ -114,6 +114,13 @@ html[data-tema="oscuro"] .btn.peligro:disabled { color: var(--apagado); }
 .g12-usado-muestra { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 2px var(--primario); vertical-align: -2px; }
 /* Consumos del Oracle agrupados (2026-12-14): la fila de cada grupo, su consumo contra el cupo del DD Lima */
 .g12-lista tr.g12-consumo-grupo td { background: var(--superficie-2); border-top: 1.5px solid var(--linea); }
+.g12-lista tr.g12-consumo-grupo { cursor: pointer; }
+.g12-lista tr.g12-consumo-grupo:hover td.g12-fija, .g12-lista tr.g12-consumo-grupo:hover td:nth-child(2) { background: color-mix(in srgb, var(--primario) 6%, var(--superficie-2)); }
+.g12-consumos { scroll-margin-top: 80px; }
+/* El grupo al que se llega desde el clic derecho de la plantilla: un destello */
+.g12-lista tr.g12-consumo-grupo.destello td { animation: g12-destello-grupo 1.8s ease-out; }
+@keyframes g12-destello-grupo { 0%, 35% { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--primario) 18%, transparent); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
+@media (prefers-reduced-motion: reduce) { .g12-lista tr.g12-consumo-grupo.destello td { animation: none; } }
 .g12-lista tr.g12-consumo-grupo td.tenue { font-size: 11.5px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g12-lista tr.g12-consumo-linea td:nth-child(2) { padding-left: 18px; }
 .g12-lista td.g12-cupo-dia-c { font-weight: 600; background: var(--superficie-2); }

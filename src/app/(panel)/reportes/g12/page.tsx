@@ -13,6 +13,7 @@ import { OracleProgreso, excelDe } from "@/componentes/g12/oracle";
 import { MonitoreoBanda } from "@/componentes/g12/monitoreo";
 import { Peticiones } from "@/componentes/g12/peticiones";
 import { Datos } from "@/componentes/g12/datos";
+import type { FocoConsumos } from "@/componentes/g12/consumo-fechas";
 import { ConfiguracionG12Vista } from "@/componentes/g12/configuracion";
 import { LeadTime } from "@/componentes/g12/lead-time";
 import { usePais } from "@/hooks/use-pais";
@@ -42,6 +43,8 @@ function G12({ pais }: { pais: Pais }) {
   const { sesion } = useSesion();
   const yo = sesion?.usuario.email;
   const [pestana, setPestana] = useState<Pestana>("plantilla");
+  // El clic derecho del DD Lima lleva a "Datos → Consumos del Oracle" con un grupo desplegado
+  const [focoConsumos, setFocoConsumos] = useState<FocoConsumos | null>(null);
   const [detalle, setDetalle] = useState<{ clave: ClaveG12; indice: number } | null>(null);
   const [sol, setSol] = useState<EstadoSol>({ tipo: "picking", buscar: "", filtros: filtrosVacios(), elegida: {} });
   const [recien, setRecien] = useState<Set<string>>(new Set());
@@ -133,7 +136,12 @@ function G12({ pais }: { pais: Pais }) {
   ];
 
   const cargando = new Set<string>(a?.cuadroActual ? [a.cuadroActual] : []);
-  const estadoPlantilla = (r: ReporteG12): EstadoPlantilla => ({ r, pais, cargando, recien, ocupado: !!a, onRecargar: (clave) => lanzar({ tipo: "tabla", claves: [clave] }), onFila: (clave, indice) => setDetalle({ clave, indice }) });
+  const estadoPlantilla = (r: ReporteG12): EstadoPlantilla => ({ r, pais, cargando, recien, ocupado: !!a, onRecargar: (clave) => lanzar({ tipo: "tabla", claves: [clave] }), onFila: (clave, indice) => setDetalle({ clave, indice }),
+    onConsumos: (grupos) => {
+      setFocoConsumos((f) => ({ grupos, n: (f?.n ?? 0) + 1 }));
+      setPestana("datos");
+    },
+  });
 
   return (
     <>
@@ -143,7 +151,14 @@ function G12({ pais }: { pais: Pais }) {
           <p>La plantilla del Excel G12, armada con lo que responde Ripley. La ve igual todo el equipo.</p>
         </div>
       </div>
-      <Pestanas pestanas={pestanas} valor={pestana} onCambio={setPestana} />
+      <Pestanas
+        pestanas={pestanas}
+        valor={pestana}
+        onCambio={(p) => {
+          setFocoConsumos(null);
+          setPestana(p);
+        }}
+      />
 
       {pestana !== "config" && <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} buscarLt={buscarLt} setBuscarLt={setBuscarLt} pais={pais} onLanzar={lanzar} irA={setPestana} />}
       <Progreso a={a} yo={yo} onCancelar={cancelar} />
@@ -190,7 +205,7 @@ function G12({ pais }: { pais: Pais }) {
         ))}
 
       {pestana === "peticiones" && <Peticiones pais={pais} estado={e} onReintentar={(claves) => lanzar({ tipo: "reintento", claves })} />}
-      {pestana === "datos" && <Datos pais={pais} r={r} />}
+      {pestana === "datos" && <Datos pais={pais} r={r} foco={focoConsumos} />}
       {pestana === "leadtime" && <LeadTime pais={pais} version={e?.version} buscar={buscarLt} irAConfig={() => setPestana("config")} />}
       {pestana === "config" && (
         <ConfiguracionG12Vista

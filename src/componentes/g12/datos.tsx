@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Desplegable } from "../controles";
 import { Icono } from "../icono";
@@ -9,7 +9,7 @@ import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, nf } from "@/lib/formato";
 import { componenteDe, cuadroG12, fechaG12, CLAVES_G12, tituloG12 } from "./plantilla";
 import { EtiquetasPedido, NOMBRE_TIPO_G12, textoPedido } from "./peticiones";
-import { nivelDe, normaSubFlujo, UMBRAL_ALTO } from "./consumo-fechas";
+import { GRUPOS_CONSUMO, nivelDe, normaSubFlujo, UMBRAL_ALTO, type FocoConsumos } from "./consumo-fechas";
 
 /*
  * Todo lo que trajo de Ripley cada cuadro: una fila por servicio que devolvió
@@ -27,10 +27,17 @@ const sumarDias = (iso: string, n: number) => {
 type Simulada = Extract<NonNullable<PeticionG12["datos"]>, { servicios: unknown }>;
 type Agendas = Extract<NonNullable<PeticionG12["datos"]>, unknown[]>;
 
-export function Datos({ pais, r }: { pais: Pais; r: ReporteG12 | undefined }) {
+export function Datos({ pais, r, foco }: { pais: Pais; r: ReporteG12 | undefined; foco?: FocoConsumos | null }) {
   const disponibles = CLAVES_G12.filter((c) => r?.cuadros.some((x) => x.clave === c));
-  const [elegido, setElegido] = useState<ClaveG12 | null>(null);
+  // Desde el clic derecho de la plantilla se llega con Despacho domicilio elegido y sin filtro
+  const [elegido, setElegido] = useState<ClaveG12 | null>(foco ? "dd_lima" : null);
   const [buscar, setBuscar] = useState("");
+  const [focoVisto, setFocoVisto] = useState(foco?.n);
+  if (foco && foco.n !== focoVisto) {
+    setFocoVisto(foco.n);
+    setElegido("dd_lima");
+    setBuscar("");
+  }
   const clave = elegido && disponibles.includes(elegido) ? elegido : (disponibles[0] ?? null);
   const guardado = r?.cuadros.find((c) => c.clave === clave);
 
@@ -316,7 +323,7 @@ export function Datos({ pais, r }: { pais: Pais; r: ReporteG12 | undefined }) {
         </section>
       )}
 
-      {clave === "dd_lima" && <ConsumosOracle r={r} dias={dias} q={q} />}
+      {clave === "dd_lima" && <ConsumosOracle r={r} dias={dias} q={q} foco={foco ?? null} />}
 
       {!cuadro.isLoading && !sims.length && !agendas.length && clave !== "dd_lima" && (
         <div className="aviso-linea">
@@ -354,21 +361,6 @@ const horaOracle = (t: string | null | undefined) => {
   return m ? `${m[3]}/${m[2]} ${m[4]}` : String(t ?? "");
 };
 
-/**
- * Los grupos de "Consumos del Oracle" (2026-12-14), en este orden: la paquetería
- * de los centralizados, la periferia (las dos zonas), el Big Ticket Lima (sus
- * sucursales), el Same Day y el EX (90 min). Cada uno junta las filas del DD Lima
- * cuyo nombre encaja y compara lo que suman sus sub-flujos con su cupo de cada
- * fecha. Una fila que no encaja va en un grupo suyo, después; un sub-flujo sin
- * fila, en "Sin fila del G12", sin cupo.
- */
-const GRUPOS_CONSUMO: { nombre: string; patron: RegExp }[] = [
-  { nombre: "PQT", patron: /centralizado/i },
-  { nombre: "PQT Periferia", patron: /periferia/i },
-  { nombre: "BT Lima", patron: /big\s*ticket/i },
-  { nombre: "Same Day", patron: /same\s*day|^sd_/i },
-  { nombre: "EX", patron: /90\s*min|ex_tiendas/i },
-];
 const SIN_FILA = "Sin fila del G12";
 
 interface LineaConsumo {
@@ -430,7 +422,27 @@ function CeldaCupo({ unidades, cupo, usado }: { unidades: number | null; cupo: n
 }
 
 /** Despacho domicilio: los consumos del Oracle por grupo, zona, sub-flujo y día, contra el cupo del DD Lima; resaltado, el día que usa cada fila */
-function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: string }) {
+function ConsumosOracle({ r, dias, q, foco }: { r: ReporteG12; dias: string[]; q: string; foco: FocoConsumos | null }) {
+  // Plegados al entrar (2026-12-14): se ve la fila de cada grupo contra su cupo; sus sub-flujos, al desplegarlo
+  const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(foco?.grupos ?? []));
+  const [focoVisto, setFocoVisto] = useState(foco?.n);
+  if (foco && foco.n !== focoVisto) {
+    setFocoVisto(foco.n);
+    setAbiertos((a) => new Set([...a, ...foco.grupos]));
+  }
+  // Se baja hasta el grupo pedido (o la tabla, si no hay) y se resalta un momento
+  const seccion = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!foco) return;
+    const t = setTimeout(() => {
+      const fila = foco.grupos.length ? seccion.current?.querySelector<HTMLElement>(`tr[data-grupo="${CSS.escape(foco.grupos[0])}"]`) : null;
+      (fila ?? seccion.current)?.scrollIntoView({ behavior: "smooth", block: fila ? "center" : "start" });
+      const marcadas = foco.grupos.flatMap((g) => [...(seccion.current?.querySelectorAll<HTMLElement>(`tr[data-grupo="${CSS.escape(g)}"]`) ?? [])]);
+      marcadas.forEach((m) => m.classList.add("destello"));
+      setTimeout(() => marcadas.forEach((m) => m.classList.remove("destello")), 1800);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [foco]);
   const o = r.oracle;
   if (!o)
     return (
@@ -452,6 +464,16 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
   const grupos = todos
     .map((g) => ({ ...g, visibles: g.lineas.filter((l) => !q || `${g.nombre} ${l.zona} ${l.subFlujo}`.toLowerCase().includes(q)) }))
     .filter((g) => !q || g.visibles.length);
+  // Buscando, todo desplegado: lo que encaja tiene que verse
+  const abierto = (g: string) => !!q || abiertos.has(g);
+  const todosAbiertos = grupos.every((g) => abierto(g.nombre));
+  const alternar = (g: string) =>
+    setAbiertos((a) => {
+      const b = new Set(a);
+      if (b.has(g)) b.delete(g);
+      else b.add(g);
+      return b;
+    });
   const filas = grupos.flatMap((g) => g.visibles);
   const sumaDia = (lineas: LineaConsumo[], d: string) => (lineas.some((l) => l.porDia.has(d)) ? lineas.reduce((t, l) => t + (l.porDia.get(d) ?? 0), 0) : null);
   const cupoDia = (fs: FilaG12[], d: string) => {
@@ -462,10 +484,15 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
   const todasLasLineas = todos.flatMap((g) => g.lineas);
   const maximo = Math.max(1, ...filas.flatMap((l) => [...l.porDia.values()]));
   return (
-    <section className="bloque g12-tarjeta g12-naranja">
+    <section ref={seccion} className="bloque g12-tarjeta g12-naranja g12-consumos">
       <div className="dias-cab">
         <h3>
           Consumos del Oracle <span className="etiqueta neutra">{filas.length}</span>
+          {!q && grupos.length > 0 && (
+            <button type="button" className="btn chico fantasma" style={{ marginLeft: 8 }} onClick={() => setAbiertos(todosAbiertos ? new Set() : new Set(grupos.map((g) => g.nombre)))}>
+              {todosAbiertos ? "Plegar todo" : "Desplegar todo"}
+            </button>
+          )}
         </h3>
         <span className="tenue" style={{ fontSize: 12.5 }}>
           {o.consultadoEn ? (
@@ -497,9 +524,17 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
               <>
                 {grupos.map((g) => (
                   <Fragment key={g.nombre}>
-                    <tr className="g12-consumo-grupo">
+                    <tr
+                      data-grupo={g.nombre}
+                      className={`g12-consumo-grupo${abierto(g.nombre) ? " abierto" : ""}`}
+                      onClick={() => !q && alternar(g.nombre)}
+                      aria-expanded={abierto(g.nombre)}
+                      title={q ? undefined : abierto(g.nombre) ? "Plegar sus sub-flujos" : `Ver sus ${g.lineas.length} sub-flujo(s)`}
+                    >
                       <td className="g12-fija">
+                        <Icono nombre="abajo" estilo={{ width: 13, height: 13, marginRight: 6, verticalAlign: -2, transform: abierto(g.nombre) ? "none" : "rotate(-90deg)", transition: "transform .15s" }} />
                         <b>{g.nombre}</b>
+                        {!abierto(g.nombre) && g.lineas.length > 0 && <span className="tenue"> · {g.lineas.length}</span>}
                       </td>
                       <td className="tenue" title={g.filas.length ? `Su cupo: el de ${g.filas.map((f) => f.nombre).join(" + ")}` : undefined}>
                         {g.filas.some((f) => f.cuposPorFecha) ? `Cupo: ${g.filas.map((f) => f.nombre).join(" + ")}` : g.nombre === SIN_FILA ? "Ninguna fila del DD Lima lo suma" : "Sin cupo a mano para este grupo"}
@@ -508,7 +543,7 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
                         <CeldaCupo key={d} unidades={sumaDia(g.lineas, d)} cupo={cupoDia(g.filas, d)} usado={g.filas.some((f) => f.fecha === d)} />
                       ))}
                     </tr>
-                    {g.visibles.map((l) => {
+                    {(abierto(g.nombre) ? g.visibles : []).map((l) => {
                       const suya = usada.get(normaSubFlujo(l.subFlujo));
                       return (
                         <tr key={`${l.zona}|${l.subFlujo}`} className="g12-consumo-linea">

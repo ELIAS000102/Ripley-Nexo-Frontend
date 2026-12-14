@@ -8,6 +8,39 @@ import type { FilaG12, ReporteG12 } from "@/lib/api/rutas";
  * sigue mirando solo la fecha de la simulación.
  */
 
+/**
+ * Los grupos de "Consumos del Oracle" (2026-12-14), en este orden: la paquetería
+ * de los centralizados, la periferia (las dos zonas), el Big Ticket Lima (sus
+ * sucursales), el Same Day y el EX (90 min). Cada uno junta las filas del DD Lima
+ * cuyo nombre encaja y compara lo que suman sus sub-flujos con su cupo de cada
+ * fecha. Una fila que no encaja va en un grupo suyo, después; un sub-flujo sin
+ * fila, en "Sin fila del G12", sin cupo.
+ */
+export const GRUPOS_CONSUMO: { nombre: string; patron: RegExp }[] = [
+  { nombre: "PQT", patron: /centralizado/i },
+  { nombre: "PQT Periferia", patron: /periferia/i },
+  { nombre: "BT Lima", patron: /big\s*ticket/i },
+  { nombre: "Same Day", patron: /same\s*day|^sd_/i },
+  { nombre: "EX", patron: /90\s*min|ex_tiendas/i },
+];
+/**
+ * Los grupos de una fila del DD Lima: "Big Ticket Lima" → BT Lima, "SAME DAY" →
+ * Same Day, "90 MIN" → EX. La de total de la paquetería ("Paquetería Lima
+ * Total") suma los centralizados y la periferia: sus dos grupos. Ninguno si no
+ * encaja (una cabecera, el TOTAL del cuadro).
+ */
+export function gruposConsumoDe(nombre: string): string[] {
+  const g = GRUPOS_CONSUMO.find((x) => x.patron.test(nombre));
+  if (g) return [g.nombre];
+  return /paqueter[ií]a/i.test(nombre) ? ["PQT", "PQT Periferia"] : [];
+}
+
+/** Ir a "Consumos del Oracle" desde la plantilla (clic derecho): qué grupos desplegar. `n` cambia en cada ida */
+export interface FocoConsumos {
+  grupos: string[];
+  n: number;
+}
+
 /** Desde este % una fecha se marca: «llegando a su capacidad» */
 export const UMBRAL_ALTO = 90;
 

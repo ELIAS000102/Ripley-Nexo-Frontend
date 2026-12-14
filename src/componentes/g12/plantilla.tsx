@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icono } from "../icono";
+import { Flotante, navegarConFlechas } from "../flotante";
 import { BotonImagen } from "../boton-imagen";
 import { TrazaEntrega } from "./traza";
 import type { ClaveG12, ComponenteG12, FilaG12, ReporteG12, SimulacionG12, TotalG12 } from "@/lib/api/rutas";
 import { fechaHora, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
-import { diasDeFila, fechaCorta, fechasEnRiesgo, nivelMayor, textoRiesgo, UMBRAL_ALTO } from "./consumo-fechas";
+import { diasDeFila, fechaCorta, fechasEnRiesgo, gruposConsumoDe, nivelMayor, textoRiesgo, UMBRAL_ALTO } from "./consumo-fechas";
 
 const UMBRAL_ALTO_TXT = `${UMBRAL_ALTO} %`;
 
@@ -243,6 +244,8 @@ export interface EstadoPlantilla {
   ocupado: boolean;
   onRecargar: (clave: ClaveG12) => void;
   onFila: (clave: ClaveG12, indice: number) => void;
+  /** Clic derecho en el DD Lima (o el BT Lima de "Por CD"): ir a "Consumos del Oracle" con esos grupos desplegados */
+  onConsumos?: (grupos: string[]) => void;
 }
 
 /**
@@ -275,6 +278,53 @@ export function totalDelCuadro(r: ReporteG12, clave: ClaveG12, parte?: ParteCuad
   return parte ? totalDeFilas(comp.filas.filter((f) => parte.filtro(f.nombre, f))) : comp.total;
 }
 
+/**
+ * El menú del clic derecho en el DD Lima (2026-12-14): lleva a "Consumos del
+ * Oracle" con desplegado el consumo de la fila donde se hizo clic, sea cual
+ * sea (PQT, periferia, BT, Same Day, EX; el total de la paquetería, sus dos);
+ * fuera de una fila, la tabla entera. En "Por CD", siempre el de la parte (el
+ * BT Lima). Sin `ir`, el clic derecho es el del navegador.
+ */
+function useMenuConsumos(ir: ((grupos: string[]) => void) | undefined, gruposDeParte: string[] | null) {
+  const ancla = useRef<HTMLElement | null>(null);
+  // null: cerrado
+  const [grupos, setGrupos] = useState<string[] | null>(null);
+  const cerrar = useCallback(() => setGrupos(null), []);
+  const abrir = ir
+    ? (ev: React.MouseEvent<HTMLElement>) => {
+        ev.preventDefault();
+        const tr = (ev.target as HTMLElement).closest("tr");
+        ancla.current = tr ?? ev.currentTarget;
+        const nombre = tr?.querySelector(".g12-nombre")?.getAttribute("title") ?? "";
+        setGrupos(gruposDeParte ?? gruposConsumoDe(nombre));
+      }
+    : undefined;
+  const que = grupos?.join(" y ") ?? "";
+  const vista = ir ? (
+    <Flotante abierto={grupos !== null} onCerrar={cerrar} ancla={ancla} clase="panel-menu" ancho={290}>
+      <div role="menu" className="menu-flotante" onKeyDown={(ev) => navegarConFlechas(ev, ".item")}>
+        <button
+          type="button"
+          role="menuitem"
+          className="item"
+          onClick={() => {
+            const g = grupos ?? [];
+            cerrar();
+            ir(g);
+          }}
+        >
+          <Icono nombre="tabla" />
+          <span>
+            <b>{que ? `Ver consumos de ${que}` : "Ver consumos del Oracle"}</b>
+            <small>{que ? "En «Datos → Consumos del Oracle», por fecha y contra su cupo" : "En «Datos», por flujo y por fecha"}</small>
+          </span>
+        </button>
+      </div>
+    </Flotante>
+  ) : null;
+  return { abrir, vista };
+}
+
 export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: EstadoPlantilla; parte?: ParteCuadro; sinFecha?: string }) {
   const base = cuadroG12(clave)!;
   const color = base.color;
@@ -290,6 +340,8 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
   const vigilados = monitor ? nivelesVigilados(e.r) : null;
   // DD Lima: la esquina de las fechas más adelante que ya se llenan; en "Por CD" (BT Lima por sucursal), en su TOTAL
   const conCupos = clave === "dd_lima";
+  const gruposDeParte = parte && comp ? gruposConsumoDe(comp.filas.find((f) => !f.esTotal && parte.filtro(f.nombre, f))?.nombre ?? "") : null;
+  const menuConsumos = useMenuConsumos(conCupos ? e.onConsumos : undefined, gruposDeParte);
   const vigia = monitor?.vigilando ? (
     <span className={`g12-vigia ${monitor.nivel}`} title="El monitoreo de capacidad está midiendo esta tabla: mira la banda de arriba">
       <i aria-hidden="true" />
@@ -375,7 +427,7 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
   }
 
   return (
-    <div className={`g12-caja g12-${color}${cargando ? " g12-cargando" : ""}${e.recien.has(clave) ? " g12-listo" : ""}`} data-clave={marca} aria-busy={cargando}>
+    <div className={`g12-caja g12-${color}${cargando ? " g12-cargando" : ""}${e.recien.has(clave) ? " g12-listo" : ""}`} data-clave={marca} aria-busy={cargando} onContextMenu={menuConsumos.abrir}>
       <AccionesTabla clave={clave} e={e} marca={marca} titulo={parte?.cambios?.titulo} />
       <table className="g12-tabla">
         <Colgroup cols={cuadro.cols} />
@@ -393,6 +445,7 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
         </thead>
         <tbody>{cuerpo}</tbody>
       </table>
+      {menuConsumos.vista}
     </div>
   );
 }
