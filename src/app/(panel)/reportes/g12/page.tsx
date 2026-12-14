@@ -9,7 +9,7 @@ import { useNotificar } from "@/componentes/notas";
 import { CLAVES_G12, DetalleFila, nombrePngG12, Plantilla, plantillaComoPng, tituloG12, fechaG12, type EstadoPlantilla } from "@/componentes/g12/plantilla";
 import { PorCd } from "@/componentes/g12/por-cd";
 import { filasCuadro, filtrosVacios, NOMBRE_TIPO_SOL, solicitudComoPng, Solicitudes, type EstadoSol } from "@/componentes/g12/solicitudes";
-import { OracleProgreso, excelDe } from "@/componentes/g12/oracle";
+import { AvisoExcelViejo, OracleProgreso, excelDe } from "@/componentes/g12/oracle";
 import { MonitoreoBanda } from "@/componentes/g12/monitoreo";
 import { Peticiones } from "@/componentes/g12/peticiones";
 import { Datos } from "@/componentes/g12/datos";
@@ -164,6 +164,7 @@ function G12({ pais }: { pais: Pais }) {
 
       {pestana !== "config" && <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} buscarLt={buscarLt} setBuscarLt={setBuscarLt} pais={pais} onLanzar={lanzar} irA={setPestana} />}
       <Progreso a={a} yo={yo} onCancelar={cancelar} />
+      <AvisoExcelViejo oracle={e?.oracle} pais={pais} />
       {(pestana === "plantilla" || pestana === "porcd" || pestana === "config") && <OracleProgreso oracle={e?.oracle} yo={yo} />}
 
       {(estado.isError || reporte.isError) && (

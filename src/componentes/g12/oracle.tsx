@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
 import { usePreguntar } from "../preguntar";
 import { ApiError } from "@/lib/api/cliente";
-import { g12, type EstadoG12 } from "@/lib/api/rutas";
+import { g12, type EstadoG12, type MiExcelG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, hora, nf } from "@/lib/formato";
 import { fechaG12 } from "./plantilla";
@@ -23,6 +23,87 @@ const hace = (iso: string) => Date.now() - new Date(iso).getTime();
 /** Un Excel que preguntó hace menos de 3 min está abierto */
 export const excelVivo = (vistoEn: string | null) => !!vistoEn && hace(vistoEn) < 3 * 60_000;
 export const excelDe = (email: string | null, yo?: string) => (!email ? "un Excel de carga" : email === yo ? "tu Excel" : `el Excel de ${email}`);
+/**
+ * Desde cuándo vale la plantilla del Excel de carga (2026-12-14, commit f964504 del backend): sin
+ * internet ya no acumula avisos que bloquean el libro. Uno descargado antes (o con clave a mano, que
+ * no dice de cuándo es el Excel) tiene las consultas viejas: hay que descargarlo otra vez. Al cambiar
+ * otra vez la plantilla, se sube esta fecha.
+ */
+export const EXCEL_CARGA_VIGENTE_DESDE = "2026-12-14T19:45:00Z";
+export const excelViejo = (mi: MiExcelG12 | undefined) =>
+  !!mi?.tieneClave && (mi.origen !== "descarga" || !mi.creadaEn || new Date(mi.creadaEn).getTime() < new Date(EXCEL_CARGA_VIGENTE_DESDE).getTime());
+
+/** Descargar el Excel de carga de quien mira: si ya tiene uno, pregunta antes de reemplazarlo */
+function useDescargarExcel(pais: Pais) {
+  const notificar = useNotificar();
+  const preguntar = usePreguntar();
+  const cliente = useQueryClient();
+  const [trabajando, setTrabajando] = useState(false);
+  const descargar = async (reemplazar = false): Promise<void> => {
+    setTrabajando(true);
+    try {
+      await g12.excelOracle(pais, reemplazar);
+      notificar("Excel de carga descargado", "Ábrelo en una PC con la red de Ripley y pulsa «Habilitar contenido»: desde ahí sube solo. Cierra el anterior.");
+      cliente.invalidateQueries({ queryKey: ["g12-estado", pais] });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setTrabajando(false);
+        if (await preguntar("Descargar otra vez tu Excel de carga", [e.message, "Ábrelo en una PC con la red de Ripley y cierra el anterior: solo sube el último que descargues."], { si: "Descargar el nuevo", peligro: true })) return descargar(true);
+        return;
+      }
+      notificar("No se pudo descargar", (e as Error).message, "mal");
+    } finally {
+      setTrabajando(false);
+    }
+  };
+  return { descargar, trabajando };
+}
+
+/** «Ahora no» del aviso de Excel viejo: hasta mañana, por persona y país */
+const claveAhoraNo = (pais: Pais) => `ripley-track:excel-carga-viejo:${pais}`;
+const hoyLocal = () => new Date().toLocaleDateString("en-CA");
+
+/**
+ * El aviso de toda la página G12 para quien tiene un Excel de carga con las consultas de antes:
+ * que lo descargue otra vez (sin internet, el viejo se llena de avisos y deja de cargar).
+ */
+export function AvisoExcelViejo({ oracle, pais }: { oracle: Oracle | undefined; pais: Pais }) {
+  const { descargar, trabajando } = useDescargarExcel(pais);
+  const [oculto, setOculto] = useState(true);
+  useEffect(() => {
+    // localStorage solo existe en el navegador: se lee al montar
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOculto(localStorage.getItem(claveAhoraNo(pais)) === hoyLocal());
+  }, [pais]);
+  const mi = oracle?.miExcel;
+  if (oculto || !excelViejo(mi)) return null;
+  const quedan = (mi!.descargasMaximas ?? 3) - (mi!.descargasHoy ?? 0);
+  return (
+    <div className="aviso-linea alerta g12-excel-viejo" role="status">
+      <Icono nombre="bajar" estilo={{ width: 16, flex: "none" }} />
+      <span>
+        <b>Vuelve a descargar tu Excel de carga del Oracle.</b> Hay una versión nueva: sin internet ya no se llena de errores ni bloquea la carga. El que tienes {mi!.origen === "descarga" && mi!.creadaEn ? `(descargado el ${fechaHora(new Date(mi!.creadaEn))}) ` : ""}
+        sigue con la versión anterior; al descargar el nuevo, el anterior deja de subir.
+      </span>
+      <span className="g12-excel-viejo-acciones">
+        <button className="btn secundario chico" disabled={trabajando || quedan <= 0} onClick={() => descargar(false)} title={quedan <= 0 ? "Ya usaste las descargas de hoy" : undefined}>
+          {trabajando ? <span className="giro-chico" /> : <Icono nombre="bajar" />}
+          Descargar el nuevo
+        </button>
+        <button
+          className="btn fantasma chico"
+          onClick={() => {
+            localStorage.setItem(claveAhoraNo(pais), hoyLocal());
+            setOculto(true);
+          }}
+        >
+          Ahora no
+        </button>
+      </span>
+    </div>
+  );
+}
+
 const haceTexto = (iso: string) => {
   const s = Math.max(0, Math.round(hace(iso) / 1000));
   return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : `el ${fechaHora(new Date(iso))}`;
@@ -91,29 +172,11 @@ export function OracleConexion({ oracle, yo, pais }: { oracle: Oracle | undefine
   const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
-  const [trabajando, setTrabajando] = useState(false);
+  const { descargar: descargarExcel, trabajando } = useDescargarExcel(pais);
   const [clave, setClave] = useState<string | null>(null);
   const mi = oracle?.miExcel;
   const conectados = oracle?.conectados ?? [];
   const quedan = mi ? (mi.descargasMaximas ?? 3) - (mi.descargasHoy ?? 0) : 0;
-
-  const descargarExcel = async (reemplazar = false): Promise<void> => {
-    setTrabajando(true);
-    try {
-      await g12.excelOracle(pais, reemplazar);
-      notificar("Excel de carga descargado", "Ábrelo en una PC con la red de Ripley y pulsa «Habilitar contenido»: desde ahí sube solo.");
-      cliente.invalidateQueries({ queryKey: ["g12-estado", pais] });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setTrabajando(false);
-        if (await preguntar("Descargar otra vez tu Excel de carga", [e.message, "Ábrelo en una PC con la red de Ripley y cierra el anterior: solo sube el último que descargues."], { si: "Descargar el nuevo", peligro: true })) return descargarExcel(true);
-        return;
-      }
-      notificar("No se pudo descargar", (e as Error).message, "mal");
-    } finally {
-      setTrabajando(false);
-    }
-  };
 
   const crearClave = async () => {
     const tiene = mi?.tieneClave;
@@ -183,6 +246,11 @@ export function OracleConexion({ oracle, yo, pais }: { oracle: Oracle | undefine
       </div>
       <div className="g12-conexion-linea">{linea}</div>
       {sub && <div className="g12-conexion-sub">{sub}</div>}
+      {excelViejo(mi) && (
+        <div className="g12-conexion-sub g12-excel-viejo-linea">
+          <b>Tu Excel es de una versión anterior:</b> descárgalo otra vez (sin internet, el viejo se llena de errores y bloquea la carga).
+        </div>
+      )}
       <div className="g12-conexion-acciones">
         <button className="btn secundario chico" disabled={!mi || quedan <= 0 || trabajando} onClick={() => descargarExcel(false)} title="Tu Excel de carga, con una clave nueva dentro: el que tuvieras antes deja de subir">
           {trabajando ? <span className="giro-chico" /> : <Icono nombre="bajar" />}

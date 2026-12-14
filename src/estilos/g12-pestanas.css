@@ -312,3 +312,11 @@ html[data-tema="oscuro"] .g12-lt-tabla > thead > tr > th { background: #2a3246; 
 .g12-cupo-dia.pasado .g12-input { background: var(--superficie-2); }
 .g12-cupo-volver { position: absolute; top: -6px; right: -4px; width: 16px; height: 16px; border-radius: 50%; font-size: 11px; line-height: 16px; text-align: center; color: #1a1300; background: #e0a100; box-shadow: 0 0 0 2px var(--superficie); }
 .g12-cupo-volver:hover { background: #ffc107; }
+
+/* Aviso de Excel de carga viejo (2026-12-14): en toda la página G12, con su botón a la derecha */
+.g12-excel-viejo { align-items: center; }
+.g12-excel-viejo > span:first-of-type { flex: 1; color: var(--tinta-2); }
+.g12-excel-viejo b { color: var(--alerta); font-weight: 600; }
+.g12-excel-viejo-acciones { display: flex; gap: 6px; flex: none; }
+.g12-excel-viejo-linea { color: var(--alerta); }
+.g12-excel-viejo-linea b { font-weight: 600; }
