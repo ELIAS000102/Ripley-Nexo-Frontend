@@ -112,6 +112,19 @@ html[data-tema="oscuro"] .btn.peligro:disabled { color: var(--apagado); }
 .g12-lista td.g12-calor.cerrado { color: var(--tenue); background: repeating-linear-gradient(135deg, var(--superficie-2) 0 4px, var(--superficie) 4px 8px); }
 .g12-lista td.g12-calor.usado { box-shadow: inset 0 0 0 2px var(--primario); font-weight: 600; }
 .g12-usado-muestra { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 2px var(--primario); vertical-align: -2px; }
+/* Consumos del Oracle agrupados (2026-12-14): la fila de cada grupo, su consumo contra el cupo del DD Lima */
+.g12-lista tr.g12-consumo-grupo td { background: var(--superficie-2); border-top: 1.5px solid var(--linea); }
+.g12-lista tr.g12-consumo-grupo td.tenue { font-size: 11.5px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g12-lista tr.g12-consumo-linea td:nth-child(2) { padding-left: 18px; }
+.g12-lista td.g12-cupo-dia-c { font-weight: 600; background: var(--superficie-2); }
+.g12-lista td.g12-cupo-dia-c small { font-weight: 400; }
+.g12-lista td.g12-cupo-dia-c.vacio { color: var(--tenue); font-weight: 400; }
+.g12-lista td.g12-cupo-dia-c.alto { background: color-mix(in srgb, var(--alerta) 22%, var(--superficie)); }
+.g12-lista td.g12-cupo-dia-c.lleno { background: color-mix(in srgb, var(--mal) 16%, var(--superficie)); color: var(--mal); }
+.g12-lista td.g12-cupo-dia-c.lleno small { color: var(--mal); }
+.g12-cupo-muestra { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; }
+.g12-cupo-muestra.alto { background: color-mix(in srgb, var(--alerta) 40%, var(--superficie)); }
+.g12-cupo-muestra.lleno { background: color-mix(in srgb, var(--mal) 32%, var(--superficie)); }
 
 /* ───────── Configuración ───────── */
 .g12-c-titulo { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 10px; font-size: 15px; font-weight: 600; }

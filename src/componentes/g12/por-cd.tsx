@@ -70,6 +70,8 @@ function porSucursal(f: FilaG12): FilaG12[] | null {
     : `Su capacidad es su parte de las ${capacidad.toLocaleString("es-PE")} de ${f.nombre}, repartidas entre las ${conConsumo} sucursal(es) con consumo según lo que llevan.`;
   return f.desgloseOracle.map((d, i) => ({
     ...f,
+    // El cupo por fecha es del BT entero: su marca va en el TOTAL, no en cada sucursal
+    cuposPorFecha: undefined,
     nombre: etiquetaSucursal(d.subFlujo),
     unidades: d.unidades,
     capacidad: sinReparto ? null : partes[i],

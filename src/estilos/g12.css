@@ -446,4 +446,19 @@ html[data-tema="oscuro"] .g12-mon-tabla tr.lleno .g12-mon-nivel { color: #1a0d0e
 .g12-vigia-fila.lleno { background: var(--mal); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mal) 30%, transparent); animation: g12-latido 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .g12-vigia i, .g12-vigia-fila.lleno { animation: none; } }
 
+/* DD Lima (2026-12-14): otra fecha, después de la de la fila, que ya llega a su cupo. Una esquina en el nombre,
+   como la nota de una celda de Excel: no mueve nada ni sale en las imágenes; el detalle, en su título y al abrir la fila */
+.g12-tabla td.g12-nombre, .g12-tabla tr.g12-total td:first-child { position: relative; }
+.g12-futuro { position: absolute; top: 0; right: 0; width: 11px; height: 11px; background: var(--alerta); clip-path: polygon(0 0, 100% 0, 100% 100%); cursor: help; }
+.g12-futuro.lleno { background: var(--mal); }
+.g12-d-fechas { width: 100%; font-size: 12.5px; }
+.g12-d-fechas th, .g12-d-fechas td { text-align: right; padding: 4px 8px; }
+/* En el cajón no hay desplazamiento propio: la cabecera no se queda fija */
+.g12-d-fechas th { position: static; }
+.g12-d-fechas th:first-child, .g12-d-fechas td:first-child { text-align: left; }
+.g12-d-fechas td .etiqueta { margin-left: 6px; font-size: 10.5px; }
+.g12-d-fechas tr.suya td { box-shadow: inset 0 2px 0 -1px var(--primario), inset 0 -2px 0 -1px var(--primario); font-weight: 600; }
+.g12-d-fechas tr.alto td { background: color-mix(in srgb, var(--alerta) 16%, var(--superficie)); }
+.g12-d-fechas tr.lleno td { background: color-mix(in srgb, var(--mal) 12%, var(--superficie)); color: var(--mal); font-weight: 600; }
+
 /* "Por CD" usa las cuatro columnas de la plantilla (y sus dos y una) */

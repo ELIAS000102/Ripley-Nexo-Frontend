@@ -399,6 +399,8 @@ export interface FilaG12 {
   subFlujosOracle?: string[];
   /** DD Lima: las unidades de cada SUB_FLUJO en la fecha de la fila; en el Big Ticket Lima, sus seis sucursales (2026-12-11) */
   desgloseOracle?: { subFlujo: string; unidades: number }[];
+  /** DD Lima, filas de cupo a mano (2026-12-14): el cupo de cada día desde hoy (14 días), con sus ajustes por fecha */
+  cuposPorFecha?: Record<string, number>;
   capacidad: number | null;
   porcentaje: number | null;
   estado: EstadoFilaG12;

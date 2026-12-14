@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Desplegable } from "../controles";
 import { Icono } from "../icono";
-import { g12, type ClaveG12, type PeticionG12, type ReporteG12 } from "@/lib/api/rutas";
+import { g12, type ClaveG12, type FilaG12, type PeticionG12, type ReporteG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, nf } from "@/lib/formato";
 import { componenteDe, cuadroG12, fechaG12, CLAVES_G12, tituloG12 } from "./plantilla";
 import { EtiquetasPedido, NOMBRE_TIPO_G12, textoPedido } from "./peticiones";
+import { nivelDe, normaSubFlujo, UMBRAL_ALTO } from "./consumo-fechas";
 
 /*
  * Todo lo que trajo de Ripley cada cuadro: una fila por servicio que devolvió
@@ -353,7 +354,82 @@ const horaOracle = (t: string | null | undefined) => {
   return m ? `${m[3]}/${m[2]} ${m[4]}` : String(t ?? "");
 };
 
-/** Despacho domicilio: los consumos del Oracle por zona y sub-flujo y día; resaltado, el día que usa cada fila */
+/**
+ * Los grupos de "Consumos del Oracle" (2026-12-14), en este orden: la paquetería
+ * de los centralizados, la periferia (las dos zonas), el Big Ticket Lima (sus
+ * sucursales), el Same Day y el EX (90 min). Cada uno junta las filas del DD Lima
+ * cuyo nombre encaja y compara lo que suman sus sub-flujos con su cupo de cada
+ * fecha. Una fila que no encaja va en un grupo suyo, después; un sub-flujo sin
+ * fila, en "Sin fila del G12", sin cupo.
+ */
+const GRUPOS_CONSUMO: { nombre: string; patron: RegExp }[] = [
+  { nombre: "PQT", patron: /centralizado/i },
+  { nombre: "PQT Periferia", patron: /periferia/i },
+  { nombre: "BT Lima", patron: /big\s*ticket/i },
+  { nombre: "Same Day", patron: /same\s*day|^sd_/i },
+  { nombre: "EX", patron: /90\s*min|ex_tiendas/i },
+];
+const SIN_FILA = "Sin fila del G12";
+
+interface LineaConsumo {
+  zona: string;
+  subFlujo: string;
+  porDia: Map<string, number>;
+}
+interface GrupoConsumo {
+  nombre: string;
+  filas: FilaG12[];
+  lineas: LineaConsumo[];
+}
+
+function gruposDeConsumo(r: ReporteG12): GrupoConsumo[] {
+  const filas = (componenteDe(r, "dd_lima")?.filas ?? []).filter((f) => !f.esTotal);
+  const grupos: GrupoConsumo[] = GRUPOS_CONSUMO.map((g) => ({ nombre: g.nombre, filas: [], lineas: [] }));
+  const grupoDeFila = new Map<FilaG12, GrupoConsumo>();
+  for (const f of filas) {
+    const k = GRUPOS_CONSUMO.findIndex((g) => g.patron.test(f.nombre));
+    let g = k >= 0 ? grupos[k] : grupos.find((x) => x.nombre === f.nombre);
+    if (!g) grupos.push((g = { nombre: f.nombre, filas: [], lineas: [] }));
+    g.filas.push(f);
+    grupoDeFila.set(f, g);
+  }
+  // Cada sub-flujo, al grupo de la fila que lo suma; si ninguna, por su nombre o su zona
+  const deSubFlujo = new Map<string, GrupoConsumo>();
+  for (const f of filas) for (const sf of f.subFlujosOracle ?? []) if (!deSubFlujo.has(normaSubFlujo(sf))) deSubFlujo.set(normaSubFlujo(sf), grupoDeFila.get(f)!);
+  const lineas = new Map<string, LineaConsumo>();
+  for (const c of r.consumos ?? []) {
+    const k = `${c.zona ?? ""}|${c.subFlujo}`;
+    if (!lineas.has(k)) lineas.set(k, { zona: c.zona ?? "", subFlujo: c.subFlujo, porDia: new Map() });
+    const l = lineas.get(k)!;
+    l.porDia.set(c.fecha, (l.porDia.get(c.fecha) ?? 0) + Number(c.unidades || 0));
+  }
+  const sinFila: GrupoConsumo = { nombre: SIN_FILA, filas: [], lineas: [] };
+  for (const l of lineas.values()) {
+    const porNombre = GRUPOS_CONSUMO.findIndex((g) => g.patron.test(l.subFlujo) || g.patron.test(l.zona));
+    (deSubFlujo.get(normaSubFlujo(l.subFlujo)) ?? (porNombre >= 0 ? grupos[porNombre] : sinFila)).lineas.push(l);
+  }
+  for (const g of [...grupos, sinFila]) g.lineas.sort((a, b) => a.subFlujo.localeCompare(b.subFlujo, "es", { numeric: true }) || a.zona.localeCompare(b.zona));
+  return [...grupos, sinFila].filter((g) => g.lineas.length || g.filas.some((f) => f.cuposPorFecha));
+}
+
+/**
+ * La celda de un grupo o del total: consumo, y debajo su % y su cupo; el color,
+ * según lo lleno. Sin consumo ese día, "—" y solo el cupo (menos números que leer).
+ */
+function CeldaCupo({ unidades, cupo, usado }: { unidades: number | null; cupo: number | null; usado: boolean }) {
+  const { porcentaje, nivel } = nivelDe(unidades ?? 0, cupo);
+  const sinConsumo = !unidades;
+  const titulo = cupo === null ? undefined : `${nf(unidades ?? 0)} de ${nf(cupo)}${porcentaje === null ? (nivel === "lleno" ? ": sin cupo ese día" : "") : ` (${porcentaje} %)`}`;
+  const debajo = cupo === null ? null : nivel === "lleno" && porcentaje === null ? "sin cupo" : sinConsumo || porcentaje === null ? `de ${nf(cupo)}` : `${porcentaje}% de ${nf(cupo)}`;
+  return (
+    <td className={`g12-calor g12-cupo-dia-c ${nivel}${sinConsumo ? " vacio" : ""}${usado ? " usado" : ""}`} title={usado ? `${titulo ?? ""}${titulo ? " · " : ""}Lo usa una fila del G12: es su fecha` : titulo}>
+      {sinConsumo ? "—" : nf(unidades!)}
+      {debajo && <small>{debajo}</small>}
+    </td>
+  );
+}
+
+/** Despacho domicilio: los consumos del Oracle por grupo, zona, sub-flujo y día, contra el cupo del DD Lima; resaltado, el día que usa cada fila */
 function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: string }) {
   const o = r.oracle;
   if (!o)
@@ -367,22 +443,24 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
         </p>
       </section>
     );
-  const norma = (t: string) => String(t ?? "").normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
   const usada = new Map<string, string>();
   for (const f of componenteDe(r, "dd_lima")?.filas ?? []) {
     if (f.esTotal || !f.fecha) continue;
-    for (const s of f.subFlujosOracle ?? [f.nombre]) usada.set(norma(s), f.fecha);
+    for (const s of f.subFlujosOracle ?? [f.nombre]) usada.set(normaSubFlujo(s), f.fecha);
   }
-  const grupos = new Map<string, { zona: string; subFlujo: string; porDia: Map<string, number> }>();
-  for (const c of r.consumos ?? []) {
-    const k = `${c.zona ?? ""}|${c.subFlujo}`;
-    if (!grupos.has(k)) grupos.set(k, { zona: c.zona ?? "", subFlujo: c.subFlujo, porDia: new Map() });
-    const g = grupos.get(k)!;
-    g.porDia.set(c.fecha, (g.porDia.get(c.fecha) ?? 0) + Number(c.unidades || 0));
-  }
-  const filas = [...grupos.values()].filter((g) => !q || `${g.zona} ${g.subFlujo}`.toLowerCase().includes(q)).sort((a, b) => a.zona.localeCompare(b.zona) || a.subFlujo.localeCompare(b.subFlujo));
-  const totales = dias.map((d) => (filas.some((g) => g.porDia.has(d)) ? filas.reduce((t, g) => t + (g.porDia.get(d) ?? 0), 0) : null));
-  const maximo = Math.max(1, ...filas.flatMap((g) => [...g.porDia.values()]));
+  const todos = gruposDeConsumo(r);
+  const grupos = todos
+    .map((g) => ({ ...g, visibles: g.lineas.filter((l) => !q || `${g.nombre} ${l.zona} ${l.subFlujo}`.toLowerCase().includes(q)) }))
+    .filter((g) => !q || g.visibles.length);
+  const filas = grupos.flatMap((g) => g.visibles);
+  const sumaDia = (lineas: LineaConsumo[], d: string) => (lineas.some((l) => l.porDia.has(d)) ? lineas.reduce((t, l) => t + (l.porDia.get(d) ?? 0), 0) : null);
+  const cupoDia = (fs: FilaG12[], d: string) => {
+    const con = fs.filter((f) => f.cuposPorFecha && d in f.cuposPorFecha);
+    return con.length ? con.reduce((t, f) => t + f.cuposPorFecha![d], 0) : null;
+  };
+  const todasLasFilas = todos.flatMap((g) => g.filas);
+  const todasLasLineas = todos.flatMap((g) => g.lineas);
+  const maximo = Math.max(1, ...filas.flatMap((l) => [...l.porDia.values()]));
   return (
     <section className="bloque g12-tarjeta g12-naranja">
       <div className="dias-cab">
@@ -398,7 +476,7 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
           subido el <b>{fechaHora(new Date(o.cargadoEn))}</b>
           {o.usuarioEmail ? ` por el Excel de ${o.usuarioEmail}` : ""}
           {o.desde ? ` · del ${fechaG12(o.desde)} al ${fechaG12(o.hasta ?? null)}` : ""}
-          {typeof o.filas === "number" ? ` · ${nf(o.filas)} filas` : ""} · <span className="g12-usado-muestra" /> el día que usa cada fila del G12
+          {typeof o.filas === "number" ? ` · ${nf(o.filas)} filas` : ""} · <span className="g12-usado-muestra" /> el día que usa cada fila del G12 · en cada grupo, su consumo contra el cupo del DD Lima: <span className="g12-cupo-muestra alto" /> desde el {UMBRAL_ALTO} %, <span className="g12-cupo-muestra lleno" /> lleno
         </span>
       </div>
       <div className="g12-desliza">
@@ -417,32 +495,43 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
           <tbody>
             {filas.length ? (
               <>
-                {filas.map((g) => {
-                  const suya = usada.get(norma(g.subFlujo));
-                  return (
-                    <tr key={`${g.zona}|${g.subFlujo}`}>
-                      <td className="g12-fija">{g.zona || "—"}</td>
-                      <td>
-                        <b>{g.subFlujo}</b>
+                {grupos.map((g) => (
+                  <Fragment key={g.nombre}>
+                    <tr className="g12-consumo-grupo">
+                      <td className="g12-fija">
+                        <b>{g.nombre}</b>
                       </td>
-                      {dias.map((d) => {
-                        const u = g.porDia.get(d);
-                        return (
-                          <td key={d} className={`g12-calor${u === undefined ? " nada" : ""}${d === suya ? " usado" : ""}`} style={{ ["--q" as string]: `${u === undefined ? 0 : Math.min(45, Math.round((u / maximo) * 45))}%` }} title={d === suya ? "Lo usa la fila del G12: es su fecha" : undefined}>
-                            {u === undefined ? "—" : nf(u)}
-                          </td>
-                        );
-                      })}
+                      <td className="tenue" title={g.filas.length ? `Su cupo: el de ${g.filas.map((f) => f.nombre).join(" + ")}` : undefined}>
+                        {g.filas.some((f) => f.cuposPorFecha) ? `Cupo: ${g.filas.map((f) => f.nombre).join(" + ")}` : g.nombre === SIN_FILA ? "Ninguna fila del DD Lima lo suma" : "Sin cupo por fecha: actualiza el DD Lima"}
+                      </td>
+                      {dias.map((d) => (
+                        <CeldaCupo key={d} unidades={sumaDia(g.lineas, d)} cupo={cupoDia(g.filas, d)} usado={g.filas.some((f) => f.fecha === d)} />
+                      ))}
                     </tr>
-                  );
-                })}
+                    {g.visibles.map((l) => {
+                      const suya = usada.get(normaSubFlujo(l.subFlujo));
+                      return (
+                        <tr key={`${l.zona}|${l.subFlujo}`} className="g12-consumo-linea">
+                          <td className="g12-fija">{l.zona || "—"}</td>
+                          <td>{l.subFlujo}</td>
+                          {dias.map((d) => {
+                            const u = l.porDia.get(d);
+                            return (
+                              <td key={d} className={`g12-calor${u === undefined ? " nada" : ""}${d === suya ? " usado" : ""}`} style={{ ["--q" as string]: `${u === undefined ? 0 : Math.min(45, Math.round((u / maximo) * 45))}%` }} title={d === suya ? "Lo usa la fila del G12: es su fecha" : undefined}>
+                                {u === undefined ? "—" : nf(u)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
                 <tr className="total">
                   <td className="g12-fija">TOTAL</td>
-                  <td />
-                  {totales.map((t, i) => (
-                    <td key={i} className="g12-calor">
-                      {t === null ? "—" : nf(t)}
-                    </td>
+                  <td className="tenue">{todasLasFilas.some((f) => f.cuposPorFecha) ? "Contra el cupo de todas las filas" : ""}</td>
+                  {dias.map((d) => (
+                    <CeldaCupo key={d} unidades={sumaDia(todasLasLineas, d)} cupo={cupoDia(todasLasFilas, d)} usado={false} />
                   ))}
                 </tr>
               </>

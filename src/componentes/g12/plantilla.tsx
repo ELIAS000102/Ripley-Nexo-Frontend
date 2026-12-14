@@ -8,6 +8,9 @@ import { TrazaEntrega } from "./traza";
 import type { ClaveG12, ComponenteG12, FilaG12, ReporteG12, SimulacionG12, TotalG12 } from "@/lib/api/rutas";
 import { fechaHora, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
+import { diasDeFila, fechaCorta, fechasEnRiesgo, nivelMayor, textoRiesgo, UMBRAL_ALTO } from "./consumo-fechas";
+
+const UMBRAL_ALTO_TXT = `${UMBRAL_ALTO} %`;
 
 /* ───────── La plantilla, columna a columna (la del Excel) ───────── */
 export type Col = "lt" | "flujo" | "fecha" | "u" | "c" | "p";
@@ -196,11 +199,21 @@ function CeldasFila({ cuadro, f, nivel }: { cuadro: CuadroLayout; f: FilaG12; ni
   );
 }
 
-export function FilaTotal({ cols, etiqueta, t }: { cols: Col[]; etiqueta: string; t: TotalG12 }) {
+/** La esquina de una fila de DD Lima con otra fecha, después de la suya, que ya llega a su cupo (2026-12-14) */
+function MarcaFechas({ r, filas, conFila = false }: { r: ReporteG12; filas: FilaG12[]; conFila?: boolean }) {
+  const dias = fechasEnRiesgo(r, filas);
+  if (!dias.length) return null;
+  return <i className={`g12-futuro ${nivelMayor(dias)}`} title={textoRiesgo(dias, conFila)} aria-label={`${dias.length} fecha(s) más adelante llegando a su cupo`} />;
+}
+
+export function FilaTotal({ cols, etiqueta, t, marca }: { cols: Col[]; etiqueta: string; t: TotalG12; marca?: React.ReactNode }) {
   const antes = cols.filter((c) => c !== "u" && c !== "c" && c !== "p").length;
   return (
     <tr className="g12-total">
-      <td colSpan={antes + 1}>{etiqueta}</td>
+      <td colSpan={antes + 1}>
+        {etiqueta}
+        {marca}
+      </td>
       <td className="g12-num">
         <Numero n={t.unidades} porque="Sin unidades todavía" />
       </td>
@@ -275,6 +288,8 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
   // DD Lima: el monitoreo de capacidad marca la tabla mientras vigila, y el % de cada módulo con alerta
   const monitor = clave === "dd_lima" ? e.r.monitoreo : null;
   const vigilados = monitor ? nivelesVigilados(e.r) : null;
+  // DD Lima: la esquina de las fechas más adelante que ya se llenan; en "Por CD" (BT Lima por sucursal), en su TOTAL
+  const conCupos = clave === "dd_lima";
   const vigia = monitor?.vigilando ? (
     <span className={`g12-vigia ${monitor.nivel}`} title="El monitoreo de capacidad está midiendo esta tabla: mira la banda de arriba">
       <i aria-hidden="true" />
@@ -316,11 +331,19 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
           >
             <td className="g12-nombre" title={f.nombre}>
               {f.nombre}
+              {conCupos && !parte?.desglosar && <MarcaFechas r={e.r} filas={[f]} />}
             </td>
             <CeldasFila cuadro={cuadro} f={f} nivel={vigilados?.get(f.nombre)} />
           </tr>
         ))}
-        {cuadro.total && <FilaTotal cols={cuadro.cols} etiqueta="TOTAL" t={parte ? totalDeFilas(filas.map(({ f }) => f)) : comp.total} />}
+        {cuadro.total && (
+          <FilaTotal
+            cols={cuadro.cols}
+            etiqueta="TOTAL"
+            t={parte ? totalDeFilas(filas.map(({ f }) => f)) : comp.total}
+            marca={conCupos && parte?.desglosar ? <MarcaFechas r={e.r} filas={filas.map(({ f }) => f)} conFila={filas.length > 1} /> : null}
+          />
+        )}
       </>
     ) : (
       <tr>
@@ -626,7 +649,7 @@ export function nombrePngG12(pais: string, que = "") {
 
 /** Las marcas del monitoreo son del panel, no del reporte: no van en las imágenes */
 function quitarMarcasMonitoreo(clon: HTMLElement) {
-  clon.querySelectorAll(".g12-vigia, .g12-vigia-fila").forEach((n) => n.remove());
+  clon.querySelectorAll(".g12-vigia, .g12-vigia-fila, .g12-futuro").forEach((n) => n.remove());
 }
 
 /** La plantilla entera (o la de "Por CD"), siempre a cuatro columnas y a su tamaño real (sin el zoom de la pantalla) */
@@ -780,6 +803,7 @@ export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; cla
   const [nombreEstado, tono] = NOMBRE_ESTADO[f.estado] ?? [f.estado, "neutra"];
   const sims = f.detalle.simulaciones;
   const ags = f.detalle.agendas;
+  const porFecha = diasDeFila(r, f);
 
   return createPortal(
     <>
@@ -886,6 +910,37 @@ export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; cla
               <p className="g12-nota">
                 <b>{nf(f.detalle.capacidadFija)}</b> de capacidad para ese día de la semana, escrito en la configuración (no hay agenda en Ripley).
               </p>
+            </section>
+          )}
+          {porFecha.length > 0 && (
+            <section className="g12-d-seccion">
+              <h4>Consumo por fecha</h4>
+              <p className="g12-nota" style={{ marginBottom: 8 }}>
+                Lo que el Oracle ya tiene para cada día contra su cupo. El monitoreo solo avisa por la fecha de la fila; las demás se marcan desde el {UMBRAL_ALTO_TXT}.
+              </p>
+              <table className="g12-lista g12-d-fechas">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Consumo</th>
+                    <th>Cupo</th>
+                    <th>%</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {porFecha.map((d) => (
+                    <tr key={d.fecha} className={`${d.nivel}${d.fecha === f.fecha ? " suya" : ""}`}>
+                      <td>
+                        {fechaCorta(d.fecha)}
+                        {d.fecha === f.fecha && <span className="etiqueta neutra">Fecha de la fila</span>}
+                      </td>
+                      <td>{d.unidades ? nf(d.unidades) : "—"}</td>
+                      <td>{d.cupo === null ? "—" : nf(d.cupo)}</td>
+                      <td>{d.porcentaje === null ? (d.nivel === "lleno" ? "Sin cupo" : "—") : `${d.porcentaje}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           )}
           {f.detalle.avisos.length > 0 && (
