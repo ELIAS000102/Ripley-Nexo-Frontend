@@ -246,6 +246,69 @@ export interface EstadoPlantilla {
   onFila: (clave: ClaveG12, indice: number) => void;
   /** Clic derecho en el DD Lima (o el BT Lima de "Por CD"): ir a "Consumos del Oracle" con esos grupos desplegados */
   onConsumos?: (grupos: string[]) => void;
+  /** El detalle de una fila está abierto: un cuadro ampliado se corre para no quedar debajo */
+  conDetalle?: boolean;
+  cerrarDetalle?: () => void;
+}
+
+/**
+ * Un cuadro ampliado (2026-12-14): al centro, escalado para llenar la pantalla,
+ * sobre un fondo de cristal (desenfocado). Con el detalle de una fila abierto
+ * se queda en lo que el cajón deja libre. Esc o el fondo lo cierran (con el
+ * detalle abierto, cierran primero el detalle). Se escala con transform: así
+ * su tamaño natural se mide igual con la escala del panel.
+ */
+function ZoomCuadro({ e, onCerrar, children }: { e: EstadoPlantilla; onCerrar: () => void; children: React.ReactNode }) {
+  const area = useRef<HTMLDivElement>(null);
+  const caja = useRef<HTMLDivElement>(null);
+  const [escala, setEscala] = useState(1);
+  const [visible, setVisible] = useState(false);
+
+  useLayoutEffect(() => {
+    const medir = () => {
+      const a = area.current;
+      const c = caja.current;
+      if (!a || !c || !c.offsetWidth) return;
+      const estilo = getComputedStyle(a);
+      const ancho = a.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+      const alto = a.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom);
+      setEscala(Math.max(0.5, Math.min(ancho / c.offsetWidth, alto / c.offsetHeight, 2.4)));
+    };
+    medir();
+    const o = new ResizeObserver(medir);
+    if (area.current) o.observe(area.current);
+    if (caja.current) o.observe(caja.current);
+    const raf = requestAnimationFrame(() => setVisible(true));
+    return () => {
+      o.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  const conDetalle = !!e.conDetalle;
+  useEffect(() => {
+    // Con el detalle abierto, Esc lo cierra a él (lo escucha el cajón); el cuadro se queda
+    const alTeclado = (ev: KeyboardEvent) => ev.key === "Escape" && !conDetalle && onCerrar();
+    addEventListener("keydown", alTeclado);
+    return () => removeEventListener("keydown", alTeclado);
+  }, [conDetalle, onCerrar]);
+
+  if (typeof document === "undefined") return null;
+  const alFondo = (ev: React.MouseEvent) => {
+    if (ev.target !== ev.currentTarget) return;
+    if (conDetalle) e.cerrarDetalle?.();
+    else onCerrar();
+  };
+  return createPortal(
+    <div className={`g12-zoom-velo${visible ? " abierto" : ""}${conDetalle ? " con-detalle" : ""}`} onClick={alFondo} role="dialog" aria-modal="false" aria-label="Cuadro ampliado">
+      <div ref={area} className="g12-zoom-area" onClick={alFondo}>
+        <div ref={caja} className="g12-zoom-caja" style={{ transform: `scale(${visible ? escala : escala * 0.94})` }}>
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 /**
@@ -325,7 +388,24 @@ function useMenuConsumos(ir: ((grupos: string[]) => void) | undefined, gruposDeP
   return { abrir, vista };
 }
 
-export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: EstadoPlantilla; parte?: ParteCuadro; sinFecha?: string }) {
+export function CajaCuadro({
+  clave,
+  e,
+  parte,
+  sinFecha,
+  enZoom,
+  onCerrarZoom,
+}: {
+  clave: ClaveG12;
+  e: EstadoPlantilla;
+  parte?: ParteCuadro;
+  sinFecha?: string;
+  /** Es la copia ampliada: en la esquina, la X en lugar de ampliar */
+  enZoom?: boolean;
+  onCerrarZoom?: () => void;
+}) {
+  const [ampliado, setAmpliado] = useState(false);
+  const cerrarZoom = useCallback(() => setAmpliado(false), []);
   const base = cuadroG12(clave)!;
   const color = base.color;
   const cuadro: CuadroLayout = { ...base.cuadro, ...parte?.cambios, ...(sinFecha ? { sinFecha, apagado: sinFecha } : {}) };
@@ -426,9 +506,28 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
     );
   }
 
+  const nombreCuadro = parte?.cambios?.titulo ?? tituloG12(clave);
   return (
-    <div className={`g12-caja g12-${color}${cargando ? " g12-cargando" : ""}${e.recien.has(clave) ? " g12-listo" : ""}`} data-clave={marca} aria-busy={cargando} onContextMenu={menuConsumos.abrir}>
-      <AccionesTabla clave={clave} e={e} marca={marca} titulo={parte?.cambios?.titulo} />
+    <>
+      <div
+        className={`g12-caja g12-${color}${cargando ? " g12-cargando" : ""}${e.recien.has(clave) ? " g12-listo" : ""}${enZoom ? " g12-caja-zoom" : ""}`}
+        data-clave={enZoom ? `${marca}-zoom` : marca}
+        aria-busy={cargando}
+        onContextMenu={menuConsumos.abrir}
+      >
+        {/* Arriba a la izquierda: ampliar el cuadro; ampliado, la X para volver */}
+        <div className="g12-acciones izquierda fuera-de-imagen">
+          {enZoom ? (
+            <button type="button" className="g12-mini" title="Cerrar (Esc)" aria-label={`Cerrar ${nombreCuadro} ampliado`} onClick={onCerrarZoom}>
+              <Icono nombre="cerrar" />
+            </button>
+          ) : (
+            <button type="button" className="g12-mini" title="Ampliar el cuadro" aria-label={`Ampliar ${nombreCuadro}`} onClick={() => setAmpliado(true)}>
+              <Icono nombre="ampliar" />
+            </button>
+          )}
+        </div>
+        <AccionesTabla clave={clave} e={e} marca={marca} titulo={parte?.cambios?.titulo} />
       <table className="g12-tabla">
         <Colgroup cols={cuadro.cols} />
         <thead>
@@ -446,7 +545,13 @@ export function CajaCuadro({ clave, e, parte, sinFecha }: { clave: ClaveG12; e: 
         <tbody>{cuerpo}</tbody>
       </table>
       {menuConsumos.vista}
-    </div>
+      </div>
+      {ampliado && !enZoom && (
+        <ZoomCuadro e={e} onCerrar={cerrarZoom}>
+          <CajaCuadro clave={clave} e={e} parte={parte} sinFecha={sinFecha} enZoom onCerrarZoom={cerrarZoom} />
+        </ZoomCuadro>
+      )}
+    </>
   );
 }
 

@@ -119,6 +119,22 @@ html[data-tema="oscuro"] .g12-tabla thead tr + tr th { background: color-mix(in 
 /* ↻ y copiar de cada tabla: aparecen al pasar por encima */
 .g12-acciones { position: absolute; top: 4px; right: 5px; z-index: 2; display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
 .g12-caja:hover .g12-acciones, .g12-caja:focus-within .g12-acciones, .g12-caja.g12-cargando .g12-acciones { opacity: 1; }
+.g12-acciones.izquierda { right: auto; left: 5px; }
+
+/* Un cuadro ampliado (2026-12-14): al centro, sobre cristal. Con el detalle abierto, en lo que el cajón deja libre */
+.g12-zoom-velo { position: fixed; inset: 0; z-index: 55; display: flex; opacity: 0; transition: opacity 0.22s ease-out;
+  background: radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, #fff 26%, transparent), transparent 60%), color-mix(in srgb, var(--fondo, #eef0f4) 38%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7); }
+html[data-tema="oscuro"] .g12-zoom-velo { background: radial-gradient(120% 90% at 20% 10%, rgba(255, 255, 255, 0.07), transparent 60%), rgba(10, 12, 18, 0.42); }
+.g12-zoom-velo.abierto { opacity: 1; }
+.g12-zoom-area { flex: 1; min-width: 0; display: grid; place-items: center; padding: 40px; transition: padding-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.g12-zoom-velo.con-detalle .g12-zoom-area { padding-right: calc(min(600px, calc(100vw / var(--escala))) + 32px); }
+.g12-zoom-caja { width: 470px; transform-origin: center; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.g12-caja.g12-caja-zoom { box-shadow: 0 24px 70px -20px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, #fff 40%, transparent); }
+.g12-caja.g12-caja-zoom .g12-acciones { opacity: 1; }
+/* Con un cuadro ampliado, el velo del detalle no tapa ni atrapa clics: se puede pasar de una fila a otra */
+body:has(.g12-zoom-velo) .g12-velo { background: transparent; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .g12-zoom-velo, .g12-zoom-caja, .g12-zoom-area { transition: none; } }
 .g12-mini { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: var(--superficie); color: var(--tinta-2); border: 1px solid var(--linea); box-shadow: var(--sombra-1); transition: color 0.15s, border-color 0.15s, background-color 0.15s; }
 .g12-mini svg.i { width: 13px; height: 13px; }
 .g12-mini:hover:not(:disabled) { color: var(--primario); border-color: var(--primario); }

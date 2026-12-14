@@ -137,6 +137,8 @@ function G12({ pais }: { pais: Pais }) {
 
   const cargando = new Set<string>(a?.cuadroActual ? [a.cuadroActual] : []);
   const estadoPlantilla = (r: ReporteG12): EstadoPlantilla => ({ r, pais, cargando, recien, ocupado: !!a, onRecargar: (clave) => lanzar({ tipo: "tabla", claves: [clave] }), onFila: (clave, indice) => setDetalle({ clave, indice }),
+    conDetalle: !!detalle,
+    cerrarDetalle: () => setDetalle(null),
     onConsumos: (grupos) => {
       setFocoConsumos((f) => ({ grupos, n: (f?.n ?? 0) + 1 }));
       setPestana("datos");
