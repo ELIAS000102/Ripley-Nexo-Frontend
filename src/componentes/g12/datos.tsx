@@ -502,7 +502,7 @@ function ConsumosOracle({ r, dias, q }: { r: ReporteG12; dias: string[]; q: stri
                         <b>{g.nombre}</b>
                       </td>
                       <td className="tenue" title={g.filas.length ? `Su cupo: el de ${g.filas.map((f) => f.nombre).join(" + ")}` : undefined}>
-                        {g.filas.some((f) => f.cuposPorFecha) ? `Cupo: ${g.filas.map((f) => f.nombre).join(" + ")}` : g.nombre === SIN_FILA ? "Ninguna fila del DD Lima lo suma" : "Sin cupo por fecha: actualiza el DD Lima"}
+                        {g.filas.some((f) => f.cuposPorFecha) ? `Cupo: ${g.filas.map((f) => f.nombre).join(" + ")}` : g.nombre === SIN_FILA ? "Ninguna fila del DD Lima lo suma" : "Sin cupo a mano para este grupo"}
                       </td>
                       {dias.map((d) => (
                         <CeldaCupo key={d} unidades={sumaDia(g.lineas, d)} cupo={cupoDia(g.filas, d)} usado={g.filas.some((f) => f.fecha === d)} />
