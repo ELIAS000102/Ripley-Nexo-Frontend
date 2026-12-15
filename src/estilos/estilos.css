@@ -308,6 +308,13 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .menu a[aria-current="page"] { background: linear-gradient(90deg, rgba(185, 138, 224, 0.24), rgba(185, 138, 224, 0.08)); color: #fff; font-weight: 500; }
 .menu a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #b98ae0; }
 .menu a.pendiente { color: var(--lateral-tenue); }
+/* «Más»: lo de menos uso, plegado; su cabecera es como la de un grupo pero se pulsa */
+.menu-mas-boton { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 10px; border-radius: var(--r-1); font-size: 12px; font-weight: 500; color: var(--lateral-tenue); text-align: left; transition: background-color 0.15s, color 0.15s; }
+.menu-mas-boton:hover { background: var(--lateral-2); color: #fff; }
+.menu-mas-boton:focus-visible { outline: 2px solid #b98ae0; outline-offset: -2px; }
+.menu-mas-flecha { width: 14px; height: 14px; margin-left: auto; transform: rotate(-90deg); transition: transform 0.2s; }
+.menu-mas.abierto .menu-mas-flecha { transform: none; }
+.menu-mas-grupos { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; padding-left: 8px; border-left: 1px solid var(--lateral-linea); margin-left: 10px; }
 .lateral-pie { padding: 12px 14px; border-top: 1px solid var(--lateral-linea); display: flex; align-items: center; gap: 10px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--primario-suave); color: var(--primario); flex-shrink: 0; }
 

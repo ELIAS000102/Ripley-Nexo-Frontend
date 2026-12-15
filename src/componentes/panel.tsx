@@ -14,7 +14,7 @@ import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { Bandera } from "@/componentes/bandera";
 import { auth } from "@/lib/api/rutas";
 import { olvidarSesion } from "@/lib/api/sesion";
-import { buscarEnMenu, MENU } from "@/lib/menu";
+import { buscarEnMenu, estaEnMas, MENU_ABAJO, MENU_ARRIBA, MENU_MAS, type GrupoMenu } from "@/lib/menu";
 import { Marca } from "@/componentes/marca";
 import { Campana } from "@/componentes/campana";
 import { AvisoMonitoreo, MarcaMenuG12, PermisosMonitoreo, VigiaG12Provider } from "@/componentes/vigia-g12";
@@ -47,10 +47,16 @@ export function Panel({ children }: { children: React.ReactNode }) {
     if (lista && !sesion) router.replace(`/entrar?volver=${encodeURIComponent(ruta)}`);
   }, [lista, sesion, ruta, router]);
 
-  // Al cambiar de página se cierra lo que estuviera flotando
+  // Al cambiar de página se cierra el cajón del menú (en el render, no en un efecto)…
+  const [rutaDelMenu, setRutaDelMenu] = useState(ruta);
+  if (rutaDelMenu !== ruta) {
+    setRutaDelMenu(ruta);
+    setMenuAbierto(false);
+  }
+
+  // …y lo que estuviera flotando, y se vuelve arriba
   useEffect(() => {
     cerrarTodos();
-    setMenuAbierto(false);
     window.scrollTo({ top: 0 });
   }, [ruta]);
 
@@ -80,20 +86,12 @@ export function Panel({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <nav className="menu" aria-label="Secciones">
-          {MENU.map((g) => (
-            <div className="menu-grupo" key={g.titulo}>
-              <p>
-                {g.titulo}
-                {g.pendiente && <span className="p">pendiente</span>}
-              </p>
-              {g.items.map((i) => (
-                <Link key={i.ruta} href={i.ruta} className={g.pendiente || i.pendiente ? "pendiente" : ""} aria-current={i.ruta === ruta ? "page" : undefined} title={i.pendiente ? "Pendiente" : undefined}>
-                  <Icono nombre={i.icono} />
-                  {i.titulo}
-                  {i.ruta === "/reportes/g12" && <MarcaMenuG12 />}
-                </Link>
-              ))}
-            </div>
+          {MENU_ARRIBA.map((g) => (
+            <GrupoDelMenu key={g.titulo} grupo={g} ruta={ruta} />
+          ))}
+          <GrupoMas ruta={ruta} />
+          {MENU_ABAJO.map((g) => (
+            <GrupoDelMenu key={g.titulo} grupo={g} ruta={ruta} />
           ))}
         </nav>
         <div className="lateral-pie">
@@ -117,9 +115,11 @@ export function Panel({ children }: { children: React.ReactNode }) {
           <div className="miga">
             {donde ? (
               <>
-                <span className="miga-grupo">
-                  {donde.grupo.titulo} <Icono nombre="derecha" estilo={{ width: 14, height: 14 }} />
-                </span>
+                {donde.grupo.titulo !== donde.item.titulo && (
+                  <span className="miga-grupo">
+                    {donde.grupo.titulo} <Icono nombre="derecha" estilo={{ width: 14, height: 14 }} />
+                  </span>
+                )}
                 <b>{donde.item.titulo}</b>
               </>
             ) : null}
@@ -145,6 +145,72 @@ export function Panel({ children }: { children: React.ReactNode }) {
       </div>
     </div>
     </VigiaG12Provider>
+  );
+}
+
+function GrupoDelMenu({ grupo, ruta }: { grupo: GrupoMenu; ruta: string }) {
+  return (
+    <div className="menu-grupo">
+      <p>
+        {grupo.titulo}
+        {grupo.pendiente && <span className="p">pendiente</span>}
+      </p>
+      {grupo.items.map((i) => (
+        <Link key={i.ruta} href={i.ruta} className={grupo.pendiente || i.pendiente ? "pendiente" : ""} aria-current={i.ruta === ruta ? "page" : undefined} title={i.pendiente ? "Pendiente" : undefined}>
+          <Icono nombre={i.icono} />
+          {i.titulo}
+          {i.ruta === "/reportes/g12" && <MarcaMenuG12 />}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+const CLAVE_MAS = "nexo:menu-mas";
+
+/**
+ * «Más»: lo de menos uso, plegado. Recuerda si se dejó abierto, y se abre solo
+ * al llegar a una página que está dentro (sin cambiar lo recordado).
+ */
+function GrupoMas({ ruta }: { ruta: string }) {
+  const [abierto, setAbierto] = useState(() => {
+    if (estaEnMas(ruta)) return true;
+    try {
+      return localStorage.getItem(CLAVE_MAS) === "abierto";
+    } catch {
+      return false;
+    }
+  });
+  const [rutaVista, setRutaVista] = useState(ruta);
+  if (rutaVista !== ruta) {
+    setRutaVista(ruta);
+    if (estaEnMas(ruta) && !abierto) setAbierto(true);
+  }
+
+  const alternar = () => {
+    const nuevo = !abierto;
+    setAbierto(nuevo);
+    try {
+      localStorage.setItem(CLAVE_MAS, nuevo ? "abierto" : "cerrado");
+    } catch {
+      /* sin localStorage solo no se recuerda */
+    }
+  };
+
+  return (
+    <div className={`menu-mas${abierto ? " abierto" : ""}`}>
+      <button type="button" className="menu-mas-boton" aria-expanded={abierto} aria-controls="menu-mas-grupos" onClick={alternar}>
+        Más
+        <Icono nombre="abajo" clase="menu-mas-flecha" />
+      </button>
+      {abierto && (
+        <div className="menu-mas-grupos" id="menu-mas-grupos">
+          {MENU_MAS.map((g) => (
+            <GrupoDelMenu key={g.titulo} grupo={g} ruta={ruta} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
