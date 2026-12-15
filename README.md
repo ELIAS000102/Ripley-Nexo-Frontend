@@ -16,6 +16,23 @@ npm run dev                  # http://localhost:3000, o: npm run dev -- -p 3001
 Si el backend corre en local en el puerto 3000, arranca el frontend en otro puerto
 (`-p 3001`). El backend tiene CORS abierto, así que no hace falta ningún proxy.
 
+## Publicarlo en AWS Amplify
+
+Amplify compila el repositorio en cada push a `main`. Al crear la app:
+
+| Campo | Valor |
+| --- | --- |
+| Root directory | `./` |
+| Framework | Next.js |
+| Install command | `npm ci` |
+| Build command | `npx @aws-amplifygen3/adapter-nextjs` (el que propone Amplify) |
+| Output directory | `.amplify` |
+| Variable de entorno | `NEXT_PUBLIC_API_URL` = la dirección del backend, con `https://` y sin barra final |
+
+`NEXT_PUBLIC_API_URL` queda fija al compilar: si cambia el backend, hay que cambiarla en Amplify
+y volver a desplegar. `next.config.ts` hace fallar la compilación si falta o no es `https://`
+(salvo `http://localhost`), para no publicar un panel que no llega al backend.
+
 ## Qué hay
 
 | Ruta | Qué es |

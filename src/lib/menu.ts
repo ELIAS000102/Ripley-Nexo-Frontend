@@ -31,6 +31,7 @@ export const MENU_ARRIBA: GrupoMenu[] = [
       { ruta: "/herramientas/leadtime", titulo: "Lead time", icono: "reloj_arena" },
       { ruta: "/herramientas/atajos", titulo: "Atajos", icono: "rayo", sinPais: true },
       { ruta: "/herramientas/tareas", titulo: "Tablero de tareas", icono: "grupo", sinPais: true },
+      { ruta: "/herramientas/mapa", titulo: "Mapa", icono: "mapa" },
     ],
   },
   { titulo: "Nora", items: [{ ruta: "/nora", titulo: "Chat con Nora", icono: "chat" }] },
