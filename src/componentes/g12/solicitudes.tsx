@@ -483,5 +483,5 @@ export function solicitudComoPng(s: SolicitudesG12, tipo: TipoSolicitud, pais: s
   // La fila elegida es de quien mira: en la imagen no va resaltada
   clon.querySelectorAll("tr.elegida").forEach((tr) => tr.classList.remove("elegida"));
   copia.append(cab, clon);
-  return pngDe(copia, { escala: 2 });
+  return pngDe(copia);
 }

@@ -1141,5 +1141,5 @@ function imagen() {
   copia.style.gap = "16px";
   tablas.forEach((t) => copia.append(t.cloneNode(true)));
   // Es ancha: a 3× se leen los números al pegarla
-  return pngDe(copia, { escala: 3 });
+  return pngDe(copia);
 }

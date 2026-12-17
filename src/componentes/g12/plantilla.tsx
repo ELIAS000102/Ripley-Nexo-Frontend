@@ -821,7 +821,7 @@ export function plantillaComoPng(id = "g12-plantilla") {
   clon.classList.remove("g12-c2", "g12-c1");
   const copia = document.createElement("div");
   copia.append(clon);
-  return pngDe(copia, { escala: 2 });
+  return pngDe(copia);
 }
 
 /** Una tabla sola, con una cabecera que dice de qué es y de cuándo */
@@ -846,7 +846,7 @@ function tablaComoPng(clave: ClaveG12 | "resumen", e: EstadoPlantilla, marca: st
   cab.querySelector("span")!.textContent = grupo.toUpperCase() === nombre.toUpperCase() ? nombre : `${grupo} · ${nombre}`;
   cab.querySelector("small")!.textContent = generados.length ? `${fechaHora(generados[0])} (hora de ${pais})` : "sin generar";
   copia.append(cab, clon);
-  return pngDe(copia, { escala: 3 });
+  return pngDe(copia);
 }
 
 /* ───────── El detalle de una fila: panel que entra por la derecha ───────── */
@@ -930,7 +930,7 @@ function simulacionComoPng(el: HTMLElement, c: { pais: string; cuadro: string; f
   cab.querySelector("span")!.textContent = `${c.cuadro} · ${c.fila} · simulación ${c.servicio}`;
   cab.querySelector("small")!.textContent = c.generado ? `${fechaHora(new Date(c.generado))} (hora de ${pais})` : "";
   copia.append(cab, clon);
-  return pngDe(copia, { escala: 3 });
+  return pngDe(copia);
 }
 
 export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; clave: ClaveG12; indice: number; onCerrar: () => void }) {

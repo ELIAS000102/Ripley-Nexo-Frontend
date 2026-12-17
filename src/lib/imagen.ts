@@ -95,11 +95,16 @@ function estiloRaiz() {
     .map((p) => `${p}:${raiz.getPropertyValue(p).trim()}`)
     .join(";");
   const cuerpo = getComputedStyle(document.body);
-  return `${variables};background:${raiz.getPropertyValue("--superficie").trim()};color:${raiz.getPropertyValue("--tinta").trim()};font-family:${cuerpo.fontFamily};font-size:${cuerpo.fontSize};line-height:1.5;font-variant-numeric:tabular-nums`;
+  return `${variables};background:${raiz.getPropertyValue("--superficie").trim()};color:${raiz.getPropertyValue("--tinta").trim()};font-family:${cuerpo.fontFamily};font-size:${cuerpo.fontSize};line-height:1.5;font-variant-numeric:tabular-nums;text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased`;
 }
 
+/** Píxeles de la imagen por cada píxel de pantalla: a 4 el texto se lee nítido aunque la imagen se amplíe o se vea en una pantalla grande */
+const ESCALA = 4;
+/** Tope de píxeles de la imagen (unos 40 M): con más, el PNG pesa decenas de MB y tarda en copiarse; los cuadros muy grandes bajan la escala */
+const PIXELES_MAX = 4e7;
+
 /** Un nodo armado aparte como PNG. Sin ancho fijo, toma el de su contenido */
-export async function pngDe(copia: HTMLElement, { escala: pedida = 2, margen = 16 } = {}): Promise<Blob> {
+export async function pngDe(copia: HTMLElement, { escala: pedida = ESCALA, margen = 16 } = {}): Promise<Blob> {
   const css = cssDeLaPagina();
   const tema = document.documentElement.dataset.tema ?? "";
   const estilo = estiloRaiz();
@@ -120,9 +125,9 @@ export async function pngDe(copia: HTMLElement, { escala: pedida = 2, margen = 1
   const xhtml = new XMLSerializer().serializeToString(copia);
   medida.remove();
 
-  // El navegador no dibuja lienzos de más de 16 384 px por lado ni de unos 268 M de píxeles: si no cabe, se baja la escala
+  // El navegador no dibuja lienzos de más de 16 384 px por lado; y si pasa del tope de píxeles, se baja la escala
   const w = ancho + margen * 2, h = alto + margen * 2;
-  const escala = Math.max(1, Math.min(pedida, 16000 / w, 16000 / h, Math.sqrt(2.4e8 / (w * h))));
+  const escala = Math.max(1, Math.min(pedida, 16000 / w, 16000 / h, Math.sqrt(PIXELES_MAX / (w * h))));
 
   // En la imagen nada se anima: una animación de entrada se quedaría en su primer fotograma (invisible)
   const reglas = `${await css}\n*{animation:none !important;transition:none !important}`.replace(/&/g, "&amp;").replace(/</g, "&lt;");
