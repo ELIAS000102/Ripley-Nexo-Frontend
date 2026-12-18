@@ -249,40 +249,39 @@ html[data-tema="oscuro"] .btn.peligro:disabled { color: var(--apagado); }
 }
 
 /* ───────── Lead Time: el simulador contra la matriz o malla vinculada ───────── */
-.g12-lt { display: grid; gap: 12px; }
+.g12-lt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .g12-lt-kpis { flex-wrap: wrap; }
 .g12-lt-kpis .kpi { text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
 .g12-lt-kpis .kpi:hover { background: var(--superficie-2); }
 .g12-lt-kpis .kpi.activo { background: color-mix(in srgb, var(--k) 9%, var(--superficie)); border-color: var(--k); }
 .g12-lt-kpis .kpi:focus-visible { outline: 2px solid var(--primario); outline-offset: 2px; }
-.g12-lt-cuadro { padding: 14px 16px 16px; display: grid; gap: 10px; }
-.g12-lt-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.g12-lt-cab h3 { font-size: 14px; font-weight: 600; margin-right: 2px; }
-.g12-lt-cuentas { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.g12-lt-generado { margin-left: auto; font-size: 12px; color: var(--apagado); }
-.g12-lt-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.g12-lt-tabla > thead > tr > th { padding: 8px; text-align: left; white-space: nowrap; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; color: #fff; background: #1f2533; }
-html[data-tema="oscuro"] .g12-lt-tabla > thead > tr > th { background: #2a3246; }
-.g12-lt-tabla > tbody > tr > td { padding: 6px 8px; border-top: 1px solid var(--linea-2); white-space: nowrap; }
-.g12-lt-tabla > * > tr > .ce { text-align: center; }
-.g12-lt-tabla > * > tr > .nu { text-align: right; }
-.g12-lt-tabla > tbody > tr > td.no { font-weight: 500; white-space: normal; display: flex; align-items: center; gap: 6px; }
-.g12-lt-tabla > tbody > tr > td.no svg { color: var(--apagado); flex-shrink: 0; }
-.g12-lt-tabla > tbody > tr > td.co { color: var(--tinta-2); }
-.g12-lt-tabla > tbody > tr > td.fe { color: var(--tinta-2); }
-.g12-lt-tabla > tbody > tr > td.nu.mal { color: var(--mal); font-weight: 600; }
-.g12-lt-tabla > tbody > tr > td.nu.alerta { color: var(--alerta); font-weight: 600; }
-.g12-lt-tabla > tbody > tr > td.vacio { text-align: center; color: var(--apagado); padding: 14px; }
-.g12-lt-tabla > tbody > tr:not(.g12-lt-detalle) { cursor: pointer; }
-.g12-lt-tabla > tbody > tr:not(.g12-lt-detalle):hover > td { background: color-mix(in srgb, var(--primario) 5%, var(--superficie)); }
-.g12-lt-tabla > tbody > tr.abierta > td { background: color-mix(in srgb, var(--primario) 9%, var(--superficie)); }
-.g12-lt-detalle > td { background: var(--superficie-2); padding: 10px 12px 12px 28px; white-space: normal; }
+/* Lead Time en cuadros como la plantilla (2026-12-18): las cajas, sus filas y el detalle debajo de la fila */
+.g12-lt-caja .g12-tabla thead tr:first-child th { text-align: left; padding-left: 8px; letter-spacing: 0.02em; }
+.g12-lt-grupo { font-weight: 400; opacity: 0.85; }
+.g12-lt-caja .g12-tabla thead tr + tr th { font-size: 10.5px; letter-spacing: 0.02em; padding: 4px 2px; }
+.g12-lt-caja .g12-tabla td.g12-lt-desfase.mal { color: var(--mal); font-weight: 700; }
+.g12-lt-caja .g12-tabla td.g12-lt-desfase.alerta { color: var(--alerta); font-weight: 700; }
+.g12-lt-caja .g12-tabla td.g12-lt-fijo { color: var(--primario); font-weight: 600; text-decoration: underline dotted; text-underline-offset: 2px; }
+.g12-lt-estado { display: inline-block; max-width: 100%; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; color: var(--apagado); background: var(--superficie-2); }
+.g12-lt-estado.bien { color: var(--bien); background: var(--bien-suave); }
+.g12-lt-estado.mal { color: var(--mal); background: var(--mal-suave); }
+.g12-lt-estado.alerta { color: var(--alerta); background: var(--alerta-suave); }
+.g12-lt-caja .g12-tabla tr.g12-lt-abierta td { background-color: color-mix(in srgb, var(--g12) 14%, var(--superficie)); }
+.g12-lt-caja .g12-tabla td.g12-lt-aviso { white-space: normal; height: 30px; }
+.g12-lt-caja .g12-tabla td.g12-lt-aviso .g12-enlace { font-size: inherit; }
+.g12-lt-caja .g12-tabla tr.g12-lt-det-fila > td { height: auto; padding: 8px 10px 10px; text-align: left; white-space: normal; background: color-mix(in srgb, var(--g12) 5%, var(--superficie-2)); border-top: 0; box-shadow: inset 3px 0 0 var(--g12); }
+.g12-lt-caja .g12-tabla tfoot tr.g12-total td { height: 26px; padding: 3px 8px; text-align: left; font-weight: 400; }
+.g12-lt-pie-caja { display: flex; align-items: center; gap: 8px; }
+.g12-lt-cuentas { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.g12-lt-generado { margin-left: auto; font-size: 11px; color: var(--apagado); white-space: nowrap; }
 .g12-lt-det { display: grid; gap: 8px; }
-.g12-lt-det dl { display: flex; gap: 18px; flex-wrap: wrap; margin: 0; }
+.g12-lt-det dl { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; }
 .g12-lt-det dt { font-size: 11px; color: var(--apagado); }
-.g12-lt-det dd { margin: 0; font-size: 12.5px; font-weight: 500; }
-.g12-lt-motivo { font-size: 12.5px; color: var(--mal); }
-.g12-lt-etapas { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 380px; }
+.g12-lt-det dd { margin: 0; font-size: 12px; font-weight: 500; }
+.g12-lt-det dd small { font-weight: 400; color: var(--apagado); }
+.g12-lt-det dd .g12-enlace { font-size: 11.5px; }
+.g12-lt-motivo { font-size: 12px; color: var(--mal); }
+.g12-lt-etapas { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .g12-lt-etapas th { text-align: left; font-size: 11px; font-weight: 600; color: var(--apagado); padding: 3px 14px 3px 0; border-bottom: 1px solid var(--linea); }
 .g12-lt-etapas td { padding: 4px 14px 4px 0; border-bottom: 1px solid var(--linea-2); }
 .g12-lt-etapas .nu { text-align: right; }
@@ -320,3 +319,10 @@ html[data-tema="oscuro"] .g12-lt-tabla > thead > tr > th { background: #2a3246; 
 .g12-excel-viejo-acciones { display: flex; gap: 6px; flex: none; }
 .g12-excel-viejo-linea { color: var(--alerta); }
 .g12-excel-viejo-linea b { font-weight: 600; }
+
+/* Lead Time: la hora de corte, por cuadro o por fila (2026-12-18) */
+.g12-input.g12-lt-hora { width: 120px; font-variant-numeric: tabular-nums; }
+/* Las etapas dentro de un cuadro de Lead Time: sin la cabecera de color de la plantilla */
+.g12-lt-caja .g12-tabla .g12-lt-etapas th { padding: 3px 12px 3px 0; background: none; color: var(--apagado); font-size: 11px; text-align: left; border-bottom: 1px solid var(--linea); }
+.g12-lt-caja .g12-tabla .g12-lt-etapas td { height: auto; padding: 3px 12px 3px 0; text-align: left; border-top: 0; border-bottom: 1px solid var(--linea-2); background: none; }
+.g12-lt-caja .g12-tabla .g12-lt-etapas .nu { text-align: right; padding-right: 0; }

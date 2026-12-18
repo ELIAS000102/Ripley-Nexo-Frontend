@@ -582,7 +582,12 @@ export interface FilaLeadTimeG12 {
   codigo: string | null;
   nombre: string | null;
   codigoLeadtime: string | null;
+  /** La hora de corte con la que se cuenta el día de venta: la puesta a mano (fila o cuadro) o la del simulador */
   corte: string | null;
+  corteOrigen?: "fila" | "cuadro" | "simulador" | null;
+  /** La hora de corte del simulador, aunque mande otra */
+  corteSimulador?: string | null;
+  /** La venta simulada tal cual la manda Ripley: día y hora del país (con una Z que no es UTC) */
   ventaEn: string | null;
   venta: string;
   teorica: string | null;
@@ -591,7 +596,19 @@ export interface FilaLeadTimeG12 {
   estado: EstadoLeadTimeG12;
   usada: string | null;
   motivo: string | null;
-  etapas: { etapa: string; teorica: string | null; simulada: string | null }[];
+  etapas: { etapa: string; teorica: string | null; simulada: string | null; desfase?: number | null }[];
+}
+/** La configuración propia de Lead Time: la hora de corte por cuadro (todas sus filas) o por fila (manda) */
+export interface ConfigLeadTimeG12 {
+  cuadros: { clave: ClaveG12; corte: string | null; filas: { fila: string; corte: string }[] }[];
+}
+export interface LecturaConfigLeadTimeG12 {
+  pais: string;
+  configuracion: ConfigLeadTimeG12;
+  actualizadoPor: string | null;
+  actualizadoEn: string | null;
+  /** Los cuadros con simulación y sus filas, para elegir */
+  cuadros: { clave: ClaveG12; titulo: string; filas: string[] }[];
 }
 export interface CuadroLeadTimeG12 {
   clave: ClaveG12;
@@ -667,6 +684,10 @@ export const g12 = {
   cuadro: (pais: Pais, clave: ClaveG12) => api.get<{ clave: ClaveG12; hoy: string; generado: string; peticiones: PeticionG12[] }>(`/reportes/g12/cuadros/${clave}`, { pais }),
   /* Lead Time: se calcula con lo guardado, sin ir a Ripley */
   leadTime: (pais: Pais) => api.get<LeadTimeG12>("/reportes/g12/lead-time", { pais }),
+  configLeadTime: (pais: Pais) => api.get<LecturaConfigLeadTimeG12>("/reportes/g12/lead-time/configuracion", { pais }),
+  /** Con `version`, 409 (motivo 'version') si otra persona guardó después */
+  guardarConfigLeadTime: (pais: Pais, config: ConfigLeadTimeG12, version: string | null) =>
+    api.put<{ configuracion: ConfigLeadTimeG12; actualizadoEn: string }>("/reportes/g12/lead-time/configuracion", config, { params: { pais, version: version ?? undefined } }),
   /* Configuración */
   configuracion: (pais: Pais) => api.get<LecturaConfigG12>("/reportes/g12/configuracion", { pais }),
   /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */

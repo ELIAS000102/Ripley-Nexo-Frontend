@@ -16,6 +16,7 @@ import { Datos } from "@/componentes/g12/datos";
 import type { FocoConsumos } from "@/componentes/g12/consumo-fechas";
 import { ConfiguracionG12Vista } from "@/componentes/g12/configuracion";
 import { LeadTime } from "@/componentes/g12/lead-time";
+import { ConfigLeadTime } from "@/componentes/g12/lead-time-config";
 import { usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
 import { g12, type ClaveG12, type EstadoG12, type ReporteG12 } from "@/lib/api/rutas";
@@ -49,6 +50,8 @@ function G12({ pais }: { pais: Pais }) {
   const [sol, setSol] = useState<EstadoSol>({ tipo: "picking", buscar: "", filtros: filtrosVacios(), elegida: {} });
   const [recien, setRecien] = useState<Set<string>>(new Set());
   const [buscarLt, setBuscarLt] = useState("");
+  // Lead Time: la comparación en cuadros o su configuración (la hora de corte)
+  const [ltConfig, setLtConfig] = useState(false);
   const [, setTic] = useState(0);
 
   const estado = useQuery({
@@ -158,11 +161,14 @@ function G12({ pais }: { pais: Pais }) {
         valor={pestana}
         onCambio={(p) => {
           setFocoConsumos(null);
+          setLtConfig(false);
           setPestana(p);
         }}
       />
 
-      {pestana !== "config" && <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} buscarLt={buscarLt} setBuscarLt={setBuscarLt} pais={pais} onLanzar={lanzar} irA={setPestana} />}
+      {pestana !== "config" && !(pestana === "leadtime" && ltConfig) && (
+        <BarraEstado pestana={pestana} e={e} s={s} yo={yo} sol={sol} setSol={setSol} buscarLt={buscarLt} setBuscarLt={setBuscarLt} pais={pais} onLanzar={lanzar} irA={setPestana} onHoraCorte={() => setLtConfig(true)} />
+      )}
       <Progreso a={a} yo={yo} onCancelar={cancelar} />
       <AvisoExcelViejo oracle={e?.oracle} pais={pais} />
       {(pestana === "plantilla" || pestana === "porcd" || pestana === "config") && <OracleProgreso oracle={e?.oracle} yo={yo} />}
@@ -209,7 +215,12 @@ function G12({ pais }: { pais: Pais }) {
 
       {pestana === "peticiones" && <Peticiones pais={pais} estado={e} onReintentar={(claves) => lanzar({ tipo: "reintento", claves })} />}
       {pestana === "datos" && <Datos pais={pais} r={r} foco={focoConsumos} />}
-      {pestana === "leadtime" && <LeadTime pais={pais} version={e?.version} buscar={buscarLt} irAConfig={() => setPestana("config")} />}
+      {pestana === "leadtime" &&
+        (ltConfig ? (
+          <ConfigLeadTime pais={pais} version={e?.version} yo={yo} onVolver={() => setLtConfig(false)} />
+        ) : (
+          <LeadTime pais={pais} version={e?.version} buscar={buscarLt} irAConfig={() => setPestana("config")} irAHoraCorte={() => setLtConfig(true)} />
+        ))}
       {pestana === "config" && (
         <ConfiguracionG12Vista
           pais={pais}
@@ -270,6 +281,7 @@ function BarraEstado({
   pais,
   onLanzar,
   irA,
+  onHoraCorte,
 }: {
   pestana: Pestana;
   e: EstadoG12 | undefined;
@@ -282,6 +294,7 @@ function BarraEstado({
   pais: Pais;
   onLanzar: (c: Parameters<typeof g12.actualizar>[1]) => void;
   irA: (p: Pestana) => void;
+  onHoraCorte: () => void;
 }) {
   const notificar = useNotificar();
   const menu = useFlotante();
@@ -365,6 +378,12 @@ function BarraEstado({
             <Icono nombre="buscar" />
             <input placeholder="Buscar sucursal o código" value={buscarLt} aria-label="Buscar en Lead Time" onChange={(ev) => setBuscarLt(ev.target.value)} />
           </div>
+        )}
+        {pestana === "leadtime" && (
+          <button className="btn secundario" title="La hora de corte con la que se cuenta el día de venta, por cuadro o por fila" onClick={onHoraCorte}>
+            <Icono nombre="reloj" />
+            Hora de corte
+          </button>
         )}
         {(enSol || pestana === "plantilla" || pestana === "porcd") && (<>
         <BotonImagen
