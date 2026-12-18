@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useColaPicking } from "@/componentes/cola-picking";
 import { Flotante, navegarConFlechas } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
-import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { ddmm, diaSemana, filtrar } from "@/componentes/st/vistas";
 import {
@@ -24,7 +24,8 @@ import { nf } from "@/lib/formato";
  * - en el día de una tienda: su asignado, o activarlo o desactivarlo;
  * - en la fecha de la columna: activarla en todas las tiendas (las que se ven).
  * Va a Ripley por el backend, que corrige el reporte guardado: los paneles
- * abiertos lo vuelven a pedir.
+ * abiertos lo vuelven a pedir. Mientras corre un cambio propio se puede seguir
+ * cambiando: lo nuevo espera en la cola y sale en una tanda al terminar.
  */
 
 /** Lo que las tablas llaman al hacer clic derecho */
@@ -66,12 +67,11 @@ export function useMenuPicking({
   tabla: TablaPickingSt | null;
   r: ReporteSt | null;
   filtro: string;
-  /** Lo que está en curso en el país (una actualización o un cambio): mientras tanto no se cambia nada */
+  /** Lo que está en curso en el país: un cambio propio deja seguir (va a la cola); lo demás, no */
   ocupado: ActualizacionSt | null;
   /** El correo de quien mira: lo suyo se dice «Estás…» */
   yo: string | null;
 }) {
-  const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
   const ancla = useRef<HTMLElement | null>(null);
@@ -81,7 +81,21 @@ export function useMenuPicking({
   // El formulario del asignado también activa el día (uno en negativo, que Ripley no enciende así)
   const [yActivar, setYActivar] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const bloqueado = guardando || !!ocupado;
+  const cola = useColaPicking<CambioPickingSt & { tabla: TablaPickingSt }>({
+    ocupado,
+    yo,
+    mandar: async (cambios) => {
+      await reporteSt.editarPicking(
+        pais,
+        cambios[0].tabla,
+        cambios.map(({ codigo, fecha, asignado, activa }) => ({ codigo, fecha, asignado, activa })),
+      );
+      await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
+    },
+    clave: (c) => `${c.tabla}|${c.codigo}|${c.fecha}`,
+    grupo: (c) => c.tabla,
+  });
+  const bloqueado = guardando || !cola.puede;
 
   const editando = asignado !== null;
   const cerrar = () => {
@@ -145,16 +159,13 @@ export function useMenuPicking({
   /**
    * Manda los cambios. Los hace el servidor en segundo plano, como una
    * actualización: el progreso se ve arriba y, al terminar, avisa cómo salió.
+   * Si hay un cambio propio en curso, esperan en la cola.
    */
   const enviar = async (cambios: CambioPickingSt[]) => {
     if (!tabla) return;
     setGuardando(true);
     try {
-      await reporteSt.editarPicking(pais, tabla, cambios);
-      cerrar();
-      await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
-    } catch (e) {
-      notificar("No se pudo cambiar el picking", (e as Error).message, "mal");
+      if (await cola.enviar(cambios.map((c) => ({ ...c, tabla })))) cerrar();
     } finally {
       setGuardando(false);
     }
@@ -473,7 +484,7 @@ export function useMenuPicking({
         {ocupado && obj && (
           <p className="st-mp-ocupado" role="status">
             <span className="giro-chico" aria-hidden="true" />
-            {`${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: espera a que termine.`}
+            {`${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: ${cola.mio ? "lo que cambies ahora espera y sale al terminar." : "espera a que termine."}`}
           </p>
         )}
         {contenido}
@@ -481,5 +492,13 @@ export function useMenuPicking({
     </Flotante>
   );
 
-  return { menu, vista };
+  return {
+    menu,
+    vista: (
+      <>
+        {vista}
+        {cola.barra}
+      </>
+    ),
+  };
 }

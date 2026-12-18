@@ -431,7 +431,7 @@ function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string 
         )}
         <p className="g12-progreso-pie">
           {cambio
-            ? "Lo hace el servidor en Ripley, día por día: puedes cambiar de país o cerrar la pestaña. El reporte se corrige para todo el equipo cuando termina."
+            ? "Lo hace el servidor en Ripley, una jornada con todos sus días cada vez: puedes cambiar de país o cerrar la pestaña. El reporte se corrige para todo el equipo cuando termina."
             : "Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina."}
         </p>
       </div>

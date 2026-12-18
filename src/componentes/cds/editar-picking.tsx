@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useColaPicking } from "@/componentes/cola-picking";
 import { Flotante, navegarConFlechas } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
-import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { nombreDia } from "@/componentes/st/editar-picking";
 import {
@@ -29,7 +29,8 @@ import { nf } from "@/lib/formato";
  * Una capacidad que queda en negativo (por debajo de lo utilizado) desactiva
  * el día sola, y un día en negativo no se activa, ni uno a uno ni en masa.
  * Va a Ripley por el backend, que corrige el reporte guardado: los paneles
- * abiertos lo vuelven a pedir.
+ * abiertos lo vuelven a pedir. Mientras corre un cambio propio se puede seguir
+ * cambiando: lo nuevo espera en la cola y sale en una tanda al terminar.
  */
 
 /** Lo que la tabla llama al hacer clic derecho */
@@ -63,14 +64,13 @@ export function useMenuPickingCds({
 }: {
   pais: Pais;
   r: ReporteCds | null;
-  /** Lo que está en curso en el país (una actualización o un cambio): mientras tanto no se cambia nada */
+  /** Lo que está en curso en el país: un cambio propio deja seguir (va a la cola); lo demás, no */
   ocupado: ActualizacionCds | null;
   /** Otro reporte del país que actualiza quien mira: mientras tanto tampoco */
   otro: OtroReporteEnCurso | null;
   /** El correo de quien mira: lo suyo se dice «Estás…» */
   yo: string | null;
 }) {
-  const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
   const ancla = useRef<HTMLElement | null>(null);
@@ -80,7 +80,19 @@ export function useMenuPickingCds({
   const [valor, setValor] = useState("");
   const [destino, setDestino] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const bloqueado = guardando || !!ocupado || !!otro;
+  const cola = useColaPicking<CambioPickingCds>({
+    ocupado,
+    yo,
+    bloqueo: !!otro,
+    mandar: async (cambios) => {
+      await reporteCds.editarPicking(pais, cambios);
+      await cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
+    },
+    // Una reasignación toca también el día de la otra jornada
+    clave: (c) =>
+      [c.jornada, ...(c.reasignar ? [c.reasignar.jornada] : [])].map((j) => celdaCds(c.cd, j.toUpperCase(), c.fecha)),
+  });
+  const bloqueado = guardando || !cola.puede;
 
   const porClave = useMemo(() => {
     const m = new Map<string, RegistroCd>();
@@ -143,15 +155,12 @@ export function useMenuPickingCds({
   /**
    * Manda los cambios. Los hace el servidor en segundo plano, como una
    * actualización: el progreso se ve arriba y, al terminar, avisa cómo salió.
+   * Si hay un cambio propio en curso, esperan en la cola.
    */
   const enviar = async (cambios: CambioPickingCds[]) => {
     setGuardando(true);
     try {
-      await reporteCds.editarPicking(pais, cambios);
-      cerrar();
-      await cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
-    } catch (e) {
-      notificar("No se pudo cambiar el picking", (e as Error).message, "mal");
+      if (await cola.enviar(cambios)) cerrar();
     } finally {
       setGuardando(false);
     }
@@ -227,7 +236,7 @@ export function useMenuPickingCds({
           <p className="st-mp-ocupado" role="status">
             <span className="giro-chico" aria-hidden="true" />
             {ocupado
-              ? `${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: espera a que termine.`
+              ? `${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: ${cola.mio && !otro ? "lo que cambies ahora espera y sale al terminar." : "espera a que termine."}`
               : `Ya estás ${otro!.que}: espera a que termine.`}
           </p>
         )}
@@ -236,7 +245,15 @@ export function useMenuPickingCds({
     </Flotante>
   );
 
-  return { menu, vista };
+  return {
+    menu,
+    vista: (
+      <>
+        {vista}
+        {cola.barra}
+      </>
+    ),
+  };
 }
 
 /* ───────── El menú de un día: capacidad (cambiar, sumar, reasignar) y activarlo ───────── */
