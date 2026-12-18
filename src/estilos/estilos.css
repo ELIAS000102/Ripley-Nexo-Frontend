@@ -493,6 +493,12 @@ table.dias { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 /* Cambios sin guardar (varios días) */
 .pendientes { position: fixed; z-index: 40; left: calc(50% + 124px); bottom: 20px; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--r-2); background: var(--tinta); color: var(--lienzo); box-shadow: var(--sombra-2); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
 .pendientes.cerrado { transform: translate(-50%, 16px); opacity: 0; pointer-events: none; }
+/* Un día del picking (ST y CDs) con un cambio sin guardar: una esquina, como la nota de una celda de Excel. Enseña ya el valor nuevo */
+td.cambio-pendiente, tr.cambio-pendiente > td:first-child { position: relative; }
+td.cambio-pendiente::after, tr.cambio-pendiente > td:first-child::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; background: var(--alerta); clip-path: polygon(0 0, 100% 0, 100% 100%); pointer-events: none; }
+tr.cambio-pendiente > td:first-child::after { right: auto; left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.st-menu-picking .st-mp-pendiente { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 6px; padding: 4px 4px 4px 9px; border-radius: 8px; background: var(--alerta-suave); font-size: 12px; color: var(--tinta); line-height: 1.35; }
+.st-menu-picking .st-mp-pendiente b { font-weight: 600; }
 .pendientes .btn.fantasma { color: color-mix(in srgb, var(--lienzo) 75%, transparent); }
 .pendientes .btn.fantasma:hover { background: rgba(255, 255, 255, 0.08); color: var(--lienzo); }
 html[data-tema="oscuro"] .pendientes .btn.fantasma:hover { background: rgba(0, 0, 0, 0.08); }

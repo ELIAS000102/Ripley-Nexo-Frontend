@@ -298,6 +298,7 @@ function Celda({
   onSalir,
   evento,
   onMenu,
+  pendiente,
 }: {
   d: DiaSt | null | undefined;
   onEntrar?: (e: MouseEvent<HTMLElement>) => void;
@@ -305,6 +306,8 @@ function Celda({
   evento?: boolean;
   /** El clic derecho: el menú para cambiar el día (RT y DT) */
   onMenu?: (e: MouseEvent<HTMLElement>) => void;
+  /** Tiene un cambio sin guardar: se marca */
+  pendiente?: boolean;
 }) {
   if (!d)
     return (
@@ -315,7 +318,7 @@ function Celda({
   const cerrada = !d.activa;
   return (
     <td
-      className={`st-c${cerrada ? " cerrada" : ""}${evento ? " evento" : ""}`}
+      className={`st-c${cerrada ? " cerrada" : ""}${evento ? " evento" : ""}${pendiente ? " cambio-pendiente" : ""}`}
       style={
         !cerrada && d.porcentaje !== null
           ? { background: colorExcel(d.porcentaje) }
@@ -489,6 +492,7 @@ export function VistaDetallada({
                             onEntrar={d ? mostrar(t, vista, i) : undefined}
                             onSalir={ocultar}
                             onMenu={menu?.alDia(t, i)}
+                            pendiente={menu?.pendiente(t.codigo, i)}
                           />
                         );
                       })}
@@ -594,6 +598,7 @@ export function TablaResumen({
     total: boolean,
     entrar?: (e: MouseEvent<HTMLElement>) => void,
     alMenu?: (e: MouseEvent<HTMLElement>) => void,
+    pendiente = false,
   ): ReactNode => {
     if (!d)
       return (
@@ -617,7 +622,7 @@ export function TablaResumen({
         <td className={clase} onContextMenu={alMenu}>
           {nf(d.utilizado)}
         </td>
-        <td className={clase} onContextMenu={alMenu}>
+        <td className={`${clase}${pendiente ? " cambio-pendiente" : ""}`} onContextMenu={alMenu}>
           {nf(d.asignado)}
         </td>
         <td
@@ -731,6 +736,7 @@ export function TablaResumen({
                               false,
                               d ? mostrar(t, tabla, i) : undefined,
                               menu?.alDia(t, i),
+                              menu?.pendiente(t.codigo, i),
                             )}
                           </Fragment>
                         );

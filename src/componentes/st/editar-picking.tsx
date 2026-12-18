@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useColaPicking } from "@/componentes/cola-picking";
+import { useCambiosSinGuardar } from "@/componentes/cambios-sin-guardar";
 import { Flotante, navegarConFlechas } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
-import { usePreguntar } from "@/componentes/preguntar";
 import { ddmm, diaSemana, filtrar } from "@/componentes/st/vistas";
 import {
   reporteSt,
@@ -24,8 +23,10 @@ import { nf } from "@/lib/formato";
  * - en el día de una tienda: su asignado, o activarlo o desactivarlo;
  * - en la fecha de la columna: activarla en todas las tiendas (las que se ven).
  * Va a Ripley por el backend, que corrige el reporte guardado: los paneles
- * abiertos lo vuelven a pedir. Mientras corre un cambio propio se puede seguir
- * cambiando: lo nuevo espera en la cola y sale en una tanda al terminar.
+ * abiertos lo vuelven a pedir.
+ *
+ * Cada cambio se queda sin guardar: la tabla enseña el día como quedaría,
+ * marcado, y el menú parte de ahí. «Guardar» los manda todos juntos.
  */
 
 /** Lo que las tablas llaman al hacer clic derecho */
@@ -35,6 +36,76 @@ export interface MenuPickingSt {
     i: number,
   ) => (e: MouseEvent<HTMLElement>) => void;
   alaFecha: (i: number) => (e: MouseEvent<HTMLElement>) => void;
+  /** Si el día de la tienda tiene un cambio sin guardar (para marcarlo) */
+  pendiente: (codigo: string, i: number) => boolean;
+}
+
+/** Un cambio sin guardar: el de la API y su tabla */
+type PendienteSt = CambioPickingSt & { tabla: TablaPickingSt };
+const claveSt = (tabla: string, codigo: string, fecha: string) => `${tabla}|${codigo}|${fecha}`;
+
+/** El día como quedaría con el cambio */
+function conCambio(d: DiaSt, c: Pick<CambioPickingSt, "asignado" | "activa">): DiaSt {
+  const asignado = c.asignado ?? d.asignado;
+  return {
+    ...d,
+    asignado,
+    activa: c.activa ?? d.activa,
+    disponible: asignado - d.utilizado,
+    porcentaje: asignado ? Math.round((d.utilizado / asignado) * 100) : null,
+  };
+}
+
+/** Los totales de una fecha, de los días abiertos (como en el backend) */
+function totalizar(fechas: string[], filas: (DiaSt | null | undefined)[][]) {
+  return fechas.map((fecha, i) => {
+    let asignado = 0;
+    let utilizado = 0;
+    let abiertas = 0;
+    for (const f of filas) {
+      const d = f[i];
+      if (!d?.activa) continue;
+      asignado += d.asignado;
+      utilizado += d.utilizado;
+      abiertas++;
+    }
+    return {
+      fecha,
+      asignado,
+      utilizado,
+      disponible: asignado - utilizado,
+      porcentaje: asignado > 0 ? Math.round((utilizado / asignado) * 100) : null,
+      abiertas,
+    };
+  });
+}
+
+/** El reporte (el de `dePicking`) como quedaría con los cambios sin guardar de la tabla */
+function previa(r: ReporteSt | null, tabla: TablaPickingSt | null, lista: PendienteSt[]): ReporteSt | null {
+  const mios = new Map(lista.filter((c) => c.tabla === tabla).map((c) => [claveSt(c.tabla, c.codigo, c.fecha), c]));
+  if (!r || !tabla || !mios.size) return r;
+  const fechas = r.parametros.fechas;
+  const grupos = r.grupos.map((g) => {
+    const tiendas = g.tiendas.map((t) => {
+      const a = t[tabla];
+      if (!a) return t;
+      const dias = a.dias.map((d, i) => {
+        const c = d && mios.get(claveSt(tabla, t.codigo, fechas[i]));
+        return c ? conCambio(d, c) : d;
+      });
+      return { ...t, [tabla]: { ...a, dias } };
+    });
+    const totales = totalizar(
+      fechas,
+      tiendas.map((t) => t[tabla]?.dias ?? []),
+    );
+    return { ...g, tiendas, totales: { ...g.totales, [tabla]: totales } };
+  });
+  const totales = totalizar(
+    fechas,
+    grupos.flatMap((g) => g.tiendas.map((t) => t[tabla]?.dias ?? [])),
+  );
+  return { ...r, grupos, totales: { ...r.totales, [tabla]: totales } };
 }
 
 interface TiendaDia {
@@ -67,12 +138,11 @@ export function useMenuPicking({
   tabla: TablaPickingSt | null;
   r: ReporteSt | null;
   filtro: string;
-  /** Lo que está en curso en el país: un cambio propio deja seguir (va a la cola); lo demás, no */
+  /** Lo que está en curso en el país: se puede preparar, y se guarda cuando termine */
   ocupado: ActualizacionSt | null;
   /** El correo de quien mira: lo suyo se dice «Estás…» */
   yo: string | null;
 }) {
-  const preguntar = usePreguntar();
   const cliente = useQueryClient();
   const ancla = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -80,22 +150,32 @@ export function useMenuPicking({
   const [asignado, setAsignado] = useState<string | null>(null);
   // El formulario del asignado también activa el día (uno en negativo, que Ripley no enciende así)
   const [yActivar, setYActivar] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const cola = useColaPicking<CambioPickingSt & { tabla: TablaPickingSt }>({
+  const cambios = useCambiosSinGuardar<PendienteSt>({
     ocupado,
     yo,
-    mandar: async (cambios) => {
+    mandar: async (tanda) => {
       await reporteSt.editarPicking(
         pais,
-        cambios[0].tabla,
-        cambios.map(({ codigo, fecha, asignado, activa }) => ({ codigo, fecha, asignado, activa })),
+        tanda[0].tabla,
+        tanda.map(({ codigo, fecha, asignado, activa }) => ({ codigo, fecha, asignado, activa })),
       );
       await cliente.invalidateQueries({ queryKey: ["st-estado", pais] });
     },
-    clave: (c) => `${c.tabla}|${c.codigo}|${c.fecha}`,
+    claves: (c) => [claveSt(c.tabla, c.codigo, c.fecha)],
     grupo: (c) => c.tabla,
   });
-  const bloqueado = guardando || !cola.puede;
+  const { lista, setLista } = cambios;
+  // Los días como están en el reporte, para saber si un cambio deja el día como estaba
+  const originales = useMemo(() => {
+    const m = new Map<string, DiaSt>();
+    if (!r || !tabla) return m;
+    for (const t of r.grupos.flatMap((g) => g.tiendas))
+      t[tabla]?.dias.forEach((d, i) => d && m.set(claveSt(tabla, t.codigo, r.parametros.fechas[i]), d));
+    return m;
+  }, [r, tabla]);
+  const rPrevia = useMemo(() => previa(r, tabla, cambios.vista), [r, tabla, cambios.vista]);
+  const pendientes = useMemo(() => new Map(lista.map((c) => [claveSt(c.tabla, c.codigo, c.fecha), c])), [lista]);
+  const bloqueado = cambios.guardando;
 
   const editando = asignado !== null;
   const cerrar = () => {
@@ -131,21 +211,21 @@ export function useMenuPicking({
   };
 
   const menu: MenuPickingSt | undefined =
-    tabla && r
+    tabla && rPrevia
       ? {
           alDia: (t, i) => (e) =>
             abrir(e, {
               tipo: "dia",
               codigo: t.codigo,
               nombre: t.nombre,
-              fecha: r.parametros.fechas[i],
+              fecha: rPrevia.parametros.fechas[i],
               dia: t[tabla]?.dias[i] ?? null,
             }),
           alaFecha: (i) => (e) =>
             abrir(e, {
               tipo: "fecha",
-              fecha: r.parametros.fechas[i],
-              tiendas: filtrar(r, filtro)
+              fecha: rPrevia.parametros.fechas[i],
+              tiendas: filtrar(rPrevia, filtro)
                 .flatMap((g) => g.tiendas)
                 .map((t) => ({
                   codigo: t.codigo,
@@ -153,76 +233,65 @@ export function useMenuPicking({
                   dia: t[tabla]?.dias[i] ?? null,
                 })),
             }),
+          pendiente: (codigo, i) => pendientes.has(claveSt(tabla, codigo, rPrevia.parametros.fechas[i])),
         }
       : undefined;
 
   /**
-   * Manda los cambios. Los hace el servidor en segundo plano, como una
-   * actualización: el progreso se ve arriba y, al terminar, avisa cómo salió.
-   * Si hay un cambio propio en curso, esperan en la cola.
+   * Deja los cambios sin guardar. Uno sobre un día que ya tenía otro se
+   * junta con él, y si el día queda como estaba, deja de estar pendiente.
    */
-  const enviar = async (cambios: CambioPickingSt[]) => {
+  const agregar = (nuevos: CambioPickingSt[]) => {
     if (!tabla) return;
-    setGuardando(true);
-    try {
-      if (await cola.enviar(cambios.map((c) => ({ ...c, tabla })))) cerrar();
-    } finally {
-      setGuardando(false);
-    }
+    setLista((xs) => {
+      const salida = [...xs];
+      for (const c of nuevos) {
+        const k = claveSt(tabla, c.codigo, c.fecha);
+        const i = salida.findIndex((x) => claveSt(x.tabla, x.codigo, x.fecha) === k);
+        const junto: PendienteSt = { ...(i >= 0 ? salida[i] : { tabla, codigo: c.codigo, fecha: c.fecha }), ...c };
+        const o = originales.get(k);
+        if (o && junto.asignado === o.asignado) delete junto.asignado;
+        if (o && junto.activa === o.activa) delete junto.activa;
+        const vacio = junto.asignado === undefined && junto.activa === undefined;
+        if (i >= 0) salida.splice(i, 1);
+        if (!vacio) salida.push(junto);
+      }
+      return salida;
+    });
+    cerrar();
+  };
+  const quitar = (codigo: string, fecha: string) => {
+    if (!tabla) return;
+    setLista((xs) => xs.filter((x) => claveSt(x.tabla, x.codigo, x.fecha) !== claveSt(tabla, codigo, fecha)));
   };
 
   /**
    * Activa o desactiva la fecha en todas las tiendas (las que se ven). Ripley
    * no enciende un día en negativo (más utilizado que asignado): a esos se les
-   * sube antes el asignado a lo utilizado, y se dice en la confirmación.
+   * sube antes el asignado a lo utilizado (lo dice el menú).
    */
-  const cambiarTodas = async (
-    o: Extract<Objetivo, { tipo: "fecha" }>,
-    activar: boolean,
-  ) => {
-    if (!tabla) return;
-    const tocan = o.tiendas.filter((t) => t.dia && t.dia.activa !== activar);
-    const negativas = activar ? tocan.filter((t) => enNegativo(t.dia!)) : [];
-    cerrar();
-    const lista = (ts: TiendaDia[], conCifras = false) => {
-      const nombres = ts.map(
-        (t) =>
-          `${t.codigo} ${t.nombre}${conCifras ? ` (${nf(t.dia!.utilizado)} utilizado, ${nf(t.dia!.asignado)} asignado)` : ""}`,
-      );
-      return `${nombres.slice(0, 8).join(", ")}${nombres.length > 8 ? ` y ${nombres.length - 8} más` : ""}`;
-    };
-    const cuantas = tocan.length === 1 ? "1 tienda" : `${tocan.length} tiendas`;
-    const verbo = activar ? "Activar" : "Desactivar";
-    if (
-      !(await preguntar(
-        `${verbo} el ${nombreDia(o.fecha)} en ${cuantas}`,
-        [
-          `Se ${activar ? "activa" : "desactiva"} en Ripley el picking ${SERVICIO[tabla]} de ${lista(tocan)}.`,
-          ...(negativas.length
-            ? [
-                `${negativas.length === 1 ? "Una está" : `${negativas.length} están`} en negativo y Ripley no ${negativas.length === 1 ? "la enciende" : "las enciende"} así: primero se sube su asignado a lo utilizado (quedan sin disponible) y después se ${negativas.length === 1 ? "activa" : "activan"}. ${lista(negativas, true)}.`,
-              ]
-            : []),
-          activar
-            ? "Las que ya lo tienen activo no se tocan."
-            : "Dejan de tomar pedidos ese día. Las que ya están desactivadas no se tocan.",
-        ],
-        { si: `${verbo} ${tocan.length}`, no: "Cancelar", peligro: !activar },
-      ))
-    )
-      return;
-    await enviar(
-      tocan.map((t) =>
-        activar && enNegativo(t.dia!)
-          ? {
-              codigo: t.codigo,
-              fecha: o.fecha,
-              asignado: t.dia!.utilizado,
-              activa: true,
-            }
-          : { codigo: t.codigo, fecha: o.fecha, activa: activar },
-      ),
+  const cambiarTodas = (o: Extract<Objetivo, { tipo: "fecha" }>, activar: boolean) =>
+    agregar(
+      o.tiendas
+        .filter((t) => t.dia && t.dia.activa !== activar)
+        .map((t) =>
+          activar && enNegativo(t.dia!)
+            ? { codigo: t.codigo, fecha: o.fecha, asignado: t.dia!.utilizado, activa: true }
+            : { codigo: t.codigo, fecha: o.fecha, activa: activar },
+        ),
     );
+
+  /** Lo que tiene sin guardar el día del menú, dicho corto, con cómo estaba */
+  const pendienteDe = (codigo: string, fecha: string) => {
+    const c = tabla ? pendientes.get(claveSt(tabla, codigo, fecha)) : undefined;
+    if (!c || !tabla) return null;
+    const o = originales.get(claveSt(tabla, codigo, fecha));
+    return [
+      c.asignado !== undefined ? `asignado ${o ? `${nf(o.asignado)} → ` : ""}${nf(c.asignado)}` : null,
+      c.activa !== undefined ? (c.activa ? "activar" : "desactivar") : null,
+    ]
+      .filter(Boolean)
+      .join(" y ");
   };
 
   const n = asignado === null ? NaN : Number(asignado);
@@ -267,6 +336,23 @@ export function useMenuPicking({
                 </>
               )}
             </p>
+            {pendienteDe(obj.codigo, obj.fecha) && (
+              <p className="st-mp-pendiente">
+                <span>
+                  Sin guardar: <b>{pendienteDe(obj.codigo, obj.fecha)}</b>
+                </span>
+                <button
+                  type="button"
+                  className="btn fantasma chico"
+                  onClick={() => {
+                    quitar(obj.codigo, obj.fecha);
+                    cerrar();
+                  }}
+                >
+                  Quitar
+                </button>
+              </p>
+            )}
             {asignado === null ? (
               <button
                 type="button"
@@ -290,7 +376,7 @@ export function useMenuPicking({
                 onSubmit={(ev) => {
                   ev.preventDefault();
                   if (!valido || bloqueado) return;
-                  void enviar([
+                  agregar([
                     {
                       codigo: obj.codigo,
                       fecha: obj.fecha,
@@ -324,17 +410,13 @@ export function useMenuPicking({
                       (!yActivar && n === obj.dia.asignado)
                     }
                   >
-                    {guardando
-                      ? "Guardando…"
-                      : yActivar
-                        ? "Guardar y activar"
-                        : "Guardar"}
+                    {yActivar ? "Cambiar y activar" : "Cambiar"}
                   </button>
                 </div>
                 {yActivar ? (
                   <small className="st-mp-aviso">
-                    En negativo Ripley no lo activa: primero se guarda el
-                    asignado y después se activa.
+                    En negativo Ripley no lo activa: al guardar, primero va
+                    el asignado y después se activa.
                   </small>
                 ) : (
                   valido &&
@@ -360,7 +442,7 @@ export function useMenuPicking({
                     setAsignado(String(obj.dia!.utilizado));
                     return;
                   }
-                  void enviar([
+                  agregar([
                     {
                       codigo: obj.codigo,
                       fecha: obj.fecha,
@@ -375,9 +457,7 @@ export function useMenuPicking({
                     {obj.dia.activa ? "Desactivar el día" : "Activar el día"}
                   </b>
                   <small>
-                    {guardando
-                      ? "Mandando a Ripley…"
-                      : obj.dia.activa
+                    {obj.dia.activa
                         ? "Deja de tomar pedidos ese día"
                         : enNegativo(obj.dia)
                           ? `Está en negativo: primero hay que subir el asignado a ${nf(obj.dia.utilizado)} o más`
@@ -424,7 +504,7 @@ export function useMenuPicking({
               role="menuitem"
               className="item"
               disabled={!cerradas.length || bloqueado}
-              onClick={() => void cambiarTodas(obj, true)}
+              onClick={() => cambiarTodas(obj, true)}
             >
               <Icono nombre="check" />
               <span>
@@ -445,7 +525,7 @@ export function useMenuPicking({
               role="menuitem"
               className="item"
               disabled={!activas || bloqueado}
-              onClick={() => void cambiarTodas(obj, false)}
+              onClick={() => cambiarTodas(obj, false)}
             >
               <Icono nombre="quitar" />
               <span>
@@ -484,7 +564,7 @@ export function useMenuPicking({
         {ocupado && obj && (
           <p className="st-mp-ocupado" role="status">
             <span className="giro-chico" aria-hidden="true" />
-            {`${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: ${cola.mio ? "lo que cambies ahora espera y sale al terminar." : "espera a que termine."}`}
+            {`${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: puedes preparar cambios; se guardan cuando termine.`}
           </p>
         )}
         {contenido}
@@ -494,10 +574,12 @@ export function useMenuPicking({
 
   return {
     menu,
+    /** El reporte como quedaría con los cambios sin guardar: el que enseñan las tablas */
+    r: rPrevia,
     vista: (
       <>
         {vista}
-        {cola.barra}
+        {cambios.barra}
       </>
     ),
   };

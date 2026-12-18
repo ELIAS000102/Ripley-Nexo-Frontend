@@ -157,7 +157,7 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
   };
 
   const ocupado = lanzando || !!a || !!e?.otroReporte || !e;
-  const { menu, vista } = useMenuPickingCds({ pais, r, ocupado: a, otro: e?.otroReporte ?? null, yo });
+  const { menu, vista, r: rVista } = useMenuPickingCds({ pais, r, ocupado: a, otro: e?.otroReporte ?? null, yo });
   return (
     <>
       <div className="cabecera">
@@ -255,11 +255,12 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
                 <Icono nombre="info" />
                 <span>
                   Clic derecho en el día de una jornada para cambiar su capacidad (o sumarle, o reasignarla a otra jornada) y activarlo o
-                  desactivarlo; en el total del CD, para activar o desactivar todas sus jornadas de esa fecha.
+                  desactivarlo; en el total del CD, para activar o desactivar todas sus jornadas de esa fecha. Los cambios quedan marcados sin
+                  guardar hasta que le des a «Guardar».
                 </span>
               </p>
-              <Pivot r={r} menu={menu} />
-              <PivotMovil r={r} menu={menu} />
+              <Pivot r={rVista ?? r} menu={menu} />
+              <PivotMovil r={rVista ?? r} menu={menu} />
               {vista}
             </>
           ) : (
@@ -552,7 +553,7 @@ function PivotMovil({ r, menu }: { r: ReporteCds; menu?: MenuPickingCds }) {
                     const inactiva = j.activo === false;
                     const p = pct(j.utilizado, j.asignado);
                     return (
-                      <tr key={j.jornada} className={inactiva ? "apagada" : ""} data-cds={celdaCds(cd.code, j.jornada, actual)} onContextMenu={menu?.alDia(cd, j.jornada, actual)}>
+                      <tr key={j.jornada} className={`${inactiva ? "apagada" : ""}${menu?.pendiente(cd.code, j.jornada, actual) ? " cambio-pendiente" : ""}`} data-cds={celdaCds(cd.code, j.jornada, actual)} onContextMenu={menu?.alDia(cd, j.jornada, actual)}>
                         <td>{j.jornada}</td>
                         <td>{nf(j.utilizado)}</td>
                         <td>{nf(j.asignado)}</td>
@@ -615,7 +616,7 @@ function Pivot({ r, menu }: { r: ReporteCds; menu?: MenuPickingCds }) {
 
   // El clic derecho: las tres celdas del día (o del total) abren el mismo menú
   type Clic = { "data-cds": string; onContextMenu?: (e: React.MouseEvent<HTMLElement>) => void };
-  const celdas = (d: { utilizado: number; asignado: number; activo?: boolean } | undefined, sinColor: boolean, titulo = "", clic?: Clic) => {
+  const celdas = (d: { utilizado: number; asignado: number; activo?: boolean } | undefined, sinColor: boolean, titulo = "", clic?: Clic, pendiente = false) => {
     if (!d) return [<td key="u" className="apagada">—</td>, <td key="a" className="apagada">—</td>, <td key="p" className="pct sep apagada">—</td>];
     const pct = d.asignado > 0 ? Math.round((d.utilizado / d.asignado) * 100) : 0;
     const inactivo = d.activo === false;
@@ -625,7 +626,7 @@ function Pivot({ r, menu }: { r: ReporteCds; menu?: MenuPickingCds }) {
       <td key="u" className={clase} {...clic}>
         {nf(d.utilizado)}
       </td>,
-      <td key="a" className={`${clase}${d.asignado < d.utilizado ? " cds-negativo" : ""}`} {...clic}>
+      <td key="a" className={`${clase}${d.asignado < d.utilizado ? " cds-negativo" : ""}${pendiente ? " cambio-pendiente" : ""}`} {...clic}>
         {nf(d.asignado)}
       </td>,
       <td key="p" className={`pct sep ${clase} ${conColor ? "con-calor" : ""}`} style={conColor ? { background: colorPorcentaje(pct) } : undefined} title={titulo} {...clic}>
@@ -661,6 +662,7 @@ function Pivot({ r, menu }: { r: ReporteCds; menu?: MenuPickingCds }) {
               false,
               d ? `${nombreCd(cd)}, ${jornada}, ${diaSemana(f)} ${f.slice(8)}/${f.slice(5, 7)}: ${nf(d.utilizado)} de ${nf(d.asignado)}` : "",
               { "data-cds": celdaCds(cd.code, jornada, f), onContextMenu: menu?.alDia(cd, jornada, f) },
+              menu?.pendiente(cd.code, jornada, f),
             ).map((c, i) => <CeldaClave key={`${f}-${i}`}>{c}</CeldaClave>);
           })}
         </tr>

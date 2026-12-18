@@ -449,12 +449,13 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                 <span className="st-solo-escritorio">
                   Clic derecho en el día de una tienda para cambiar su asignado
                   o activarlo y desactivarlo; en la fecha de la columna, para
-                  activarla o desactivarla en todas las tiendas.
+                  activarla o desactivarla en todas las tiendas. Los cambios
+                  quedan marcados sin guardar hasta que le des a «Guardar».
                 </span>
                 <span className="st-solo-movil">
                   Mantén pulsada una tienda para cambiar su asignado o activar
                   el día; mantén pulsado el día de arriba para activarlo o
-                  desactivarlo en todas.
+                  desactivarlo en todas. Se guardan juntos con «Guardar».
                 </span>
               </p>
             )}
@@ -482,7 +483,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                     <div className="st-solo-movil">
                       <VistaMovilSt
                         key={tabla}
-                        r={rp ?? r}
+                        r={editar.r ?? rp ?? r}
                         tabla={
                           pestana === "st" && forma === "resumida"
                             ? "recepcion"
@@ -496,7 +497,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                     <div className="st-solo-escritorio">
                       {forma === "detallada" ? (
                         <VistaDetallada
-                          r={rp ?? r}
+                          r={editar.r ?? rp ?? r}
                           vista={tabla}
                           filtro={filtro}
                           ocultarCerrados={!verCerrados}
@@ -520,7 +521,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
                               : "Picking DT: despacho"}
                           </h3>
                           <TablaResumen
-                            r={rp ?? r}
+                            r={editar.r ?? rp ?? r}
                             filtro={filtro}
                             tabla={pestana === "rt" ? "pickingRt" : "pickingDt"}
                             ocultarCerrados={!verCerrados}

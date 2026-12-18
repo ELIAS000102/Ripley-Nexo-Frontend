@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useColaPicking } from "@/componentes/cola-picking";
+import { useCambiosSinGuardar } from "@/componentes/cambios-sin-guardar";
 import { Flotante, navegarConFlechas } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
-import { usePreguntar } from "@/componentes/preguntar";
 import { nombreDia } from "@/componentes/st/editar-picking";
 import {
   reporteCds,
@@ -29,14 +28,18 @@ import { nf } from "@/lib/formato";
  * Una capacidad que queda en negativo (por debajo de lo utilizado) desactiva
  * el día sola, y un día en negativo no se activa, ni uno a uno ni en masa.
  * Va a Ripley por el backend, que corrige el reporte guardado: los paneles
- * abiertos lo vuelven a pedir. Mientras corre un cambio propio se puede seguir
- * cambiando: lo nuevo espera en la cola y sale en una tanda al terminar.
+ * abiertos lo vuelven a pedir.
+ *
+ * Cada cambio se queda sin guardar: la tabla enseña el día como quedaría,
+ * marcado, y el menú parte de ahí. «Guardar» los manda todos juntos.
  */
 
 /** Lo que la tabla llama al hacer clic derecho */
 export interface MenuPickingCds {
   alDia: (cd: CdReporte, jornada: string, fecha: string) => (e: MouseEvent<HTMLElement>) => void;
   alTotal: (cd: CdReporte, fecha: string) => (e: MouseEvent<HTMLElement>) => void;
+  /** Si el día de la jornada tiene un cambio sin guardar (para marcarlo) */
+  pendiente: (cd: string, jornada: string, fecha: string) => boolean;
 }
 
 type Objetivo =
@@ -49,13 +52,45 @@ export const celdaCds = (cd: string, jornada: string, fecha: string) => `${cd}|$
 const nombreCd = (cd: CdReporte) => cd.alias?.[0] || cd.nombre || cd.code;
 /** Más utilizado que capacidad: así no se activa */
 export const enNegativo = (x: Pick<RegistroCd, "asignado" | "utilizado">) => x.asignado < x.utilizado;
+/** Los días (celdas) que toca un cambio: el suyo y, al reasignar, el de la otra jornada */
+const celdasDe = (c: CambioPickingCds) =>
+  [c.jornada, ...(c.reasignar ? [c.reasignar.jornada] : [])].map((j) => celdaCds(c.cd, j, c.fecha));
+const esCapacidad = (c: CambioPickingCds) => c.activa === undefined;
+const conCapacidad = (x: RegistroCd, asignado: number): RegistroCd => ({
+  ...x,
+  asignado,
+  // Como el backend: por debajo de lo utilizado, el día se desactiva
+  activo: asignado < x.utilizado ? false : x.activo,
+  porcentaje: asignado > 0 ? Math.round((x.utilizado / asignado) * 100) : 0,
+});
+
+/** Los días como quedarían con los cambios sin guardar, en su orden */
+function efectivos(registros: RegistroCd[], lista: CambioPickingCds[]) {
+  const m = new Map(registros.map((x) => [celdaCds(x.cd, x.jornada, x.fecha), x]));
+  const poner = (k: string, f: (x: RegistroCd) => RegistroCd) => {
+    const x = m.get(k);
+    if (x) m.set(k, f(x));
+  };
+  for (const c of lista) {
+    const [k, otra] = celdasDe(c);
+    if (c.activa !== undefined) poner(k, (x) => ({ ...x, activo: c.activa! }));
+    else if (c.asignado !== undefined) poner(k, (x) => conCapacidad(x, c.asignado!));
+    else if (c.sumar !== undefined) poner(k, (x) => conCapacidad(x, x.asignado + c.sumar!));
+    else if (c.reasignar) {
+      poner(k, (x) => conCapacidad(x, x.asignado - c.reasignar!.cantidad));
+      poner(otra, (x) => conCapacidad(x, x.asignado + c.reasignar!.cantidad));
+    }
+  }
+  return m;
+}
+
 const MODOS: [Modo, string][] = [
   ["fijar", "Cambiar"],
   ["sumar", "Sumar"],
   ["reasignar", "Reasignar"],
 ];
 
-export function useMenuPickingCds({
+export function useMenuPickingCds<R extends ReporteCds>({
   pais,
   r,
   ocupado,
@@ -63,15 +98,14 @@ export function useMenuPickingCds({
   yo,
 }: {
   pais: Pais;
-  r: ReporteCds | null;
-  /** Lo que está en curso en el país: un cambio propio deja seguir (va a la cola); lo demás, no */
+  r: R | null;
+  /** Lo que está en curso en el país: se puede preparar, y se guarda cuando termine */
   ocupado: ActualizacionCds | null;
   /** Otro reporte del país que actualiza quien mira: mientras tanto tampoco */
   otro: OtroReporteEnCurso | null;
   /** El correo de quien mira: lo suyo se dice «Estás…» */
   yo: string | null;
 }) {
-  const preguntar = usePreguntar();
   const cliente = useQueryClient();
   const ancla = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -79,26 +113,30 @@ export function useMenuPickingCds({
   const [modo, setModo] = useState<Modo | null>(null);
   const [valor, setValor] = useState("");
   const [destino, setDestino] = useState<string | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const cola = useColaPicking<CambioPickingCds>({
+  const cambios = useCambiosSinGuardar<CambioPickingCds>({
     ocupado,
     yo,
-    bloqueo: !!otro,
-    mandar: async (cambios) => {
-      await reporteCds.editarPicking(pais, cambios);
+    bloqueo: otro ? `ya estás ${otro.que}: se guarda cuando termine` : null,
+    mandar: async (tanda) => {
+      await reporteCds.editarPicking(pais, tanda);
       await cliente.invalidateQueries({ queryKey: ["cds-estado", pais] });
     },
-    // Una reasignación toca también el día de la otra jornada
-    clave: (c) =>
-      [c.jornada, ...(c.reasignar ? [c.reasignar.jornada] : [])].map((j) => celdaCds(c.cd, j.toUpperCase(), c.fecha)),
+    claves: celdasDe,
   });
-  const bloqueado = guardando || !cola.puede;
+  const { lista, setLista } = cambios;
+  const bloqueado = cambios.guardando;
 
-  const porClave = useMemo(() => {
-    const m = new Map<string, RegistroCd>();
-    for (const x of r?.registros ?? []) m.set(celdaCds(x.cd, x.jornada, x.fecha), x);
-    return m;
-  }, [r]);
+  // Los días como están en el reporte y como quedarían
+  const originales = useMemo(
+    () => new Map((r?.registros ?? []).map((x) => [celdaCds(x.cd, x.jornada, x.fecha), x])),
+    [r],
+  );
+  const enVista = cambios.vista;
+  const porClave = useMemo(() => efectivos(r?.registros ?? [], enVista), [r, enVista]);
+  const rPrevia = useMemo(
+    () => (r && enVista.length ? { ...r, registros: r.registros.map((x) => porClave.get(celdaCds(x.cd, x.jornada, x.fecha)) ?? x) } : r),
+    [r, enVista, porClave],
+  );
 
   const cerrar = () => {
     setObj(null);
@@ -142,6 +180,10 @@ export function useMenuPickingCds({
           );
           abrir(e, { tipo: "dia", cd, jornada, fecha, reg: porClave.get(celdaCds(cd.code, jornada, fecha)) ?? null, otras });
         },
+        pendiente: (cd, jornada, fecha) => {
+          const k = celdaCds(cd, jornada, fecha);
+          return lista.some((c) => celdasDe(c).includes(k));
+        },
         alTotal: (cd, fecha) => (e) =>
           abrir(e, {
             tipo: "total",
@@ -153,46 +195,86 @@ export function useMenuPickingCds({
     : undefined;
 
   /**
-   * Manda los cambios. Los hace el servidor en segundo plano, como una
-   * actualización: el progreso se ve arriba y, al terminar, avisa cómo salió.
-   * Si hay un cambio propio en curso, esperan en la cola.
+   * Deja los cambios sin guardar. Activar o desactivar reemplaza al que hubiera
+   * del mismo día (y si el día queda como está, no queda nada pendiente). Un
+   * cambio de capacidad sobre un día que ya tenía otro pasa a capacidades
+   * fijas, con lo que se ve en la tabla: así lo que se guarda es lo que se ve.
    */
-  const enviar = async (cambios: CambioPickingCds[]) => {
-    setGuardando(true);
-    try {
-      if (await cola.enviar(cambios)) cerrar();
-    } finally {
-      setGuardando(false);
-    }
+  const agregar = (nuevos: CambioPickingCds[]) => {
+    const registros = r?.registros ?? [];
+    setLista((xs) => {
+      let salida = [...xs];
+      for (const c of nuevos) {
+        const ef = efectivos(registros, salida);
+        const celdas = celdasDe(c);
+        if (c.activa !== undefined) {
+          salida = salida.filter((x) => esCapacidad(x) || celdasDe(x)[0] !== celdas[0]);
+          if (efectivos(registros, salida).get(celdas[0])?.activo !== c.activa) salida.push(c);
+          continue;
+        }
+        const choca = (x: CambioPickingCds) => esCapacidad(x) && celdasDe(x).some((k) => celdas.includes(k));
+        if (!salida.some(choca)) {
+          salida.push(c);
+          continue;
+        }
+        const fijas = new Map<string, number>();
+        for (const x of salida.filter(choca)) for (const k of celdasDe(x)) fijas.set(k, ef.get(k)!.asignado);
+        salida = salida.filter((x) => !choca(x));
+        const actual = (k: string) => ef.get(k)!.asignado;
+        if (c.asignado !== undefined) fijas.set(celdas[0], c.asignado);
+        else if (c.sumar !== undefined) fijas.set(celdas[0], actual(celdas[0]) + c.sumar);
+        else if (c.reasignar) {
+          fijas.set(celdas[0], actual(celdas[0]) - c.reasignar.cantidad);
+          fijas.set(celdas[1], actual(celdas[1]) + c.reasignar.cantidad);
+        }
+        for (const [k, asignado] of fijas) {
+          const o = originales.get(k);
+          if (!o) continue;
+          const otraCapacidad = salida.some((x) => esCapacidad(x) && celdasDe(x).includes(k));
+          if (o.asignado === asignado && !otraCapacidad) continue;
+          salida.push({ cd: o.cd, jornada: o.jornada, fecha: o.fecha, asignado });
+        }
+      }
+      return salida;
+    });
+    cerrar();
+  };
+
+  /** Lo que tiene sin guardar un día, dicho corto */
+  const sinGuardar = (cd: string, jornada: string, fecha: string) => {
+    const k = celdaCds(cd, jornada, fecha);
+    const suyos = lista.filter((c) => celdasDe(c).includes(k));
+    if (!suyos.length) return null;
+    const o = originales.get(k);
+    return suyos
+      .map((c) =>
+        c.activa !== undefined
+          ? c.activa
+            ? "activar"
+            : "desactivar"
+          : c.asignado !== undefined
+            ? `capacidad ${o ? `${nf(o.asignado)} → ` : ""}${nf(c.asignado)}`
+            : c.sumar !== undefined
+              ? `sumar ${nf(c.sumar)}`
+              : c.reasignar && c.jornada === jornada
+                ? `reasignar ${nf(c.reasignar.cantidad)} a ${c.reasignar.jornada}`
+                : `recibe ${nf(c.reasignar!.cantidad)} de ${c.jornada}`,
+      )
+      .join(" y ");
+  };
+  const quitar = (cd: string, jornada: string, fecha: string) => {
+    const k = celdaCds(cd, jornada, fecha);
+    setLista((xs) => xs.filter((c) => !celdasDe(c).includes(k)));
+    cerrar();
   };
 
   /** Activa o desactiva todas las jornadas del CD en la fecha. Las que están en negativo no se activan */
-  const cambiarTodas = async (o: Extract<Objetivo, { tipo: "total" }>, activar: boolean) => {
-    const tocan = o.regs.filter((x) => x.activo !== activar && !(activar && enNegativo(x)));
-    const negativas = activar ? o.regs.filter((x) => !x.activo && enNegativo(x)) : [];
-    cerrar();
-    const lista = (xs: RegistroCd[], conCifras = false) =>
-      xs.map((x) => `${x.jornada}${conCifras ? ` (${nf(x.utilizado)} utilizado, ${nf(x.asignado)} de capacidad)` : ""}`).join(", ");
-    const cuantas = tocan.length === 1 ? "1 jornada" : `${tocan.length} jornadas`;
-    const verbo = activar ? "Activar" : "Desactivar";
-    if (
-      !(await preguntar(
-        `${verbo} ${cuantas} de ${nombreCd(o.cd)} el ${nombreDia(o.fecha)}`,
-        [
-          `Se ${activar ? "activa" : "desactiva"} en Ripley el picking de ${lista(tocan)}.`,
-          ...(negativas.length
-            ? [
-                `${negativas.length === 1 ? "Una está" : `${negativas.length} están`} en negativo y no se ${negativas.length === 1 ? "activa" : "activan"}: ${lista(negativas, true)}. Para activarla, sube antes su capacidad.`,
-              ]
-            : []),
-          activar ? "Las que ya están activas no se tocan." : "Dejan de tomar pedidos ese día. Las que ya están desactivadas no se tocan.",
-        ],
-        { si: `${verbo} ${tocan.length}`, no: "Cancelar", peligro: !activar },
-      ))
-    )
-      return;
-    await enviar(tocan.map((x) => ({ cd: o.cd.code, jornada: x.jornada, fecha: o.fecha, activa: activar })));
-  };
+  const cambiarTodas = (o: Extract<Objetivo, { tipo: "total" }>, activar: boolean) =>
+    agregar(
+      o.regs
+        .filter((x) => x.activo !== activar && !(activar && enNegativo(x)))
+        .map((x) => ({ cd: o.cd.code, jornada: x.jornada, fecha: o.fecha, activa: activar })),
+    );
 
   const contenido = !obj ? null : obj.tipo === "dia" ? (
     <MenuDia
@@ -208,11 +290,12 @@ export function useMenuPickingCds({
       destino={destino}
       setDestino={setDestino}
       bloqueado={bloqueado}
-      guardando={guardando}
-      enviar={(c) => void enviar([c])}
+      enviar={(c) => agregar([c])}
+      sinGuardar={sinGuardar(obj.cd.code, obj.jornada, obj.fecha)}
+      quitar={() => quitar(obj.cd.code, obj.jornada, obj.fecha)}
     />
   ) : (
-    <MenuTotal o={obj} bloqueado={bloqueado} cambiar={(activar) => void cambiarTodas(obj, activar)} />
+    <MenuTotal o={obj} bloqueado={bloqueado} cambiar={(activar) => cambiarTodas(obj, activar)} />
   );
 
   const vista = (
@@ -236,8 +319,8 @@ export function useMenuPickingCds({
           <p className="st-mp-ocupado" role="status">
             <span className="giro-chico" aria-hidden="true" />
             {ocupado
-              ? `${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: ${cola.mio && !otro ? "lo que cambies ahora espera y sale al terminar." : "espera a que termine."}`
-              : `Ya estás ${otro!.que}: espera a que termine.`}
+              ? `${ocupado.usuarioEmail === yo ? "Estás" : `${ocupado.usuarioEmail ?? "Alguien"} está`} ${ocupado.tipo === "cambio" ? "cambiando días del picking" : "actualizando el reporte"}: puedes preparar cambios; se guardan cuando termine.`
+              : `Ya estás ${otro!.que}: puedes preparar cambios; se guardan cuando termine.`}
           </p>
         )}
         {contenido}
@@ -247,10 +330,12 @@ export function useMenuPickingCds({
 
   return {
     menu,
+    /** El reporte como quedaría con los cambios sin guardar: el que enseñan las tablas */
+    r: rPrevia,
     vista: (
       <>
         {vista}
-        {cola.barra}
+        {cambios.barra}
       </>
     ),
   };
@@ -266,8 +351,9 @@ function MenuDia({
   destino,
   setDestino,
   bloqueado,
-  guardando,
   enviar,
+  sinGuardar,
+  quitar,
 }: {
   o: Extract<Objetivo, { tipo: "dia" }>;
   modo: Modo | null;
@@ -277,8 +363,10 @@ function MenuDia({
   destino: string | null;
   setDestino: (j: string) => void;
   bloqueado: boolean;
-  guardando: boolean;
   enviar: (c: CambioPickingCds) => void;
+  /** Lo que tiene sin guardar el día, o null */
+  sinGuardar: string | null;
+  quitar: () => void;
 }) {
   const cab = (
     <div className="st-mp-cab">
@@ -349,6 +437,16 @@ function MenuDia({
           </>
         )}
       </p>
+      {sinGuardar && (
+        <p className="st-mp-pendiente">
+          <span>
+            Sin guardar: <b>{sinGuardar}</b>
+          </span>
+          <button type="button" className="btn fantasma chico" onClick={quitar}>
+            Quitar
+          </button>
+        </p>
+      )}
       {modo === null ? (
         <>
           <button type="button" role="menuitem" className="item" disabled={bloqueado} onClick={() => setModo("fijar")}>
@@ -430,7 +528,7 @@ function MenuDia({
               onChange={(ev) => setValor(ev.target.value)}
             />
             <button type="submit" className="btn primario chico" disabled={!valido || bloqueado}>
-              {guardando ? "Guardando…" : modo === "fijar" ? "Guardar" : modo === "sumar" ? "Sumar" : "Reasignar"}
+              {modo === "fijar" ? "Cambiar" : modo === "sumar" ? "Sumar" : "Reasignar"}
             </button>
           </div>
           {aviso}
@@ -447,9 +545,7 @@ function MenuDia({
         <span>
           <b>{d.activo ? "Desactivar el día" : "Activar el día"}</b>
           <small>
-            {guardando
-              ? "Mandando a Ripley…"
-              : d.activo
+            {d.activo
                 ? "Deja de tomar pedidos ese día"
                 : enNegativo(d)
                   ? `Está en negativo: sube la capacidad a ${nf(d.utilizado)} o más para activarlo`
