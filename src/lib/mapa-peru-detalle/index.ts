@@ -1,8 +1,11 @@
 /*
- * El detalle del mapa del Perú, un archivo por departamento: el trazo de sus
- * provincias y el de sus distritos. Pesa, así que cada departamento se carga
- * aparte la primera vez que se abre. La provincia de Lima y el Callao no traen
- * distritos aquí: los tiene mapa-lima-distritos.ts, con más detalle.
+ * El detalle del mapa del Perú. Pesa, así que se carga aparte:
+ *  - provincias.ts: el trazo de todas las provincias, la primera vez que se abre
+ *    un departamento (las de los vecinos también se dibujan, para que sus
+ *    límites coincidan con los del departamento abierto);
+ *  - un archivo por departamento con el trazo de sus distritos.
+ * La provincia de Lima y el Callao no traen distritos aquí: los tiene
+ * mapa-lima-distritos.ts, con más detalle.
  *
  * Fuentes de los límites:
  *  - Provincias: geoBoundaries (wmgeolab), PER ADM2, datos del Instituto
@@ -16,7 +19,7 @@
  * Lo genera un script; no se edita a mano.
  */
 
-export interface TrazoProvincia {
+interface Trazo {
   nombre: string;
   d: string;
   /** Dónde va su nombre (el punto de dentro más alejado del borde) */
@@ -25,25 +28,27 @@ export interface TrazoProvincia {
   area: number;
 }
 
-export interface TrazoDistrito extends TrazoProvincia {
+export interface TrazoProvincia extends Trazo {
+  /** En mayúsculas y sin tildes, como en PROVINCIAS_PE (LA LIBERTAD) */
+  departamento: string;
+}
+
+export interface TrazoDistrito extends Trazo {
   /** El nombre de su provincia, como en TrazoProvincia */
   provincia: string;
 }
 
-export interface DetalleDepartamento {
-  PROVINCIAS: TrazoProvincia[];
-  DISTRITOS: TrazoDistrito[];
-}
+/** Todas las provincias del Perú, cada una simplificada para verla con su departamento acercado */
+export const CARGAR_PROVINCIAS = (): Promise<{ PROVINCIAS: TrazoProvincia[] }> => import("./provincias");
 
-/** Por el departamento en mayúsculas y sin tildes, como en PROVINCIAS_PE (LA LIBERTAD) */
-export const CARGAR_DETALLE: Record<string, () => Promise<DetalleDepartamento>> = {
+/** Los distritos de cada departamento, por el departamento como en TrazoProvincia */
+export const CARGAR_DISTRITOS: Record<string, () => Promise<{ DISTRITOS: TrazoDistrito[] }>> = {
   "AMAZONAS": () => import("./amazonas"),
   "ANCASH": () => import("./ancash"),
   "APURIMAC": () => import("./apurimac"),
   "AREQUIPA": () => import("./arequipa"),
   "AYACUCHO": () => import("./ayacucho"),
   "CAJAMARCA": () => import("./cajamarca"),
-  "CALLAO": () => import("./callao"),
   "CUSCO": () => import("./cusco"),
   "HUANCAVELICA": () => import("./huancavelica"),
   "HUANUCO": () => import("./huanuco"),

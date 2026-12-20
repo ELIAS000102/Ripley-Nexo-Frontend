@@ -10,7 +10,7 @@ import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
 import type { Comuna } from "@/lib/mapa-chile-comunas";
 import { DISTRITOS_LIMA_CALLAO } from "@/lib/mapa-lima-distritos";
 import { DEPARTAMENTOS, VISTA, type Departamento } from "@/lib/mapa-peru";
-import { CARGAR_DETALLE, type DetalleDepartamento, type TrazoProvincia } from "@/lib/mapa-peru-detalle";
+import { CARGAR_DISTRITOS, CARGAR_PROVINCIAS, type TrazoDistrito, type TrazoProvincia } from "@/lib/mapa-peru-detalle";
 import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
 
 /*
@@ -20,9 +20,11 @@ import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
  * marca su contorno.
  *
  * En Perú, al hacer clic en un departamento el mapa se acerca a él y traza sus
- * provincias; al hacer clic en una provincia, sus distritos. La provincia de
- * Lima (y el Callao) se abre en los distritos de Lima y el Callao juntos, con
- * más detalle. En Chile, al hacer clic en una región se ven sus comunas. Los
+ * provincias (y las de los vecinos, tenues, para que los límites coincidan: el
+ * trazo del país es más simple); al hacer clic en una provincia, el mapa sigue
+ * acercándose y la provincia se convierte en sus distritos, con las demás
+ * alrededor. La provincia de Lima (y el Callao) se abre en los distritos de Lima
+ * y el Callao juntos, con más detalle. En Chile, al hacer clic en una región se ven sus comunas. Los
  * trazos de provincias, distritos y comunas pesan: se cargan aparte, la
  * primera vez que se abre cada departamento o región. En el detalle el mapa se
  * arrastra y se acerca o aleja con la rueda o con los botones.
@@ -82,7 +84,7 @@ const NOMBRE_BIEN: Record<string, string> = {
   "la Libertad": "La Libertad",
 };
 const corregir = (z: Departamento): Departamento => ({ ...z, nombre: NOMBRE_BIEN[z.nombre] ?? z.nombre });
-/** El departamento como en PROVINCIAS_PE y CARGAR_DETALLE: «La Libertad» → «LA LIBERTAD» */
+/** El departamento como en PROVINCIAS_PE y mapa-peru-detalle: «La Libertad» → «LA LIBERTAD» */
 const claveDep = (nombre: string) => limpiar(nombre).toUpperCase();
 
 const PROVINCIAS_POR_DEP = new Map<string, Provincia[]>();
@@ -216,11 +218,15 @@ function aVista(svg: SVGSVGElement, x: number, y: number) {
 
 /* ── Capas memorizadas: solo se vuelven a dibujar si cambia lo suyo ── */
 
-const CapaPais = memo(function CapaPais({ zonas, marcada, cerca, onEncima, onElegir }: { zonas: Departamento[]; marcada?: string; cerca: boolean; onEncima: (n: string | null) => void; onElegir: (n: string) => void }) {
+const NINGUNA = new Set<string>();
+const nada = () => {};
+
+/** El país. `ocultas`: los departamentos que ya se dibujan con sus provincias */
+const CapaPais = memo(function CapaPais({ zonas, marcada, cerca, ocultas, onEncima, onElegir }: { zonas: Departamento[]; marcada?: string; cerca: boolean; ocultas: Set<string>; onEncima: (n: string | null) => void; onElegir: (n: string) => void }) {
   return zonas.map((z, i) => (
     <path
       key={z.nombre}
-      className={`md-dep${z.nombre === marcada ? " activo" : ""}`}
+      className={`md-dep${z.nombre === marcada ? " activo" : ""}${ocultas.has(z.nombre) ? " oculta" : ""}`}
       d={z.d}
       pathLength={1}
       style={{ animationDelay: `${(i % 9) * 0.07}s` }}
@@ -232,11 +238,19 @@ const CapaPais = memo(function CapaPais({ zonas, marcada, cerca, onEncima, onEle
   ));
 });
 
-const CapaProvincias = memo(function CapaProvincias({ trazos, encima, onEncima, onAbrir }: { trazos: TrazoProvincia[]; encima: string | null; onEncima: (n: string | null) => void; onAbrir: (n: string) => void }) {
+/** Las provincias del departamento abierto; la `abierta` (la que se ve en distritos) se desvanece bajo ellos */
+const CapaProvincias = memo(function CapaProvincias({ trazos, encima, abierta, onEncima, onAbrir, movido }: { trazos: TrazoProvincia[]; encima: string | null; abierta: string | null; onEncima: (n: string | null) => void; onAbrir: (n: string) => void; movido: RefObject<boolean> }) {
   return (
     <g className="md-capa">
       {trazos.map((p) => (
-        <path key={p.nombre} className={`md-prov${p.nombre === encima ? " encima" : ""}`} d={p.d} onMouseEnter={() => onEncima(p.nombre)} onMouseLeave={() => onEncima(null)} onClick={() => onAbrir(p.nombre)}>
+        <path
+          key={p.nombre}
+          className={`md-prov${p.nombre === encima ? " encima" : ""}${p.nombre === abierta ? " abierta" : ""}`}
+          d={p.d}
+          onMouseEnter={() => onEncima(p.nombre)}
+          onMouseLeave={() => onEncima(null)}
+          onClick={() => !movido.current && p.nombre !== abierta && onAbrir(p.nombre)}
+        >
           <title>{`${p.nombre}: clic para ver sus distritos`}</title>
         </path>
       ))}
@@ -244,9 +258,23 @@ const CapaProvincias = memo(function CapaProvincias({ trazos, encima, onEncima, 
   );
 });
 
-const CapaSubzonas = memo(function CapaSubzonas({ zonas, encima, onEncima, arrastre, movido }: { zonas: Subzona[]; encima: string | null; onEncima: (n: string | null) => void; arrastre: RefObject<unknown>; movido: RefObject<boolean> }) {
+/** Las provincias de los departamentos vecinos, tenues: sus límites coinciden con los del abierto */
+const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onElegir, movido }: { trazos: TrazoProvincia[]; abiertas: Set<string>; nombreDep: (clave: string) => string; onElegir: (n: string) => void; movido: RefObject<boolean> }) {
   return (
     <g className="md-capa">
+      {trazos.map((p) => (
+        <path key={`${p.departamento}/${p.nombre}`} className={`md-vecina${abiertas.has(`${p.departamento}/${p.nombre}`) ? " abierta" : ""}`} d={p.d} onClick={() => !movido.current && onElegir(nombreDep(p.departamento))}>
+          <title>{`${p.nombre} (${nombreDep(p.departamento)}): clic para ver ${nombreDep(p.departamento)}`}</title>
+        </path>
+      ))}
+    </g>
+  );
+});
+
+/** Distritos o comunas; `saliendo`: los de la provincia que se acaba de cerrar, mientras se desvanecen */
+const CapaSubzonas = memo(function CapaSubzonas({ zonas, encima, saliendo, onEncima, arrastre, movido }: { zonas: Subzona[]; encima: string | null; saliendo: boolean; onEncima: (n: string | null) => void; arrastre: RefObject<unknown>; movido: RefObject<boolean> }) {
+  return (
+    <g className={`md-capa sub${saliendo ? " saliendo" : ""}`}>
       {zonas.map((z) => (
         <path
           key={z.nombre}
@@ -292,7 +320,11 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   const [provAbierta, setProvAbierta] = useState<string | null>(null);
   const [subEncima, setSubEncima] = useState<string | null>(null);
   const [comunas, setComunas] = useState<Comuna[] | null>(null);
-  const [detallesPE, setDetallesPE] = useState<Record<string, DetalleDepartamento>>({});
+  /** Perú: el trazo de todas las provincias (se carga al abrir el primer departamento) y los distritos de cada departamento */
+  const [provTodas, setProvTodas] = useState<TrazoProvincia[] | null>(null);
+  const [distritosPE, setDistritosPE] = useState<Record<string, TrazoDistrito[]>>({});
+  /** Los distritos de la provincia recién cerrada, mientras se desvanecen al alejarse */
+  const [restos, setRestos] = useState<{ titulo: string; zonas: Subzona[] } | null>(null);
   const [fallo, setFallo] = useState(false);
   const [marco, setMarco] = useState<Marco>(mapa.vista);
   const [ajuste, setAjuste] = useState<Ajuste>(SIN_AJUSTE);
@@ -305,6 +337,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   const arrastre = useRef<{ x: number; y: number; dx: number; dy: number; escala: number } | null>(null);
   const movido = useRef(false);
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const relojRestos = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Lo que mueven el arrastre y la rueda, juntado hasta el próximo fotograma */
   const pendiente = useRef<{ dx?: number; dy?: number; f?: number; p?: { x: number; y: number } } | null>(null);
   const fotograma = useRef(0);
@@ -312,17 +345,18 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   const zonaFija = mapa.zonas.find((z) => z.nombre === fija);
   const depFijo = zonaFija && mapa.provincias ? claveDep(zonaFija.nombre) : null;
   const metaProvincias = useMemo(() => (depFijo ? [...(PROVINCIAS_POR_DEP.get(depFijo) ?? [])].sort((x, y) => x.nombre.localeCompare(y.nombre, "es")) : []), [depFijo]);
-  const detalleDep = depFijo ? detallesPE[depFijo] : undefined;
+  const provDep = useMemo(() => (depFijo && provTodas ? provTodas.filter((p) => p.departamento === depFijo) : null), [depFijo, provTodas]);
+  const distritosDep = depFijo ? distritosPE[depFijo] : undefined;
   // Lima y Callao: la provincia de Lima, o el Callao directamente
   const esLimaCallao = !!zonaFija && !!mapa.provincias && ((zonaFija.nombre === LIMA.departamento && provAbierta === LIMA.provincia) || zonaFija.nombre === LIMA.directo);
 
   const detalle = useMemo<Detalle | null>(() => {
     if (esLimaCallao) return LIMA_CALLAO;
-    if (provAbierta && detalleDep) {
+    if (provAbierta && distritosDep) {
       return {
         titulo: provAbierta,
         unidad: "distritos",
-        zonas: detalleDep.DISTRITOS.filter((d) => d.provincia === provAbierta).map((d) => ({ nombre: d.nombre, d: d.d, x: d.x, y: d.y, area: d.area, grupo: "" })),
+        zonas: distritosDep.filter((d) => d.provincia === provAbierta).map((d) => ({ nombre: d.nombre, d: d.d, x: d.x, y: d.y, area: d.area, grupo: "" })),
         deQue: () => `Distrito de la provincia de ${provAbierta}`,
       };
     }
@@ -336,11 +370,31 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       };
     }
     return null;
-  }, [esLimaCallao, provAbierta, detalleDep, mapa.comunas, zonaFija, comunas]);
+  }, [esLimaCallao, provAbierta, distritosDep, mapa.comunas, zonaFija, comunas]);
   const enDetalle = !!detalle;
-  // Lo que falta por llegar: las provincias del departamento o las comunas de Chile
-  const cargando = !!zonaFija && !detalle && (mapa.comunas ? !comunas : !!mapa.provincias && !detalleDep && zonaFija.nombre !== LIMA.directo);
-  const trazosProv = !detalle && detalleDep ? detalleDep.PROVINCIAS : null;
+  // Lo que falta por llegar: las provincias o los distritos (Perú), o las comunas (Chile)
+  const cargando = !!zonaFija && !detalle && (mapa.comunas ? !comunas : !!mapa.provincias && (!provTodas || (!!provAbierta && !distritosDep)));
+  const unidadCarga = mapa.comunas ? "comunas" : provAbierta ? "distritos" : "provincias";
+  // Las provincias del departamento quedan de fondo también en sus distritos: así se ve de dónde son
+  const provFondo = provDep?.length ? provDep : null;
+  const trazosProv = !detalle ? provFondo : null;
+  const abierta = esLimaCallao ? (zonaFija?.nombre === LIMA.directo ? LIMA.directo : LIMA.provincia) : detalle ? provAbierta : null;
+  // Lima y Callao se ven juntos: la otra mitad también se desvanece bajo sus distritos aunque sea de un departamento vecino
+  const vecinasAbiertas = useMemo(() => (esLimaCallao ? new Set(["LIMA/Lima", "CALLAO/Callao"]) : NINGUNA), [esLimaCallao]);
+  const nombreDep = useCallback((clave: string) => mapa.zonas.find((z) => claveDep(z.nombre) === clave)?.nombre ?? clave, [mapa.zonas]);
+
+  // Los vecinos que se ven con el departamento acercado, con sus provincias (del mismo trazo que las suyas)
+  const cajasProv = useMemo(() => provTodas?.map((p) => ({ p, c: caja(p.d) })) ?? [], [provTodas]);
+  const cercaDep = useMemo(() => (zonaFija && mapa.provincias ? acercar(zonaFija.d, mapa.vista, marco) : null), [zonaFija, mapa.provincias, mapa.vista, marco]);
+  const vecinas = useMemo(() => {
+    if (!cercaDep || !depFijo) return [];
+    const ancho = marco.ancho / cercaDep.zoom, alto = marco.alto / cercaDep.zoom;
+    const x0 = ((mapa.vista.ancho - marco.ancho) / 2 - cercaDep.x) / cercaDep.zoom - ancho * 0.3;
+    const y0 = ((mapa.vista.alto - marco.alto) / 2 - cercaDep.y) / cercaDep.zoom - alto * 0.3;
+    const x1 = x0 + ancho * 1.6, y1 = y0 + alto * 1.6;
+    return cajasProv.filter(({ p, c }) => p.departamento !== depFijo && c.x0 < x1 && x0 < c.x1 && c.y0 < y1 && y0 < c.y1).map(({ p }) => p);
+  }, [cercaDep, depFijo, cajasProv, marco, mapa.vista]);
+  const ocultas = useMemo(() => (provFondo ? new Set([...vecinas.map((p) => p.departamento), depFijo ?? ""].map(nombreDep)) : NINGUNA), [provFondo, vecinas, depFijo, nombreDep]);
 
   // Acercado: al departamento con sus provincias, o al detalle
   const cerca = useMemo(() => {
@@ -376,15 +430,37 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       import("@/lib/mapa-chile-comunas")
         .then((m) => vivo && setComunas(m.COMUNAS))
         .catch(() => vivo && setFallo(true));
-    } else if (depFijo && !detallesPE[depFijo] && CARGAR_DETALLE[depFijo]) {
-      CARGAR_DETALLE[depFijo]()
-        .then((m) => vivo && setDetallesPE((v) => ({ ...v, [depFijo]: { PROVINCIAS: m.PROVINCIAS, DISTRITOS: m.DISTRITOS } })))
+    }
+    if (mapa.provincias && !provTodas) {
+      CARGAR_PROVINCIAS()
+        .then((m) => vivo && setProvTodas(m.PROVINCIAS))
+        .catch(() => vivo && setFallo(true));
+    }
+    // Los distritos se piden ya al abrir el departamento, para que al elegir una provincia estén
+    const cargar = depFijo && !distritosPE[depFijo] ? CARGAR_DISTRITOS[depFijo] : undefined;
+    if (depFijo && cargar) {
+      cargar()
+        .then((m) => vivo && setDistritosPE((v) => ({ ...v, [depFijo]: m.DISTRITOS })))
         .catch(() => vivo && setFallo(true));
     }
     return () => {
       vivo = false;
     };
-  }, [fija, mapa.comunas, comunas, depFijo, detallesPE]);
+  }, [fija, mapa.comunas, mapa.provincias, comunas, provTodas, depFijo, distritosPE]);
+
+  // Al cerrar una provincia sus distritos se desvanecen mientras el mapa se aleja (no desaparecen de golpe)
+  const detalleRef = useRef(detalle);
+  useEffect(() => {
+    detalleRef.current = detalle;
+  }, [detalle]);
+  const dejarRestos = useCallback(() => {
+    const d = detalleRef.current;
+    if (!d || !mapa.provincias) return;
+    setRestos({ titulo: d.titulo, zonas: d.zonas });
+    clearTimeout(relojRestos.current);
+    relojRestos.current = setTimeout(() => setRestos(null), 450);
+  }, [mapa.provincias]);
+  useEffect(() => () => clearTimeout(relojRestos.current), []);
 
   // Lo que se ve del lienzo, en unidades del mapa (el lienzo es más ancho o más alto que el mapa)
   useEffect(() => {
@@ -441,6 +517,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     if (!fija) return;
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      dejarRestos();
       if (provAbierta) setProvAbierta(null);
       else setFija(null);
       setSubEncima(null);
@@ -451,7 +528,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     };
     document.addEventListener("keydown", alTeclear);
     return () => document.removeEventListener("keydown", alTeclear);
-  }, [fija, provAbierta, animar]);
+  }, [fija, provAbierta, animar, dejarRestos]);
 
   const reencuadrar = useCallback(() => {
     setAjuste(SIN_AJUSTE);
@@ -460,6 +537,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   }, [animar]);
   const fijar = useCallback(
     (nombre: string) => {
+      dejarRestos();
       setFija(nombre);
       setProvEncima(null);
       setProvAbierta(null);
@@ -467,9 +545,10 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       setFallo(false);
       reencuadrar();
     },
-    [reencuadrar],
+    [reencuadrar, dejarRestos],
   );
   const soltar = () => {
+    dejarRestos();
     setFija(null);
     setProvEncima(null);
     setProvAbierta(null);
@@ -486,6 +565,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     [reencuadrar],
   );
   const cerrarProvincia = () => {
+    dejarRestos();
     setProvAbierta(null);
     setSubEncima(null);
     reencuadrar();
@@ -516,7 +596,6 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   // Desde una provincia se vuelve a las provincias del departamento; desde el Callao o una región, a la lista del país
   const volverAProvincias = !!detalle && !!provAbierta;
   const transformacion = cerca ? `translate(${a.dx}px, ${a.dy}px) scale(${a.k}) translate(${cerca.x}px, ${cerca.y}px) scale(${cerca.zoom})` : undefined;
-  const unidadCarga = mapa.comunas ? "comunas" : "provincias";
 
   return (
     <>
@@ -537,7 +616,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
               </>
             ) : cargando && zonaFija ? (
               <>
-                <b>{zonaFija.nombre}</b>
+                <b>{(mapa.provincias && provAbierta) || zonaFija.nombre}</b>
                 <span>{fallo ? `No se pudieron cargar sus ${unidadCarga}` : `Cargando sus ${unidadCarga}…`}</span>
               </>
             ) : marcada ? (
@@ -596,6 +675,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
               setSubEncima(null);
             }}
             onPointerDown={(e) => {
+              movido.current = false;
               if (!detalle || e.button !== 0) return;
               const ctm = e.currentTarget.getScreenCTM();
               arrastre.current = { x: e.clientX, y: e.clientY, dx: ajuste.dx, dy: ajuste.dy, escala: ctm ? 1 / ctm.a : 1 };
@@ -618,13 +698,14 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             onPointerCancel={() => (arrastre.current = null)}
           >
             <g
-              className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${trazosProv ? " con-provincias" : ""}${libre ? " libre" : ""}${moviendo ? " moviendo" : ""}`}
+              className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${provFondo ? " con-provincias" : ""}${libre ? " libre" : ""}${moviendo ? " moviendo" : ""}`}
               style={{ transform: transformacion, ["--zoom" as string]: zoom } as CSSProperties}
             >
-              <CapaPais zonas={mapa.zonas} marcada={marcada?.nombre} cerca={!!cerca} onEncima={setEncima} onElegir={fijar} />
+              <CapaPais zonas={mapa.zonas} marcada={marcada?.nombre} cerca={!!cerca} ocultas={ocultas} onEncima={setEncima} onElegir={fijar} />
 
-              {/* Las provincias del departamento, encima del país para poder señalarlas */}
-              {trazosProv && <CapaProvincias trazos={trazosProv} encima={provEncima} onEncima={setProvEncima} onAbrir={abrirProvincia} />}
+              {/* Los vecinos y las provincias del departamento, encima del país para poder señalarlas; se quedan al abrir una provincia */}
+              {provFondo && vecinas.length > 0 && <CapaVecinas key={`v-${depFijo}`} trazos={vecinas} abiertas={vecinasAbiertas} nombreDep={nombreDep} onElegir={fijar} movido={movido} />}
+              {provFondo && <CapaProvincias key={`p-${depFijo}`} trazos={provFondo} encima={detalle ? null : provEncima} abierta={abierta} onEncima={detalle ? nada : setProvEncima} onAbrir={abrirProvincia} movido={movido} />}
 
               {/* El contorno va encima de todo para que los vecinos no lo tapen; el halo es un trazo ancho y tenue (más barato que un filtro) */}
               {marcada && !detalle && (
@@ -635,7 +716,9 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
               )}
 
               {/* El detalle: distritos o comunas, con sus límites */}
-              {detalle && <CapaSubzonas zonas={detalle.zonas} encima={subEncima} onEncima={setSubEncima} arrastre={arrastre} movido={movido} />}
+              {(detalle ?? restos) && (
+                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} />
+              )}
               {detalle && <CapaNombres zonas={detalle.zonas} visibles={subVisibles} encima={subEncima} clase="md-distrito-nombre" />}
               {trazosProv && <CapaNombres zonas={trazosProv} visibles={provVisibles} encima={provEncima} clase="md-prov-nombre" />}
 
@@ -718,7 +801,6 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
                       type="button"
                       className={p.nombre === provEncima ? "activo" : ""}
                       title={`Ver los distritos de ${p.nombre}`}
-                      disabled={!detalleDep}
                       onMouseEnter={() => setProvEncima(p.nombre)}
                       onMouseLeave={() => setProvEncima(null)}
                       onFocus={() => setProvEncima(p.nombre)}
