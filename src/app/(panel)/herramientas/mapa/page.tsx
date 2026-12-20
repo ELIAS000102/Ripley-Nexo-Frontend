@@ -24,7 +24,9 @@ import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
  * trazo del país es más simple); al hacer clic en una provincia, el mapa sigue
  * acercándose y la provincia se convierte en sus distritos, con las demás
  * alrededor. La provincia de Lima (y el Callao) se abre en los distritos de Lima
- * y el Callao juntos, con más detalle. En Chile, al hacer clic en una región se ven sus comunas. Los
+ * y el Callao juntos, con más detalle. En Chile, al hacer clic en una región el
+ * mapa se acerca y la región se convierte en sus comunas, con las de las
+ * regiones vecinas alrededor, tenues. Los
  * trazos de provincias, distritos y comunas pesan: se cargan aparte, la
  * primera vez que se abre cada departamento o región. En el detalle el mapa se
  * arrastra y se acerca o aleja con la rueda o con los botones.
@@ -258,13 +260,16 @@ const CapaProvincias = memo(function CapaProvincias({ trazos, encima, abierta, o
   );
 });
 
-/** Las provincias de los departamentos vecinos, tenues: sus límites coinciden con los del abierto */
-const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onElegir, movido }: { trazos: TrazoProvincia[]; abiertas: Set<string>; nombreDep: (clave: string) => string; onElegir: (n: string) => void; movido: RefObject<boolean> }) {
+/** Una provincia (Perú) o comuna (Chile) de una zona vecina; `grupo`: su departamento o región */
+type TrazoVecino = { grupo: string; nombre: string; d: string };
+
+/** Las zonas vecinas, tenues, con sus provincias o comunas: sus límites coinciden con los de la abierta */
+const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onElegir, movido }: { trazos: TrazoVecino[]; abiertas: Set<string>; nombreDep: (clave: string) => string; onElegir: (n: string) => void; movido: RefObject<boolean> }) {
   return (
     <g className="md-capa">
       {trazos.map((p) => (
-        <path key={`${p.departamento}/${p.nombre}`} className={`md-vecina${abiertas.has(`${p.departamento}/${p.nombre}`) ? " abierta" : ""}`} d={p.d} onClick={() => !movido.current && onElegir(nombreDep(p.departamento))}>
-          <title>{`${p.nombre} (${nombreDep(p.departamento)}): clic para ver ${nombreDep(p.departamento)}`}</title>
+        <path key={`${p.grupo}/${p.nombre}`} className={`md-vecina${abiertas.has(`${p.grupo}/${p.nombre}`) ? " abierta" : ""}`} d={p.d} onClick={() => !movido.current && onElegir(nombreDep(p.grupo))}>
+          <title>{`${p.nombre} (${nombreDep(p.grupo)}): clic para ver ${nombreDep(p.grupo)}`}</title>
         </path>
       ))}
     </g>
@@ -381,20 +386,31 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   const abierta = esLimaCallao ? (zonaFija?.nombre === LIMA.directo ? LIMA.directo : LIMA.provincia) : detalle ? provAbierta : null;
   // Lima y Callao se ven juntos: la otra mitad también se desvanece bajo sus distritos aunque sea de un departamento vecino
   const vecinasAbiertas = useMemo(() => (esLimaCallao ? new Set(["LIMA/Lima", "CALLAO/Callao"]) : NINGUNA), [esLimaCallao]);
-  const nombreDep = useCallback((clave: string) => mapa.zonas.find((z) => claveDep(z.nombre) === clave)?.nombre ?? clave, [mapa.zonas]);
+  const nombreDep = useCallback((clave: string) => mapa.zonas.find((z) => z.nombre === clave || claveDep(z.nombre) === clave)?.nombre ?? clave, [mapa.zonas]);
 
-  // Los vecinos que se ven con el departamento acercado, con sus provincias (del mismo trazo que las suyas)
-  const cajasProv = useMemo(() => provTodas?.map((p) => ({ p, c: caja(p.d) })) ?? [], [provTodas]);
-  const cercaDep = useMemo(() => (zonaFija && mapa.provincias ? acercar(zonaFija.d, mapa.vista, marco) : null), [zonaFija, mapa.provincias, mapa.vista, marco]);
+  /*
+   * Los vecinos que se ven con la zona acercada, con sus provincias (Perú) o sus
+   * comunas (Chile), del mismo trazo que las de la zona: así los límites
+   * coinciden (el trazo del país es más simple). En Chile se toma más margen: el
+   * detalle de sus comunas se puede alejar más allá de la región.
+   */
+  const trozosVecinos = useMemo<{ t: TrazoVecino; c: ReturnType<typeof caja> }[]>(
+    () => (mapa.provincias ? (provTodas ?? []).map((p) => ({ grupo: p.departamento, nombre: p.nombre, d: p.d })) : (comunas ?? []).map((c) => ({ grupo: c.region, nombre: c.nombre, d: c.d }))).map((t) => ({ t, c: caja(t.d) })),
+    [mapa.provincias, provTodas, comunas],
+  );
+  const grupoFijo = mapa.provincias ? depFijo : (zonaFija?.nombre ?? null);
+  const fondoListo = mapa.provincias ? !!provFondo : !!comunas && !!zonaFija;
+  const cercaZona = useMemo(() => (zonaFija ? (mapa.comunas ? acercar(zonaFija.d, mapa.vista, marco, 120, 0.94) : acercar(zonaFija.d, mapa.vista, marco)) : null), [zonaFija, mapa.comunas, mapa.vista, marco]);
   const vecinas = useMemo(() => {
-    if (!cercaDep || !depFijo) return [];
-    const ancho = marco.ancho / cercaDep.zoom, alto = marco.alto / cercaDep.zoom;
-    const x0 = ((mapa.vista.ancho - marco.ancho) / 2 - cercaDep.x) / cercaDep.zoom - ancho * 0.3;
-    const y0 = ((mapa.vista.alto - marco.alto) / 2 - cercaDep.y) / cercaDep.zoom - alto * 0.3;
-    const x1 = x0 + ancho * 1.6, y1 = y0 + alto * 1.6;
-    return cajasProv.filter(({ p, c }) => p.departamento !== depFijo && c.x0 < x1 && x0 < c.x1 && c.y0 < y1 && y0 < c.y1).map(({ p }) => p);
-  }, [cercaDep, depFijo, cajasProv, marco, mapa.vista]);
-  const ocultas = useMemo(() => (provFondo ? new Set([...vecinas.map((p) => p.departamento), depFijo ?? ""].map(nombreDep)) : NINGUNA), [provFondo, vecinas, depFijo, nombreDep]);
+    if (!cercaZona || !grupoFijo) return [];
+    const margen = mapa.comunas ? 0.6 : 0.3;
+    const ancho = marco.ancho / cercaZona.zoom, alto = marco.alto / cercaZona.zoom;
+    const x0 = ((mapa.vista.ancho - marco.ancho) / 2 - cercaZona.x) / cercaZona.zoom - ancho * margen;
+    const y0 = ((mapa.vista.alto - marco.alto) / 2 - cercaZona.y) / cercaZona.zoom - alto * margen;
+    const x1 = x0 + ancho * (1 + 2 * margen), y1 = y0 + alto * (1 + 2 * margen);
+    return trozosVecinos.filter(({ t, c }) => t.grupo !== grupoFijo && c.x0 < x1 && x0 < c.x1 && c.y0 < y1 && y0 < c.y1).map(({ t }) => t);
+  }, [cercaZona, grupoFijo, trozosVecinos, marco, mapa.vista, mapa.comunas]);
+  const ocultas = useMemo(() => (fondoListo ? new Set([...vecinas.map((p) => p.grupo), grupoFijo ?? ""].map(nombreDep)) : NINGUNA), [fondoListo, vecinas, grupoFijo, nombreDep]);
 
   // Acercado: al departamento con sus provincias, o al detalle
   const cerca = useMemo(() => {
@@ -448,18 +464,18 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     };
   }, [fija, mapa.comunas, mapa.provincias, comunas, provTodas, depFijo, distritosPE]);
 
-  // Al cerrar una provincia sus distritos se desvanecen mientras el mapa se aleja (no desaparecen de golpe)
+  // Al cerrar una provincia o una región, sus distritos o comunas se desvanecen mientras el mapa se aleja (no desaparecen de golpe)
   const detalleRef = useRef(detalle);
   useEffect(() => {
     detalleRef.current = detalle;
   }, [detalle]);
   const dejarRestos = useCallback(() => {
     const d = detalleRef.current;
-    if (!d || !mapa.provincias) return;
+    if (!d) return;
     setRestos({ titulo: d.titulo, zonas: d.zonas });
     clearTimeout(relojRestos.current);
     relojRestos.current = setTimeout(() => setRestos(null), 450);
-  }, [mapa.provincias]);
+  }, []);
   useEffect(() => () => clearTimeout(relojRestos.current), []);
 
   // Lo que se ve del lienzo, en unidades del mapa (el lienzo es más ancho o más alto que el mapa)
@@ -704,7 +720,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
               <CapaPais zonas={mapa.zonas} marcada={marcada?.nombre} cerca={!!cerca} ocultas={ocultas} onEncima={setEncima} onElegir={fijar} />
 
               {/* Los vecinos y las provincias del departamento, encima del país para poder señalarlas; se quedan al abrir una provincia */}
-              {provFondo && vecinas.length > 0 && <CapaVecinas key={`v-${depFijo}`} trazos={vecinas} abiertas={vecinasAbiertas} nombreDep={nombreDep} onElegir={fijar} movido={movido} />}
+              {fondoListo && vecinas.length > 0 && <CapaVecinas key={`v-${grupoFijo}`} trazos={vecinas} abiertas={vecinasAbiertas} nombreDep={nombreDep} onElegir={fijar} movido={movido} />}
               {provFondo && <CapaProvincias key={`p-${depFijo}`} trazos={provFondo} encima={detalle ? null : provEncima} abierta={abierta} onEncima={detalle ? nada : setProvEncima} onAbrir={abrirProvincia} movido={movido} />}
 
               {/* El contorno va encima de todo para que los vecinos no lo tapen; el halo es un trazo ancho y tenue (más barato que un filtro) */}
