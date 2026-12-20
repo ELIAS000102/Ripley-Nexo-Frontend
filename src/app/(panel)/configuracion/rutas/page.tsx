@@ -35,6 +35,9 @@ function RutasDespacho({ pais }: { pais: Pais }) {
   const [consulta, setConsulta] = useState<{ opl: Sugerencia; zonas: string[] } | null>(null);
 
   const catalogos = useQuery({ queryKey: ["rutas-catalogos", pais], queryFn: () => rutasDespacho.catalogos(pais), staleTime: 10 * 60_000 });
+  // Del más chico al más grande, sin fiarse del orden en que lleguen: Free Shipping
+  // no trae orden y va primero (es el más chico). Así lo usan la barra y los desplegables
+  const tamanos = useMemo(() => [...(catalogos.data?.tamanos ?? [])].sort((x, y) => (x.orden ?? 0) - (y.orden ?? 0) || x.nombre.localeCompare(y.nombre, "es")), [catalogos.data]);
   const buscar = useCallback(async (q: string) => (await rutasDespacho.buscar(q, pais)).opls.map((o) => ({ valor: o.id, cod: o.code, texto: o.nombre })), [pais]);
   const zonas = useQuery({ queryKey: ["rutas-zonas", pais, opl?.valor], queryFn: () => rutasDespacho.zonas(opl!.valor, pais), enabled: !!opl });
   const listaZonas = useMemo(() => zonas.data ?? [], [zonas.data]);
@@ -135,7 +138,7 @@ function RutasDespacho({ pais }: { pais: Pais }) {
           opl={consulta.opl}
           zonas={consulta.zonas.map((id) => ({ id, nombre: listaZonas.find((z) => z.mainZone === id)?.nombre ?? id }))}
           filas={rutas.data.rutas}
-          tamanos={catalogos.data?.tamanos ?? []}
+          tamanos={tamanos}
           releer={() => rutas.refetch()}
         />
       )}
