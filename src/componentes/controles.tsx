@@ -541,6 +541,80 @@ export function Buscador({
   );
 }
 
+/* ───────── Desplegable de varios: se marcan y desmarcan sin cerrarse ───────── */
+export function DesplegableVarios({
+  id,
+  opciones,
+  valores,
+  onCambio,
+  vacio = "Elige una o varias",
+  deshabilitado = false,
+  cargando = false,
+  etiqueta,
+}: {
+  id?: string;
+  opciones: Opcion[];
+  valores: string[];
+  onCambio: (valores: string[]) => void;
+  vacio?: string;
+  deshabilitado?: boolean;
+  cargando?: boolean;
+  etiqueta?: string;
+}) {
+  const f = useFlotante();
+  const caja = useRef<HTMLDivElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
+  const elegidas = opciones.filter((o) => valores.includes(o.valor));
+  const todas = opciones.length > 0 && elegidas.length === opciones.length;
+
+  useEffect(() => {
+    if (!f.abierto) return;
+    const t = setTimeout(() => lista.current?.querySelector<HTMLElement>(".opcion")?.focus({ preventScroll: true }), 30);
+    return () => clearTimeout(t);
+  }, [f.abierto]);
+
+  const alternar = (v: string) => onCambio(valores.includes(v) ? valores.filter((x) => x !== v) : [...valores, v]);
+
+  return (
+    <>
+      <div className="control con-desplegable" ref={caja} style={deshabilitado ? { opacity: 0.6, cursor: "default" } : undefined}>
+        <button ref={f.ancla} id={id} type="button" className="desplegable" aria-haspopup="listbox" aria-expanded="false" aria-label={etiqueta} disabled={deshabilitado} onClick={f.alternar}>
+          <span className="d-valor">
+            {elegidas.length === 1 ? (
+              <ContenidoOpcion op={elegidas[0]} />
+            ) : elegidas.length > 1 ? (
+              <span className="op-txt">{todas ? `Todas (${elegidas.length})` : `${elegidas.length} elegidas`}</span>
+            ) : (
+              <span className="op-txt tenue">{cargando ? "Cargando…" : vacio}</span>
+            )}
+          </span>
+          <Icono nombre="abajo" />
+        </button>
+      </div>
+      <Flotante abierto={f.abierto} onCerrar={f.cerrar} ancla={f.ancla} clase="panel-opciones" ancho={Math.max(caja.current?.offsetWidth ?? 0, 180)}>
+        <div role="listbox" aria-multiselectable="true" className="opciones" ref={lista} onKeyDown={(e) => navegarConFlechas(e, ".opcion")}>
+          {opciones.length > 1 && (
+            <button type="button" role="option" className="opcion" aria-selected={todas} onClick={() => onCambio(todas ? [] : opciones.map((o) => o.valor))}>
+              <span className="op-txt">{todas ? "Quitar todas" : "Elegir todas"}</span>
+              <span className="op-check">{todas && <Icono nombre="check" />}</span>
+            </button>
+          )}
+          {opciones.length ? (
+            opciones.map((o) => (
+              <button key={o.valor} type="button" role="option" className="opcion" aria-selected={valores.includes(o.valor)} onClick={() => alternar(o.valor)}>
+                <ContenidoOpcion op={o} />
+                <span className="op-check">{valores.includes(o.valor) && <Icono nombre="check" />}</span>
+              </button>
+            ))
+          ) : (
+            <div className="opciones-vacio">{cargando ? "Cargando…" : "No hay opciones."}</div>
+          )}
+        </div>
+      </Flotante>
+    </>
+  );
+}
+
 /* ───────── Segmentado: la pastilla se desliza a lo elegido ───────── */
 export function Segmento<T extends string>({
   opciones,

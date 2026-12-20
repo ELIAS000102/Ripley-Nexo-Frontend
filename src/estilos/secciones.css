@@ -727,3 +727,16 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 @keyframes permisos-campana { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-14deg); } 50% { transform: rotate(6deg); } }
 @media (max-width: 760px) { .permisos-mon { top: auto; bottom: 16px; left: 12px; right: 12px; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .permisos-mon, .permisos-mon-icono svg.i { animation: none; } }
+
+/* Rutas de despacho: los días que reparte y la barra de tamaños */
+.tabla-rutas .num-celda { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ruta-dia { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; color: var(--tenue); font-size: 12px; }
+.ruta-dia.si { color: var(--bien); background: var(--bien-suave); }
+.ruta-dia svg { width: 13px; height: 13px; }
+.tabla-rutas tr.inactiva .ruta-dia.si { color: var(--apagado); background: var(--superficie-2); }
+.ruta-vol { display: grid; gap: 5px; min-width: 170px; }
+.ruta-vol > span:first-child { white-space: nowrap; }
+.ruta-vol-barra { display: flex; gap: 2px; }
+.ruta-vol-barra i { flex: 1; height: 5px; border-radius: 2px; background: var(--superficie-2); border: 1px solid var(--linea); }
+.ruta-vol-barra i.si { background: var(--primario); border-color: var(--primario); }
+.tabla-rutas tr.inactiva .ruta-vol-barra i.si { background: var(--apagado); border-color: var(--apagado); }

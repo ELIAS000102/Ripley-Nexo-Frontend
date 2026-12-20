@@ -1010,6 +1010,38 @@ export const serviciosOpl = {
     api.put<unknown>(`/configuracion/tipo-servicio/opl/servicios/${id}`, { ...u, ...cambios }),
 };
 
+/* ───────── Configuración: rutas de despacho ─────────
+ * Qué distritos reparte cada zona de un OPL: días, última milla, tamaños de
+ * bulto y si está activo. Solo lectura, como la pantalla de rutas de Ripley.
+ */
+
+export interface TamanoBulto {
+  id: string;
+  nombre: string;
+  code: string;
+  /** Del más chico (1) al más grande; null = Free Shipping */
+  orden: number | null;
+}
+export interface RutaDistrito {
+  mainZone: string;
+  mainRoute: string;
+  distrito: { id: string; nombre: string };
+  formato: { id: number; nombre: string } | null;
+  ultimaMilla: number;
+  /** 1 = lunes … 7 = domingo */
+  frecuencia: number[];
+  volumenMin: { id: string; nombre: string; code: string } | null;
+  volumenMax: { id: string; nombre: string; code: string } | null;
+  activa: boolean;
+}
+
+export const rutasDespacho = {
+  catalogos: (pais: Pais) => api.get<{ tamanos: TamanoBulto[]; formatos: { id: number; nombre: string }[] }>("/configuracion/rutas/catalogos", { pais }),
+  buscar: (q: string, pais: Pais) => api.get<{ total: number; opls: { id: string; code: string; nombre: string }[] }>("/configuracion/rutas/buscar", { q, pais }),
+  zonas: (courier: string, pais: Pais) => api.get<{ mainZone: string; nombre: string }[]>("/configuracion/rutas/zonas", { courier, pais }),
+  rutas: (zonas: string[], pais: Pais) => api.get<{ total: number; activas: number; rutas: RutaDistrito[] }>("/configuracion/rutas", { zonas: zonas.join(","), pais }),
+};
+
 /* ───────── Herramientas: simulación ─────────
  * Cuándo llegaría un pedido: los catálogos para armarlo y la simulación de
  * Ripley ya aplanada por el backend (un resultado por tipo de servicio y, en

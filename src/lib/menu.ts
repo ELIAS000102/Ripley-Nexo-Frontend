@@ -52,6 +52,7 @@ export const MENU_MAS: GrupoMenu[] = [
     titulo: "Configuración",
     items: [
       { ruta: "/configuracion/servicios", titulo: "Servicios por OPL", icono: "deslizadores" },
+      { ruta: "/configuracion/rutas", titulo: "Rutas de despacho", icono: "mapa" },
       { ruta: "/configuracion/masivo", titulo: "Activación masiva", icono: "interruptor" },
       { ruta: "/configuracion/relaciones", titulo: "Transferencias", icono: "ruta" },
     ],
