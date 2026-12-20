@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Icono } from "./icono";
 import { useNotificar } from "./notas";
 import { notificaciones } from "@/lib/api/rutas";
+import { useEnVivo } from "@/componentes/en-vivo";
 import { hace } from "@/lib/fechas";
 import { tonoAviso } from "@/lib/avisos";
 import { marcarNovedadesVistas, useNovedadesSinVer } from "@/lib/novedades";
@@ -21,7 +22,9 @@ export function Campana() {
   const boton = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const notificar = useNotificar();
-  const consulta = useQuery({ queryKey: ["notificaciones"], queryFn: notificaciones.listar, refetchInterval: 60_000, staleTime: 30_000 });
+  // Con Nexo en vivo, un aviso nuevo llega al momento; sin él, se pregunta cada minuto
+  const { conectado } = useEnVivo();
+  const consulta = useQuery({ queryKey: ["notificaciones"], queryFn: notificaciones.listar, refetchInterval: conectado ? false : 60_000, staleTime: 30_000 });
   const sinLeer = consulta.data?.sinLeer ?? 0;
   const avisos = consulta.data?.avisos.slice(0, 6) ?? [];
   const novedad = useNovedadesSinVer()[0];

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Segmento } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
+import { useEnVivo } from "@/componentes/en-vivo";
 import { useNotificar } from "@/componentes/notas";
 import { notificaciones, type Aviso } from "@/lib/api/rutas";
 import { anclaAviso, anclaNovedad, etiquetaAviso, tonoAviso } from "@/lib/avisos";
@@ -40,7 +41,8 @@ function Notificaciones() {
   const aviso = params.get("aviso");
   const version = params.get("version");
   const destino = aviso ? anclaAviso(aviso) : version ? anclaNovedad(version) : "";
-  const consulta = useQuery({ queryKey: ["notificaciones"], queryFn: notificaciones.listar, refetchInterval: 60_000, staleTime: 30_000 });
+  const { conectado } = useEnVivo();
+  const consulta = useQuery({ queryKey: ["notificaciones"], queryFn: notificaciones.listar, refetchInterval: conectado ? false : 60_000, staleTime: 30_000 });
   const sinLeer = consulta.data?.sinLeer ?? 0;
   const sinVer = useNovedadesSinVer().length;
 

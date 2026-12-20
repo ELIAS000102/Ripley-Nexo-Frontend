@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Icono } from "./icono";
 import { useNotificar } from "./notas";
+import { useEnVivo } from "./en-vivo";
 import { NIVEL_MONITOR, rangoNivel } from "./g12/monitoreo";
 import { ApiError } from "@/lib/api/cliente";
 import { g12, type AlertaG12, type MonitoreoG12, type NivelMonitorG12 } from "@/lib/api/rutas";
@@ -65,12 +66,14 @@ export function VigiaG12Provider({ children }: { children: ReactNode }) {
   const notificar = useNotificar();
   const router = useRouter();
   const enterados = useEnterados();
+  // Con Nexo en vivo los cambios llegan solos; sin él, se pregunta cada minuto como antes
+  const { conectado } = useEnVivo();
   const consulta = useQuery({
     queryKey: ["g12-monitoreo", PAIS],
     queryFn: leerMonitoreo,
-    refetchInterval: 60_000,
+    refetchInterval: conectado ? false : 60_000,
     refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: !conectado,
     staleTime: 30_000,
     retry: false,
   });

@@ -17,6 +17,7 @@ import type { FocoConsumos } from "@/componentes/g12/consumo-fechas";
 import { ConfiguracionG12Vista } from "@/componentes/g12/configuracion";
 import { LeadTime } from "@/componentes/g12/lead-time";
 import { ConfigLeadTime } from "@/componentes/g12/lead-time-config";
+import { useEnVivo } from "@/componentes/en-vivo";
 import { usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
 import { g12, type ClaveG12, type EstadoG12, type ReporteG12 } from "@/lib/api/rutas";
@@ -54,10 +55,14 @@ function G12({ pais }: { pais: Pais }) {
   const [ltConfig, setLtConfig] = useState(false);
   const [, setTic] = useState(0);
 
+  const enVivo = useEnVivo();
   const estado = useQuery({
     queryKey: ["g12-estado", pais],
     queryFn: () => g12.estado(pais),
-    refetchInterval: (q) => ((q.state.data as EstadoG12 | undefined)?.enCurso ? 1500 : 2000),
+    // Con Nexo en vivo los cambios (y el progreso) llegan solos. Si el backend no recibe los
+    // avisos de la base, «Mi Excel» se relee cada minuto; sin conexión, se pregunta como antes
+    refetchInterval: (q) =>
+      enVivo.conectado ? (enVivo.avisos ? false : 60_000) : (q.state.data as EstadoG12 | undefined)?.enCurso ? 1500 : 2000,
     staleTime: 0,
   });
   const e = estado.data;

@@ -30,6 +30,7 @@ import {
   VistaDetallada,
 } from "@/componentes/st/vistas";
 import { useSesion } from "@/hooks/use-sesion";
+import { useEnVivo } from "@/componentes/en-vivo";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import {
   reporteSt,
@@ -100,11 +101,12 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
   const [lanzando, setLanzando] = useState(false);
   const [, setTic] = useState(0);
 
+  const { conectado: enVivo } = useEnVivo();
   const estado = useQuery({
     queryKey: ["st-estado", pais],
     queryFn: () => reporteSt.estado(pais),
-    refetchInterval: (q) =>
-      (q.state.data as EstadoSt | undefined)?.enCurso ? 2000 : 20_000,
+    // Con Nexo en vivo los cambios (y el progreso) llegan solos; sin él, se pregunta como antes
+    refetchInterval: (q) => (enVivo ? false : (q.state.data as EstadoSt | undefined)?.enCurso ? 2000 : 20_000),
     refetchIntervalInBackground: false,
   });
   const e = estado.data;

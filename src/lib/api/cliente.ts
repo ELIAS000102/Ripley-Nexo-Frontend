@@ -137,6 +137,13 @@ export const api = {
 };
 
 /**
+ * Abre un flujo GET (text/event-stream) con la sesión: si el token caducó se
+ * renueva, como en las demás peticiones. Quien llama lee `res.body`.
+ */
+export const abrirFlujo = (ruta: string, signal: AbortSignal) =>
+  llamar("GET", ruta, { signal, cabeceras: { Accept: "text/event-stream" } });
+
+/**
  * Descarga un Excel del backend y lo guarda con el nombre que da
  * Content-Disposition (el backend lo expone por CORS).
  */

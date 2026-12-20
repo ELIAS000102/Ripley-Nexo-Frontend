@@ -18,6 +18,7 @@ import { buscarEnMenu, estaEnMas, MENU_ABAJO, MENU_ARRIBA, MENU_MAS, type GrupoM
 import { Marca } from "@/componentes/marca";
 import { Campana } from "@/componentes/campana";
 import { AvisoMonitoreo, MarcaMenuG12, PermisosMonitoreo, VigiaG12Provider } from "@/componentes/vigia-g12";
+import { EnVivoProvider } from "@/componentes/en-vivo";
 import { PaginaNora } from "@/componentes/silvana/pagina-nora";
 import { PaginaAjustes } from "@/componentes/ajustes/pagina-ajustes";
 
@@ -75,6 +76,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
   const donde = buscarEnMenu(ruta);
 
   return (
+    <EnVivoProvider>
     <VigiaG12Provider>
     <div className={`panel${menuAbierto ? " menu-abierto" : ""}`}>
       <div className="velo-menu" aria-hidden="true" onClick={() => setMenuAbierto(false)} />
@@ -145,6 +147,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
       </div>
     </div>
     </VigiaG12Provider>
+    </EnVivoProvider>
   );
 }
 

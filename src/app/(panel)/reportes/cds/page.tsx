@@ -11,6 +11,7 @@ import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { usePais, NOMBRE_PAIS } from "@/hooks/use-pais";
+import { useEnVivo } from "@/componentes/en-vivo";
 import { useSesion } from "@/hooks/use-sesion";
 import { reporteCds, type ActualizacionCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
@@ -65,10 +66,12 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
   const [lanzando, setLanzando] = useState(false);
   const [, setTic] = useState(0);
 
+  const { conectado: enVivo } = useEnVivo();
   const estado = useQuery({
     queryKey: ["cds-estado", pais],
     queryFn: () => reporteCds.estado(pais),
-    refetchInterval: (q) => ((q.state.data as EstadoCds | undefined)?.enCurso ? 2000 : 20_000),
+    // Con Nexo en vivo los cambios (y el progreso) llegan solos; sin él, se pregunta como antes
+    refetchInterval: (q) => (enVivo ? false : (q.state.data as EstadoCds | undefined)?.enCurso ? 2000 : 20_000),
     refetchIntervalInBackground: false,
   });
   const e = estado.data;
