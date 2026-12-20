@@ -1012,7 +1012,7 @@ export const serviciosOpl = {
 
 /* ───────── Configuración: rutas de despacho ─────────
  * Qué distritos reparte cada zona de un OPL: días, última milla, tamaños de
- * bulto y si está activo. Solo lectura, como la pantalla de rutas de Ripley.
+ * bulto y si está activo; se editan en la tabla y se guardan por zona.
  */
 
 export interface TamanoBulto {
@@ -1035,11 +1035,27 @@ export interface RutaDistrito {
   activa: boolean;
 }
 
+/** Lo que cambia de un distrito; lo que no va se queda como está en Ripley */
+export interface CambioRuta {
+  distrito: string;
+  mainRoute?: string;
+  activa?: boolean;
+  frecuencia?: number[];
+  ultimaMilla?: number;
+  /** 1 = días, 2 = horas */
+  formato?: 1 | 2;
+  volumenMin?: string;
+  volumenMax?: string;
+}
+
 export const rutasDespacho = {
   catalogos: (pais: Pais) => api.get<{ tamanos: TamanoBulto[]; formatos: { id: number; nombre: string }[] }>("/configuracion/rutas/catalogos", { pais }),
   buscar: (q: string, pais: Pais) => api.get<{ total: number; opls: { id: string; code: string; nombre: string }[] }>("/configuracion/rutas/buscar", { q, pais }),
   zonas: (courier: string, pais: Pais) => api.get<{ mainZone: string; nombre: string }[]>("/configuracion/rutas/zonas", { courier, pais }),
   rutas: (zonas: string[], pais: Pais) => api.get<{ total: number; activas: number; rutas: RutaDistrito[] }>("/configuracion/rutas", { zonas: zonas.join(","), pais }),
+  /** Los cambios de una zona; devuelve la zona releída */
+  guardar: (mainZone: string, cambios: CambioRuta[], pais: Pais) =>
+    api.put<{ guardados: number; total: number; activas: number; rutas: RutaDistrito[] }>("/configuracion/rutas", { mainZone, cambios, pais }),
 };
 
 /* ───────── Herramientas: simulación ─────────

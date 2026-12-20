@@ -728,15 +728,31 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 @media (max-width: 760px) { .permisos-mon { top: auto; bottom: 16px; left: 12px; right: 12px; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .permisos-mon, .permisos-mon-icono svg.i { animation: none; } }
 
-/* Rutas de despacho: los días que reparte y la barra de tamaños */
-.tabla-rutas .num-celda { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ruta-dia { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; color: var(--tenue); font-size: 12px; }
+/* Rutas de despacho: los días que reparte, la última milla y los tamaños; todo se edita en la fila */
+.tabla-rutas td { white-space: nowrap; }
+/* El distrito queda a la vista al deslizar la tabla a lo ancho */
+.tabla-rutas th:first-child, .tabla-rutas td:first-child { position: sticky; left: 0; z-index: 1; background: var(--superficie); box-shadow: 1px 0 0 var(--linea); }
+.tabla-rutas th:first-child { background: var(--superficie-2); }
+.tabla-rutas tr.sucia td:first-child { background: color-mix(in srgb, var(--alerta) 7%, var(--superficie)); box-shadow: inset 3px 0 0 var(--alerta), 1px 0 0 var(--linea); }
+.ruta-dia { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--tenue); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.ruta-dia:hover:not(:disabled) { background: var(--superficie-2); color: var(--texto); }
 .ruta-dia.si { color: var(--bien); background: var(--bien-suave); }
 .ruta-dia svg { width: 13px; height: 13px; }
+.ruta-dia:disabled { cursor: default; }
 .tabla-rutas tr.inactiva .ruta-dia.si { color: var(--apagado); background: var(--superficie-2); }
-.ruta-vol { display: grid; gap: 5px; min-width: 170px; }
-.ruta-vol > span:first-child { white-space: nowrap; }
+.ruta-estado { border: 0; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; }
+.ruta-estado:disabled { cursor: default; }
+/* Lo cambiado y sin guardar, en el color de los pendientes */
+.tabla-rutas .cambiada { box-shadow: 0 0 0 2px var(--alerta); }
+.ruta-dia.cambiada, .ruta-estado.cambiada { box-shadow: 0 0 0 2px var(--alerta); }
+.ruta-milla { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-1, 6px); }
+.ruta-milla .g12-input.num { width: 56px; min-width: 0; }
+.ruta-vol { display: grid; gap: 5px; min-width: 230px; }
+.ruta-vol-elige { display: flex; align-items: center; gap: 4px; }
+.ruta-vol-elige > span.cambiada { border-radius: var(--r-1, 6px); }
 .ruta-vol-barra { display: flex; gap: 2px; }
 .ruta-vol-barra i { flex: 1; height: 5px; border-radius: 2px; background: var(--superficie-2); border: 1px solid var(--linea); }
 .ruta-vol-barra i.si { background: var(--primario); border-color: var(--primario); }
 .tabla-rutas tr.inactiva .ruta-vol-barra i.si { background: var(--apagado); border-color: var(--apagado); }
+.ruta-vol.mal .ruta-vol-barra i.si { background: var(--mal); border-color: var(--mal); }
+.ruta-vol-aviso { color: var(--mal); font-size: 12px; }
