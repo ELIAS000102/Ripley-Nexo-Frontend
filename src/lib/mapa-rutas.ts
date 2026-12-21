@@ -179,8 +179,33 @@ export function enAmbito(d: Ubicacion | undefined, a: { dep: string | null; prov
 /** El color de cada OPL: el suyo o, si no tiene, el de esta paleta (por su orden en la configuración) */
 const PALETA = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#0891b2", "#65a30d", "#dc2626", "#4f46e5", "#a16207"];
 export const colorOpl = (color: string | null, indice: number) => color ?? PALETA[indice % PALETA.length];
-/** El color de cada zona de un OPL en «Rutas por OPL», por su orden entre las zonas del OPL */
-export const colorZona = (indice: number) => PALETA[indice % PALETA.length];
+/**
+ * El color de cada zona de un OPL en «Rutas por OPL»: variaciones del color del
+ * OPL, por el orden de la zona entre las suyas. La primera es el color mismo;
+ * las demás, alternando, más oscuras y más claras y con el tono apenas girado,
+ * para que se distingan sin parecer de otro OPL.
+ */
+export function colorZona(base: string, indice: number) {
+  if (!indice) return base;
+  const m = /^#?([0-9a-f]{6})$/i.exec(base);
+  if (!m) return base;
+  const n = parseInt(m[1], 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => x / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const h = d ? (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : 0;
+  // 1: más oscura, 2: más clara, 3: aún más oscura…
+  const paso = Math.ceil(indice / 2);
+  const oscura = indice % 2 === 1;
+  const l2 = Math.min(0.84, Math.max(0.14, l + (oscura ? -1 : 1) * 0.16 * paso));
+  const h2 = (h + (oscura ? -1 : 1) * 14 * paso + 360) % 360;
+  const c = (1 - Math.abs(2 * l2 - 1)) * s;
+  const x = c * (1 - Math.abs(((h2 / 60) % 2) - 1));
+  const k = l2 - c / 2;
+  const [r2, g2, b2] = h2 < 60 ? [c, x, 0] : h2 < 120 ? [x, c, 0] : h2 < 180 ? [0, c, x] : h2 < 240 ? [0, x, c] : h2 < 300 ? [x, 0, c] : [c, 0, x];
+  return `#${[r2, g2, b2].map((v) => Math.round((v + k) * 255).toString(16).padStart(2, "0")).join("")}`;
+}
 
 const MENORES = new Set(["de", "del", "la", "las", "los", "el", "y", "e"]);
 /** Ripley escribe algunos nombres en mayúsculas: «SANTIAGO DE SURCO» → «Santiago de Surco» */

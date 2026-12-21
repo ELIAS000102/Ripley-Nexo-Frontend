@@ -58,8 +58,13 @@ export const NOVEDADES: Novedad[] = [
       },
       {
         tipo: "mejora",
-        titulo: "Un color por zona",
-        texto: "Cada zona del OPL se pinta de su color en el mapa, en la leyenda y en la lista. Un distrito que está en dos o más zonas va a rayas con sus colores y, en la lista, dice en qué otras zonas está.",
+        titulo: "Un tono por zona",
+        texto: "Cada zona del OPL se pinta con un tono de su color (más claro o más oscuro) en el mapa, en la leyenda y en la lista. Un distrito que está en dos o más zonas va a rayas con sus tonos y, en la lista, dice en qué otras zonas está.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Menú «⋯» en OPL por rutas",
+        texto: "Un clic en una ruta ya no te cambia de pestaña. Cada OPL, y cada ruta de un distrito, tiene su menú «⋯»: «Ver detalle» la abre en «Rutas por OPL» sin mover el mapa, y «Ver todas sus rutas» te lleva a todas sus zonas. El cuadro de las rutas es además más ancho.",
       },
       {
         tipo: "mejora",

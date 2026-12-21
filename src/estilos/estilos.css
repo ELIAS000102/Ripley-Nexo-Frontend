@@ -341,7 +341,7 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .md-lista-titulo { padding: 14px 16px 8px; font-size: 12px; font-weight: 500; color: var(--apagado); }
 /* ── Mapa de rutas (pestañas «Rutas por OPL» y «OPL por rutas») ──
    La página pone en cada zona su color (--tinte) y cuánto se mezcla (--tinte-p); sin rutas, la zona queda neutra */
-.mapa-pagina.con-rutas { grid-template-columns: minmax(0, 1fr) clamp(380px, 34%, 480px); }
+.mapa-pagina.con-rutas { grid-template-columns: minmax(0, 1fr) clamp(420px, 38%, 580px); }
 @media (max-width: 1023px) { .mapa-pagina.con-rutas { grid-template-columns: 1fr; } }
 .md-zoom.rutas .md-prov, .md-zoom.rutas .md-distrito, .md-zoom.rutas .md-distrito.callao { fill: var(--superficie-2); }
 /* Lo que está en varias zonas de un OPL lleva --relleno: un patrón a rayas con sus colores */
@@ -404,6 +404,14 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-ruta + .mr-ruta { padding-top: 6px; border-top: 1px dashed var(--linea); }
 .mr-ruta .etiqueta { margin-left: auto; }
 .mr-zona-nombre { font-style: italic; }
+/* OPL por rutas: filas sin clic; cada OPL o ruta con su menú «⋯» */
+.mapa-lista li.mr-fila { display: grid; gap: 6px; padding: 8px 4px 8px 10px; border-radius: var(--r-1); }
+.mapa-lista li.mr-fila + li.mr-fila { border-top: 1px solid var(--linea); border-radius: 0; }
+.mr-ruta-fila { display: flex; align-items: center; gap: 6px; }
+.mr-ruta-fila > .mr-ruta { flex: 1; min-width: 0; }
+.mr-ruta-fila + .mr-ruta-fila { padding-top: 6px; border-top: 1px dashed var(--linea); }
+.mapa-lista button.mr-mas { flex: none; width: 30px; min-height: 30px; height: 30px; padding: 0; }
+.mr-dist-cab .mr-mas { margin-left: -2px; }
 /* Un distrito que está en más de una zona del OPL */
 .mr-varias { color: var(--alerta); }
 .mr-tambien { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; font-weight: 500; color: var(--alerta); }

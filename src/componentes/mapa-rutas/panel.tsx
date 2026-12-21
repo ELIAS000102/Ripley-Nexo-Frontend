@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Flotante, navegarConFlechas, useFlotante } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
 import type { FotoMapaRutas, OplFoto, RutaFoto } from "@/lib/api/rutas";
 import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados } from "@/lib/mapa-rutas";
@@ -17,7 +18,10 @@ import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados
  *    distrito que está en más de una zona sale en cada una, marcado con las
  *    otras («También en…»), y en el mapa va a rayas con sus colores.
  *  - OPL por rutas: los OPL configurados que llegan, y en un distrito, la
- *    ruta de cada uno.
+ *    ruta de cada uno. Nada lleva a otra pestaña con un clic: cada OPL (o
+ *    cada ruta, en un distrito) tiene su menú «⋯» con «Ver detalle» (ese OPL
+ *    en «Rutas por OPL», sin mover el mapa; en un distrito, solo esa zona) y
+ *    «Ver todas sus rutas» (todas sus zonas, y el mapa va a ellas).
  */
 
 /** Lo que se mira en el mapa: claves de departamento, provincia (Perú) y distrito */
@@ -37,6 +41,8 @@ export interface Navegar {
    * uno (`sub`) o se acerca hasta que quepan todos los de `subs`
    */
   ir: (destino: Destino) => void;
+  /** Vuelve a todo el país */
+  todo: () => void;
   nombreDep: (clave: string) => string;
 }
 /** Un paso del camino hasta lo que se mira; el último es donde se está (sin `ir`) */
@@ -65,7 +71,9 @@ export type ContenidoPanel =
       /** El color de cada zona en el mapa */
       colorZona: (mainZone: string) => string;
     }
-  | { tipo: "distrito"; foto: FotoMapaRutas; u: Ubicados; onVerOpl: (code: string) => void };
+  | { tipo: "distrito"; foto: FotoMapaRutas; u: Ubicados; onVerOpl: VerOpl };
+/** Pasa a «Rutas por OPL»: `zona` para ver solo esa; `todas` para que el mapa vaya a todas sus rutas (si no, se queda donde está) */
+export type VerOpl = (code: string, como: { zona?: string; todas: boolean }) => void;
 type ContenidoOpl = Extract<ContenidoPanel, { tipo: "opl" }>;
 
 export function PanelRutas({ c, ambito, nav, migas }: { c: ContenidoPanel; ambito: Ambito; nav: Navegar; migas: Miga[] }) {
@@ -214,6 +222,7 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
     onEncuadrado();
     const destino = destinoDe(suyas.map((r) => u.donde.get(r.distrito)).filter((d) => !!d));
     if (destino) nav.ir(destino);
+    else nav.todo();
   }, [suyas, u, nav, onEncuadrado]);
 
   if (!o) return <p className="mr-vacio">Ese OPL ya no está en la foto. Búscalo otra vez.</p>;
@@ -333,7 +342,66 @@ function destinoDe(lugares: Ubicacion[]): Destino | null {
   return provs.size === 1 ? { dep, prov: lugares[0].prov, subs } : { dep };
 }
 
-function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRutas; u: Ubicados; ambito: Ambito; migas: Miga[]; onVerOpl: (code: string) => void }) {
+function MenuItems({ children }: { children: ReactNode }) {
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => caja.current?.querySelector<HTMLElement>(".item")?.focus(), 30);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div role="menu" className="menu-flotante" ref={caja} onKeyDown={(e) => navegarConFlechas(e, ".item")}>
+      {children}
+    </div>
+  );
+}
+
+/** «⋯» de un OPL o de una de sus rutas: ver su detalle o todas sus rutas en «Rutas por OPL» */
+function MenuOpl({ nombre, detalle, onDetalle, onTodas }: { nombre: string; detalle: string; onDetalle: () => void; onTodas: () => void }) {
+  const { abierto, alternar, cerrar, ancla } = useFlotante();
+  return (
+    <>
+      <button ref={ancla} type="button" className="btn icono fantasma chico mr-mas" aria-label={`Opciones de ${nombre}`} title="Más opciones" aria-haspopup="menu" aria-expanded={abierto} onClick={alternar}>
+        <Icono nombre="puntos" />
+      </button>
+      <Flotante abierto={abierto} onCerrar={cerrar} ancla={ancla} clase="panel-menu" alinear="fin" ancho={270}>
+        <MenuItems>
+          <button
+            type="button"
+            role="menuitem"
+            className="item"
+            onClick={() => {
+              cerrar();
+              onDetalle();
+            }}
+          >
+            <Icono nombre="ojo" />
+            <span>
+              <b>Ver detalle</b>
+              <small>{detalle}</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="item"
+            onClick={() => {
+              cerrar();
+              onTodas();
+            }}
+          >
+            <Icono nombre="mapa" />
+            <span>
+              <b>Ver todas sus rutas</b>
+              <small>Todas sus zonas, y el mapa va a ellas</small>
+            </span>
+          </button>
+        </MenuItems>
+      </Flotante>
+    </>
+  );
+}
+
+function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRutas; u: Ubicados; ambito: Ambito; migas: Miga[]; onVerOpl: VerOpl }) {
   const enVista = useMemo(() => foto.rutas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito)), [foto, u, ambito]);
   const porOpl = new Map<string, RutaFoto[]>();
   for (const r of enVista) porOpl.set(r.opl, [...(porOpl.get(r.opl) ?? []), r]);
@@ -342,6 +410,7 @@ function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRut
     .filter((x) => x.filas.length)
     .sort((a, b) => ORDEN(a.o.nombre, b.o.nombre));
   const lugar = ambito.sub ? enVista[0] && foto.lugares[enVista[0].distrito] : null;
+  const aqui = ambito.nombre ? `en ${ambito.nombre}` : "en el país";
 
   return (
     <div className="mr-panel">
@@ -362,17 +431,33 @@ function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRut
           {opls.map(({ o, i, filas }) => {
             const zonaDe = new Map(o.zonas.map((z) => [z.mainZone, z.nombre]));
             return (
-              <li key={o.code}>
-                <button type="button" className="mr-dist" title={`Ver las rutas de ${o.nombre}`} onClick={() => onVerOpl(o.code)}>
-                  <span className="mr-dist-cab">
-                    <b>
-                      <i className="mr-punto" style={{ background: colorOpl(o.color, i) }} aria-hidden="true" />
-                      {o.nombre}
-                    </b>
-                    {!ambito.sub && <small>{nDe(new Set(filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(filas)} {activosDe(filas) === 1 ? "activo" : "activos"}</small>}
-                  </span>
-                  {ambito.sub && filas.map((r) => <DetalleRuta key={`${r.mainZone}/${r.mainRoute}`} r={r} zona={zonaDe.get(r.mainZone)} estado />)}
-                </button>
+              <li key={o.code} className="mr-fila">
+                <span className="mr-dist-cab">
+                  <b>
+                    <i className="mr-punto" style={{ background: colorOpl(o.color, i) }} aria-hidden="true" />
+                    {o.nombre}
+                  </b>
+                  {!ambito.sub && (
+                    <>
+                      <small>
+                        {nDe(new Set(filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(filas)} {activosDe(filas) === 1 ? "activo" : "activos"}
+                      </small>
+                      <MenuOpl nombre={o.nombre} detalle={`Sus rutas ${aqui}`} onDetalle={() => onVerOpl(o.code, { todas: false })} onTodas={() => onVerOpl(o.code, { todas: true })} />
+                    </>
+                  )}
+                </span>
+                {ambito.sub &&
+                  filas.map((r) => (
+                    <div key={`${r.mainZone}/${r.mainRoute}`} className="mr-ruta-fila">
+                      <DetalleRuta r={r} zona={zonaDe.get(r.mainZone)} estado />
+                      <MenuOpl
+                        nombre={`la ruta de ${o.nombre}`}
+                        detalle={`${zonaDe.get(r.mainZone) ?? "Esta zona"} ${aqui}`}
+                        onDetalle={() => onVerOpl(o.code, { zona: r.mainZone, todas: false })}
+                        onTodas={() => onVerOpl(o.code, { todas: true })}
+                      />
+                    </div>
+                  ))}
               </li>
             );
           })}

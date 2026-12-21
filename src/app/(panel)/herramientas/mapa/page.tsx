@@ -572,9 +572,9 @@ function Herramienta({ pais }: { pais: Pais }) {
       const clave = `${o.code}|${zonas?.join(",") ?? ""}`;
       const filas = foto.rutas.filter((r) => r.opl === o.code && (!zonas || zonas.includes(r.mainZone)));
       const c = contar(filas, u);
-      // Cada zona con su color (un OPL de una sola zona, con el suyo); un distrito de varias zonas va a rayas con sus colores
+      // Cada zona con una variación del color del OPL; un distrito de varias zonas va a rayas con sus colores
       const orden = [...o.zonas.map((z) => z.mainZone), ...new Set(filas.map((r) => r.mainZone).filter((z) => !o.zonas.some((x) => x.mainZone === z)))];
-      const colorDe = (z: string) => (orden.length === 1 ? colorOpl(o.color, i) : colorZona(Math.max(0, orden.indexOf(z))));
+      const colorDe = (z: string) => colorZona(colorOpl(o.color, i), Math.max(0, orden.indexOf(z)));
       const nombreZona = (z: string) => o.zonas.find((x) => x.mainZone === z)?.nombre ?? z;
       const rayas = new Map<string, Rayas>();
       const tintes = (m: Map<string, Conteo>, sub: boolean) =>
@@ -654,13 +654,14 @@ function Herramienta({ pais }: { pais: Pais }) {
         tipo: "distrito",
         foto: fotoConf,
         u,
-        // Se ve el OPL con todas sus zonas, sin mover el mapa (se mira un distrito)
-        onVerOpl: (code) => {
+        // Desde el menú «⋯»: el detalle (una zona, o todas) deja el mapa donde está; «todas sus rutas» lo lleva a ellas
+        onVerOpl: (code, { zona, todas }) => {
           const nombre = foto.opls.find((x) => x.code === code)?.nombre ?? code;
+          const zonas = zona ? [zona] : null;
           setElegido({ valor: code, cod: code, texto: nombre });
-          setZonasSel(null);
-          setConsulta({ code, nombre, zonas: null });
-          setEncuadrado(`${code}|`);
+          setZonasSel(zonas);
+          setConsulta({ code, nombre, zonas });
+          setEncuadrado(todas ? null : `${code}|${zonas?.join(",") ?? ""}`);
           setVista("opl");
         },
       },
@@ -1162,12 +1163,18 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
   const claveZona = useCallback((nombre: string) => (mapa.provincias ? claveDep(nombre) : nombre), [mapa.provincias]);
   const nav: Navegar = {
     nombreDep,
+    todo: soltar,
     ir: ({ dep, prov, sub, subs }) => {
       const nombre = nombreDep(dep);
       const misma = nombre === fija;
       if (!misma) fijar(nombre);
       const conProvincia = !!mapa.provincias && !!prov && nombre !== LIMA.directo;
       const cambia = !misma || (conProvincia && prov !== provAbierta);
+      // Sin un distrito pedido, se suelta el que estuviera elegido
+      if (!sub) {
+        setSubElegida(null);
+        setSubEncima(null);
+      }
       if (conProvincia && cambia) abrirProvincia(prov);
       else if (!conProvincia && misma && provAbierta && !sub) cerrarProvincia();
       // Distritos de lo que ya se ve: directo; si no, cuando carguen los distritos de su provincia
