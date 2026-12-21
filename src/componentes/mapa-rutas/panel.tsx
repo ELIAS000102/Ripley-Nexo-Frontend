@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import type { FotoMapaRutas, RutaFoto } from "@/lib/api/rutas";
-import { bonito, colorOpl, dias, enAmbito, type Ubicados } from "@/lib/mapa-rutas";
+import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados } from "@/lib/mapa-rutas";
 
 /*
  * Lo que se lista junto al mapa en las vistas de rutas. Sigue al mapa: con todo
@@ -10,7 +10,7 @@ import { bonito, colorOpl, dias, enAmbito, type Ubicados } from "@/lib/mapa-ruta
  * abierto, solo lo de ahí.
  *  - Rutas por OPL: los distritos del OPL, por departamento y provincia, con
  *    sus días, última milla, volumen, estado y servicio.
- *  - OPL por distrito: los OPL configurados que llegan, y en un distrito, la
+ *  - OPL por rutas: los OPL configurados que llegan, y en un distrito, la
  *    ruta de cada uno.
  */
 
@@ -25,8 +25,11 @@ export interface Ambito {
   conCallao?: boolean;
 }
 export interface Navegar {
-  /** Abre un departamento, una provincia y, cuando carguen sus distritos, uno de ellos */
-  ir: (destino: { dep: string; prov?: string | null; sub?: string | null }) => void;
+  /**
+   * Abre un departamento, una provincia y, cuando carguen sus distritos, elige
+   * uno (`sub`) o se acerca hasta que quepan todos los de `subs`
+   */
+  ir: (destino: { dep: string; prov?: string | null; sub?: string | null; subs?: string[] }) => void;
   nombreDep: (clave: string) => string;
 }
 
@@ -51,7 +54,14 @@ function DetalleRuta({ r, zona }: { r: RutaFoto; zona: string | undefined }) {
   return (
     <span className="mr-ruta">
       <span className={`etiqueta ${r.activa ? "bien" : "neutra"}`}>{r.activa ? "Activa" : "Inactiva"}</span>
-      <span>{dias(r.frecuencia)}</span>
+      <span className="mr-semana" title={`Frecuencia: ${dias(r.frecuencia)}`} aria-label={`Frecuencia: ${dias(r.frecuencia)}`}>
+        {semana(r.frecuencia).map((x) => (
+          <i key={x.d} className={x.si ? "si" : undefined} title={`${x.nombre}: ${x.si ? "sí" : "no"}`}>
+            {x.letra}
+          </i>
+        ))}
+      </span>
+      <span className="mr-salto" />
       <span>Última milla {r.ultimaMilla}</span>
       {volumen && <span>{volumen}</span>}
       {r.servicios.length > 0 && <span>{r.servicios.join(", ")}</span>}
@@ -102,17 +112,15 @@ export function PanelOpl({
   const suyas = useMemo(() => foto.rutas.filter((r) => r.opl === opl), [foto, opl]);
   const zonaDe = useMemo(() => new Map((o?.zonas ?? []).map((z) => [z.mainZone, z.nombre])), [o]);
 
-  // Al elegir el OPL, el mapa va a donde están sus rutas si caben en un departamento (y en una provincia)
+  // Al elegir el OPL, el mapa va a donde están sus rutas: si caben en una provincia (o en Lima y el
+  // Callao, que se ven juntos), se acerca a sus distritos; si caben en un departamento, a él
   const yaFue = useRef(!encuadrar);
   useEffect(() => {
     if (yaFue.current) return;
     yaFue.current = true;
     onEncuadrado();
-    const lugares = suyas.map((r) => u.donde.get(r.distrito)).filter((d) => !!d);
-    const deps = new Set(lugares.map((d) => d.dep));
-    if (deps.size !== 1) return;
-    const provs = new Set(lugares.map((d) => d.prov));
-    nav.ir({ dep: [...deps][0], prov: provs.size === 1 ? [...provs][0] : null });
+    const destino = destinoDe(suyas.map((r) => u.donde.get(r.distrito)).filter((d) => !!d));
+    if (destino) nav.ir(destino);
   }, [suyas, u, nav, onEncuadrado]);
 
   const enVista = suyas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito));
@@ -202,6 +210,22 @@ export function PanelOpl({
       {!ambito.dep && <SinUbicar u={u} ids={new Set(suyas.map((r) => r.distrito))} />}
     </div>
   );
+}
+
+/** A dónde ir para ver todos estos distritos de una vez */
+function destinoDe(lugares: Ubicacion[]): Parameters<Navegar["ir"]>[0] | null {
+  if (!lugares.length) return null;
+  const subs = [...new Set(lugares.map((d) => d.sub).filter((s): s is string => !!s))];
+  const limaCallao = (d: Ubicacion) => d.dep === "CALLAO" || (d.dep === "LIMA" && d.prov === "Lima");
+  if (lugares.every((d) => d.dep === "CALLAO")) return { dep: "CALLAO", subs };
+  if (lugares.every(limaCallao)) return { dep: "LIMA", prov: "Lima", subs };
+  const deps = new Set(lugares.map((d) => d.dep));
+  if (deps.size !== 1) return null;
+  const dep = lugares[0].dep;
+  const provs = new Set(lugares.map((d) => d.prov));
+  // Chile: la región se abre directo en sus comunas
+  if (provs.size === 1 && !lugares[0].prov) return { dep, subs };
+  return provs.size === 1 ? { dep, prov: lugares[0].prov, subs } : { dep };
 }
 
 export function PanelDistrito({ foto, u, ambito, onVerOpl }: { foto: FotoMapaRutas; u: Ubicados; ambito: Ambito; onVerOpl: (code: string) => void }) {

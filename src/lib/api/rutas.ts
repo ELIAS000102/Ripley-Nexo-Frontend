@@ -1116,6 +1116,8 @@ export interface OplFoto {
   zonas: ZonaMapaRutas[];
   leidoEn: string | null;
   error: string | null;
+  /** Leído al buscarlo en «Rutas por OPL», sin estar en la configuración (no cuenta en «OPL por rutas») */
+  buscado?: boolean;
 }
 export interface FotoMapaRutas {
   pais: Pais;

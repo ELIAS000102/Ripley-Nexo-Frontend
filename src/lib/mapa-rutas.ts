@@ -184,4 +184,7 @@ export const bonito = (nombre: string) =>
 
 const DIA = ["", "L", "M", "X", "J", "V", "S", "D"];
 /** [1, 3, 5] → «L M V»; todos → «Todos los días» */
+const NOMBRE_DIA = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+/** La semana entera, de lunes a domingo, con los días de la ruta marcados */
+export const semana = (f: number[]) => [1, 2, 3, 4, 5, 6, 7].map((d) => ({ d, letra: DIA[d], nombre: NOMBRE_DIA[d], si: f.includes(d) }));
 export const dias = (f: number[]) => (f.length === 7 ? "Todos los días" : f.length ? [...f].sort((a, b) => a - b).map((d) => DIA[d] ?? d).join(" ") : "Sin días");

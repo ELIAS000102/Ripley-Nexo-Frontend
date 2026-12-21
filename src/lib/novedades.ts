@@ -41,6 +41,30 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.4.0",
+    fecha: "2026-12-20",
+    titulo: "Las rutas de despacho, en el mapa",
+    resumen: "En Herramientas › Mapa ahora ves hasta dónde llega cada OPL y qué OPL llegan a cada distrito, sin revisar zona por zona.",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "Rutas por OPL",
+        texto: "Busca cualquier OPL por su código o su nombre y el mapa se acerca a los distritos que cubre. Al lado ves cada distrito con su estado, los días de la semana, la última milla, el volumen y el servicio.",
+      },
+      {
+        tipo: "nuevo",
+        titulo: "OPL por rutas",
+        texto: "El mapa pinta cada zona según cuántos OPL configurados llegan. Elige un distrito para ver la ruta de cada uno, y pasa a sus rutas con un clic.",
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Actualizar a mano, en segundo plano",
+        texto: "«Actualizar rutas» lee otra vez los OPL configurados; «Solo este OPL», solo el que estás mirando. Puedes seguir trabajando: el mapa cambia para todo el equipo cuando termina.",
+      },
+      { tipo: "nuevo", titulo: "Configuración del mapa", texto: "Elige qué OPL ve el mapa, sus zonas y su color, como en la configuración del G12." },
+    ],
+  },
+  {
     version: "1.3.1",
     fecha: "2026-12-08",
     titulo: "Capacidades y cortes, desde el mismo Reporte de CDs",

@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Desplegable } from "@/componentes/controles";
+import { Buscador, type Sugerencia } from "@/componentes/controles";
 import { useEnVivo } from "@/componentes/en-vivo";
 import { Icono } from "@/componentes/icono";
 import { ConfiguracionMapaRutasVista } from "@/componentes/mapa-rutas/configuracion";
@@ -13,7 +13,7 @@ import { Pestanas } from "@/componentes/pestanas";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
-import { mapaRutas, type EstadoMapaRutas } from "@/lib/api/rutas";
+import { mapaRutas, rutasDespacho, type EstadoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { claveDep, claveProv, claveSub, colorOpl, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
@@ -53,10 +53,13 @@ import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
  * por fotograma; al soltar, se vuelve a pintar nítido. Las capas pesadas son
  * componentes memorizados: lo que no cambia no se vuelve a calcular.
  *
- * Rutas (pestañas «Rutas por OPL» y «OPL por distrito»): el mismo mapa, con
+ * Rutas (pestañas «Rutas por OPL» y «OPL por rutas»): el mismo mapa, con
  * cada zona pintada según la foto de las rutas de los OPL configurados (ver
  * lib/mapa-rutas.ts), y junto a él, en vez de la lista de departamentos (que
- * queda plegada), lo que hay de rutas en lo que se mira.
+ * queda plegada), lo que hay de rutas en lo que se mira. En «Rutas por OPL» se
+ * busca cualquier OPL de Ripley, como en «Rutas de despacho»: si no está en la
+ * foto, «Leer sus rutas» lo trae (en segundo plano) y el mapa se acerca a sus
+ * distritos.
  */
 
 /** Un distrito o una comuna: lo que se dibuja con sus límites dentro del detalle */
@@ -399,7 +402,7 @@ export default function PaginaMapa() {
 
 type Vista = "mapa" | "opl" | "distrito" | "config";
 const DESCRIPCION: Record<Exclude<Vista, "mapa">, string> = {
-  opl: "Dónde llegan las rutas de cada OPL configurado: sus departamentos, provincias y distritos, con sus días y su estado.",
+  opl: "Dónde llegan las rutas de un OPL: busca cualquiera y el mapa se acerca a sus distritos, con sus días y su estado.",
   distrito: "Qué OPL configurados llegan a cada zona: abre un departamento y elige un distrito.",
   config: "Qué OPL se ven en el mapa de rutas, con sus zonas y su color.",
 };
@@ -413,7 +416,8 @@ function Herramienta({ pais }: { pais: Pais }) {
   const { sesion } = useSesion();
   const yo = sesion?.usuario.email ?? null;
   const [vista, setVista] = useState<Vista>("mapa");
-  const [oplElegido, setOpl] = useState<string | null>(null);
+  /** El OPL buscado en «Rutas por OPL»; sin buscar, el primero configurado de la foto */
+  const [elegido, setElegido] = useState<Sugerencia | null>(null);
   const [lanzando, setLanzando] = useState(false);
   const [ahora, setAhora] = useState(0);
   /** El último OPL al que el mapa fue solo: al volver a la pestaña no se vuelve a mover */
@@ -425,8 +429,9 @@ function Herramienta({ pais }: { pais: Pais }) {
     queryKey: ["mapa-rutas-estado", pais],
     queryFn: () => mapaRutas.estado(pais),
     enabled: conRutas,
-    // Con Nexo en vivo los cambios (y el avance) llegan solos; sin él, se pregunta
-    refetchInterval: (q) => (enVivo ? false : (q.state.data as EstadoMapaRutas | undefined)?.enCurso ? 2000 : 30_000),
+    // Mientras se actualiza se pregunta siempre (si un aviso en vivo no llega, el avance no se queda quieto);
+    // sin actualización, con Nexo en vivo los cambios llegan solos
+    refetchInterval: (q) => ((q.state.data as EstadoMapaRutas | undefined)?.enCurso ? 2000 : enVivo ? false : 30_000),
     refetchIntervalInBackground: false,
   });
   const e = estado.data;
@@ -440,7 +445,18 @@ function Herramienta({ pais }: { pais: Pais }) {
   });
   const foto = lectura.data?.foto ?? null;
   const u = useMemo(() => (foto ? ubicar(foto, pais) : null), [foto, pais]);
-  const opl = foto?.opls.some((o) => o.code === oplElegido) ? oplElegido : (foto?.opls[0]?.code ?? null);
+  const porDefecto = foto?.opls.find((o) => !o.buscado) ?? foto?.opls[0] ?? null;
+  const opl = elegido?.cod ?? porDefecto?.code ?? null;
+  const oplEnFoto = !!opl && !!foto?.opls.some((o) => o.code === opl);
+  const sugerencia = elegido ?? (porDefecto ? { valor: porDefecto.code, cod: porDefecto.code, texto: porDefecto.nombre } : null);
+  // Sin escribir, los OPL de la foto; escribiendo, cualquiera de Ripley
+  const buscarOpl = useCallback(
+    async (q: string): Promise<Sugerencia[]> =>
+      q.trim().length < 2
+        ? (foto?.opls ?? []).map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre }))
+        : (await rutasDespacho.buscar(q, pais)).opls.map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre })),
+    [foto, pais],
+  );
 
   // «lleva 1 min 12 s»
   useEffect(() => {
@@ -490,6 +506,7 @@ function Herramienta({ pais }: { pais: Pais }) {
       notificar("Actualización cancelada", "Las zonas en marcha terminan; las demás no se leen. La foto anterior sigue a la vista.", "alerta");
     } catch (err) {
       notificar("No se pudo cancelar", (err as Error).message, "mal");
+      cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
     }
   };
   const ocupado = lanzando || !!a || !!e?.otroReporte || !e;
@@ -501,6 +518,15 @@ function Herramienta({ pais }: { pais: Pais }) {
     const sinFoto = (texto: string): CapaRutas => ({ dep: vacio, prov: vacio, sub: vacio, leyenda: null, panel: { tipo: "vacio", texto } });
     if (estado.isError || lectura.isError) return sinFoto("No se pudieron leer las rutas: mira el aviso de arriba.");
     if (!e || (lectura.isLoading && !foto)) return sinFoto("Cargando las rutas…");
+    // Un OPL buscado que todavía no está en la foto
+    if (vista === "opl" && opl && !oplEnFoto) {
+      const quien = `${opl} ${elegido?.texto ?? ""}`.trim();
+      return sinFoto(
+        a?.parametros?.opl === opl
+          ? `Leyendo las rutas de ${quien}…`
+          : `Las rutas de ${quien} no están en el mapa. Pulsa «Leer sus rutas»: se leen todas sus zonas y quedan aquí hasta la próxima vez que se actualice todo.`,
+      );
+    }
     if (!foto || !u)
       return sinFoto(`Todavía no se han leído las rutas de ${NOMBRE_PAIS[pais]}. Elige los OPL en «Configuración» y pulsa «Actualizar rutas».`);
     if (!foto.opls.length) return sinFoto("La foto no tiene OPL: elígelos en «Configuración» y vuelve a actualizar las rutas.");
@@ -533,7 +559,10 @@ function Herramienta({ pais }: { pais: Pais }) {
         panel: { tipo: "opl", foto, u, opl: o.code, encuadrar: encuadrado !== o.code, onEncuadrado: () => setEncuadrado(o.code) },
       };
     }
-    const c = contar(foto.rutas, u);
+    // Solo los configurados: un OPL buscado no cuenta aquí
+    const conf = new Set(foto.opls.filter((o) => !o.buscado).map((o) => o.code));
+    const fotoConf = { ...foto, opls: foto.opls.filter((o) => conf.has(o.code)), rutas: foto.rutas.filter((r) => conf.has(r.opl)) };
+    const c = contar(fotoConf.rutas, u);
     const max = Math.max(1, ...[...c.sub.values(), ...c.prov.values(), ...c.dep.values()].map((x) => x.opls.size));
     const tintes = (m: Map<string, Conteo>) =>
       new Map([...m].map(([k, x]) => [k, { color: "var(--primario)", fuerza: Math.round(16 + (54 * (x.opls.size - 1)) / Math.max(1, max - 1)), texto: nDe(x.opls.size, "OPL", "OPL") }]));
@@ -554,16 +583,17 @@ function Herramienta({ pais }: { pais: Pais }) {
       ),
       panel: {
         tipo: "distrito",
-        foto,
+        foto: fotoConf,
         u,
         onVerOpl: (code) => {
-          setOpl(code);
+          const o = foto.opls.find((x) => x.code === code);
+          setElegido({ valor: code, cod: code, texto: o?.nombre ?? code });
           setEncuadrado(code);
           setVista("opl");
         },
       },
     };
-  }, [vista, e, estado.isError, lectura.isError, lectura.isLoading, foto, u, opl, pais, encuadrado]);
+  }, [vista, e, a, estado.isError, lectura.isError, lectura.isLoading, foto, u, opl, oplEnFoto, elegido, pais, encuadrado]);
 
   return (
     <>
@@ -577,7 +607,7 @@ function Herramienta({ pais }: { pais: Pais }) {
         pestanas={[
           ["mapa", "Mapa"],
           ["opl", "Rutas por OPL"],
-          ["distrito", "OPL por distrito"],
+          ["distrito", "OPL por rutas"],
           ["config", "Configuración"],
         ]}
         valor={vista}
@@ -585,18 +615,11 @@ function Herramienta({ pais }: { pais: Pais }) {
       />
       {(vista === "opl" || vista === "distrito") && (
         <>
-          <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: vista === "opl" ? "260px auto auto 1fr" : "auto 1fr" }} onSubmit={actualizar}>
+          <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: vista === "opl" ? "300px auto auto 1fr" : "auto 1fr" }} onSubmit={actualizar}>
             {vista === "opl" && (
               <div className="campo">
                 <label htmlFor="mr-opl">OPL</label>
-                <Desplegable
-                  id="mr-opl"
-                  valor={opl}
-                  onCambio={setOpl}
-                  vacio={foto ? "Sin OPL en la foto" : "Sin rutas todavía"}
-                  deshabilitado={!foto?.opls.length}
-                  opciones={(foto?.opls ?? []).map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre }))}
-                />
+                <Buscador id="mr-opl" elegido={sugerencia} onElegir={setElegido} buscar={buscarOpl} placeholder="Busca el OPL: código o nombre" />
               </div>
             )}
             <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : "Lee otra vez las rutas de todos los OPL configurados"}>
@@ -604,8 +627,15 @@ function Herramienta({ pais }: { pais: Pais }) {
               {a ? "Actualizando…" : "Actualizar rutas"}
             </button>
             {vista === "opl" && (
-              <button type="button" className="btn secundario" style={{ height: 38 }} disabled={ocupado || !opl} onClick={() => opl && lanzar(opl)} title="Lee solo las rutas de este OPL; los demás quedan como están">
-                Solo este OPL
+              <button
+                type="button"
+                className="btn secundario"
+                style={{ height: 38 }}
+                disabled={ocupado || !opl}
+                onClick={() => opl && lanzar(opl)}
+                title={oplEnFoto ? "Lee otra vez solo las rutas de este OPL; los demás quedan como están" : "Lee las rutas de este OPL (todas sus zonas) y las pone en el mapa"}
+              >
+                {oplEnFoto ? "Solo este OPL" : "Leer sus rutas"}
               </button>
             )}
             <EstadoRutasLinea e={e} foto={foto} yo={yo} pais={pais} />
@@ -639,7 +669,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
   const [subEncima, setSubEncima] = useState<string | null>(null);
   /** En las vistas de rutas: el distrito elegido con un clic, el que se busca al abrir sus distritos y si la lista de departamentos está desplegada */
   const [subElegida, setSubElegida] = useState<string | null>(null);
-  const [pendienteSub, setPendienteSub] = useState<string | null>(null);
+  const [pendienteSub, setPendienteSub] = useState<{ claves: string[]; elegir: boolean } | null>(null);
   const [listaAbierta, setListaAbierta] = useState(false);
   const [comunas, setComunas] = useState<Comuna[] | null>(null);
   /** Perú: el trazo de todas las provincias (se carga al abrir el primer departamento) y los distritos de cada departamento */
@@ -1009,10 +1039,11 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
     animar();
     setAjuste((v) => escalar(v, f, { x: mapa.vista.ancho / 2, y: mapa.vista.alto / 2 }));
   };
-  /** Lleva una subzona al centro y la acerca hasta que se lea */
-  const ajusteHacia = (z: Subzona, c0: { zoom: number; x: number; y: number }): Ajuste => {
-    const c = caja(z.d);
-    const deseado = 0.5 * Math.min(marco.ancho / (c.x1 - c.x0 || 1), marco.alto / (c.y1 - c.y0 || 1));
+  /** Lleva unas subzonas al centro y las acerca: una, hasta que se lea; varias, hasta que quepan todas */
+  const ajusteHacia = (zs: Subzona[], c0: { zoom: number; x: number; y: number }): Ajuste => {
+    const cajas = zs.map((z) => caja(z.d));
+    const c = { x0: Math.min(...cajas.map((b) => b.x0)), y0: Math.min(...cajas.map((b) => b.y0)), x1: Math.max(...cajas.map((b) => b.x1)), y1: Math.max(...cajas.map((b) => b.y1)) };
+    const deseado = (zs.length > 1 ? 0.7 : 0.5) * Math.min(marco.ancho / (c.x1 - c.x0 || 1), marco.alto / (c.y1 - c.y0 || 1));
     const k = Math.min(AJUSTE_MAX, Math.max(1, deseado / c0.zoom));
     const centro = { x: c0.x + c0.zoom * ((c.x0 + c.x1) / 2), y: c0.y + c0.zoom * ((c.y0 + c.y1) / 2) };
     return { k, dx: mapa.vista.ancho / 2 - k * centro.x, dy: mapa.vista.alto / 2 - k * centro.y };
@@ -1021,16 +1052,22 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
     if (!cerca) return;
     setLibre(false);
     animar();
-    setAjuste(ajusteHacia(z, cerca));
+    setAjuste(ajusteHacia([z], cerca));
     setSubEncima(z.nombre);
     if (rutas) setSubElegida(z.nombre);
+  };
+  const verVarias = (zs: Subzona[]) => {
+    if (!cerca) return;
+    setLibre(false);
+    animar();
+    setAjuste(ajusteHacia(zs, cerca));
   };
 
   /* ── Rutas: ir a una zona desde el panel, y lo que se mira ── */
   const claveZona = useCallback((nombre: string) => (mapa.provincias ? claveDep(nombre) : nombre), [mapa.provincias]);
   const nav: Navegar = {
     nombreDep,
-    ir: ({ dep, prov, sub }) => {
+    ir: ({ dep, prov, sub, subs }) => {
       const nombre = nombreDep(dep);
       const misma = nombre === fija;
       if (!misma) fijar(nombre);
@@ -1038,21 +1075,25 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
       const cambia = !misma || (conProvincia && prov !== provAbierta);
       if (conProvincia && cambia) abrirProvincia(prov);
       else if (!conProvincia && misma && provAbierta && !sub) cerrarProvincia();
-      // Un distrito de lo que ya se ve: directo; si no, cuando carguen los distritos de su provincia
-      const z = sub && !cambia ? detalle?.zonas.find((x) => x.clave === sub) : undefined;
-      if (z) irA(z);
-      setPendienteSub(sub && !z ? sub : null);
+      // Distritos de lo que ya se ve: directo; si no, cuando carguen los distritos de su provincia
+      const claves = sub ? [sub] : (subs ?? []);
+      const zs = claves.length && !cambia ? (detalle?.zonas.filter((x) => claves.includes(x.clave)) ?? []) : [];
+      if (sub && zs.length) irA(zs[0]);
+      else if (zs.length) verVarias(zs);
+      setPendienteSub(claves.length && !zs.length ? { claves, elegir: !!sub } : null);
     },
   };
-  // El distrito pedido desde el panel, en cuanto se ven los distritos de su provincia (se ajusta al pintar, sin efecto)
+  // Lo pedido desde el panel, en cuanto se ven los distritos de su provincia (se ajusta al pintar, sin efecto)
   if (pendienteSub && detalle && cerca) {
-    const z = detalle.zonas.find((x) => x.clave === pendienteSub);
+    const zs = detalle.zonas.filter((x) => pendienteSub.claves.includes(x.clave));
     setPendienteSub(null);
-    if (z) {
+    if (zs.length) {
       setLibre(false);
-      setAjuste(ajusteHacia(z, cerca));
-      setSubEncima(z.nombre);
-      setSubElegida(z.nombre);
+      setAjuste(ajusteHacia(zs, cerca));
+      if (pendienteSub.elegir) {
+        setSubEncima(zs[0].nombre);
+        setSubElegida(zs[0].nombre);
+      }
     }
   }
   const zElegida = detalle?.zonas.find((z) => z.nombre === subElegida);
@@ -1076,8 +1117,9 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
   const alternarSub = useCallback((n: string) => setSubElegida((v) => (v === n ? null : n)), []);
 
   const enLista = useMemo(() => (ordenAlfabetico ? [...mapa.zonas].sort((x, y) => x.nombre.localeCompare(y.nombre, "es")) : mapa.zonas), [ordenAlfabetico, mapa.zonas]);
-  const subVisibles = useMemo(() => (detalle ? conRotulo(detalle.zonas, zoomNombres, FUENTE_DISTRITO / zoomNombres) : new Set<string>()), [detalle, zoomNombres]);
-  const provVisibles = useMemo(() => (trazosProv ? conRotulo(trazosProv, zoomNombres, FUENTE_PROVINCIA / zoomNombres) : new Set<string>()), [trazosProv, zoomNombres]);
+  // La fuente, en unidades del mapa: la de pantalla, deshecho el zoom y lo que el lienzo encoge o estira el mapa
+  const subVisibles = useMemo(() => (detalle ? conRotulo(detalle.zonas, zoomNombres, FUENTE_DISTRITO / zoomNombres / escala) : new Set<string>()), [detalle, zoomNombres, escala]);
+  const provVisibles = useMemo(() => (trazosProv ? conRotulo(trazosProv, zoomNombres, FUENTE_PROVINCIA / zoomNombres / escala) : new Set<string>()), [trazosProv, zoomNombres, escala]);
   const subMarcada = detalle?.zonas.find((z) => z.nombre === subEncima);
   const provMarcada = metaProvincias.find((p) => p.nombre === provEncima);
   // Desde una provincia se vuelve a las provincias del departamento; desde el Callao o una región, a la lista del país
@@ -1150,6 +1192,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
           <svg
             ref={svgRef}
             className={detalle ? "arrastrable" : undefined}
+            style={{ "--escala": escala } as CSSProperties}
             viewBox={`0 0 ${mapa.vista.ancho} ${mapa.vista.alto}`}
             role="img"
             aria-label={mapa.titulo}
