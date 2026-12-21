@@ -8,7 +8,8 @@ import { escala } from "@/lib/escala";
  * sección ocupa justo el alto que queda bajo la cabecera y cada columna se
  * desplaza por dentro. Escribe ese alto en `--alto-disp` (en píxeles del panel);
  * el CSS decide en qué anchos usarlo. Se mide dónde empieza la sección porque la
- * cabecera puede ocupar una o dos líneas.
+ * cabecera puede ocupar una o dos líneas, y se vuelve a medir cuando cambia lo
+ * que la rodea (una barra o un aviso que aparece encima).
  */
 export function useAltoDisponible<T extends HTMLElement = HTMLDivElement>() {
   const ref = useRef<T>(null);
@@ -22,7 +23,14 @@ export function useAltoDisponible<T extends HTMLElement = HTMLDivElement>() {
     };
     medir();
     addEventListener("resize", medir);
-    return () => removeEventListener("resize", medir);
+    // Lo de arriba puede crecer o encogerse sin que cambie la ventana (una barra o un aviso que aparece)
+    const padre = ref.current?.parentElement;
+    const observador = padre ? new ResizeObserver(medir) : null;
+    if (padre) observador?.observe(padre);
+    return () => {
+      removeEventListener("resize", medir);
+      observador?.disconnect();
+    };
   }, []);
   return ref;
 }

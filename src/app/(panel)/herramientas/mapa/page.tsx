@@ -1,11 +1,21 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Desplegable } from "@/componentes/controles";
+import { useEnVivo } from "@/componentes/en-vivo";
 import { Icono } from "@/componentes/icono";
+import { ConfiguracionMapaRutasVista } from "@/componentes/mapa-rutas/configuracion";
+import { ESTADO_ACT, EstadoRutasLinea, ProgresoRutas } from "@/componentes/mapa-rutas/estado";
+import { PanelRutas, type Ambito, type ContenidoPanel, type Navegar } from "@/componentes/mapa-rutas/panel";
+import { useNotificar } from "@/componentes/notas";
+import { Pestanas } from "@/componentes/pestanas";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
-import { usePais } from "@/hooks/use-pais";
+import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
+import { useSesion } from "@/hooks/use-sesion";
+import { mapaRutas, type EstadoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { limpiar } from "@/lib/formato";
+import { claveDep, claveProv, claveSub, colorOpl, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
 import type { Comuna } from "@/lib/mapa-chile-comunas";
 import { DISTRITOS_LIMA_CALLAO } from "@/lib/mapa-lima-distritos";
@@ -42,11 +52,18 @@ import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
  * al terminar. Arrastrar y girar la rueda también solo mueven el <svg>, una vez
  * por fotograma; al soltar, se vuelve a pintar nítido. Las capas pesadas son
  * componentes memorizados: lo que no cambia no se vuelve a calcular.
+ *
+ * Rutas (pestañas «Rutas por OPL» y «OPL por distrito»): el mismo mapa, con
+ * cada zona pintada según la foto de las rutas de los OPL configurados (ver
+ * lib/mapa-rutas.ts), y junto a él, en vez de la lista de departamentos (que
+ * queda plegada), lo que hay de rutas en lo que se mira.
  */
 
 /** Un distrito o una comuna: lo que se dibuja con sus límites dentro del detalle */
 interface Subzona {
   nombre: string;
+  /** Para buscar su color en el mapa de rutas: claveSub de lib/mapa-rutas */
+  clave: string;
   /** Para separar la lista (Lima y Callao); vacío si no hay grupos */
   grupo: string;
   d: string;
@@ -92,8 +109,23 @@ const NOMBRE_BIEN: Record<string, string> = {
   "la Libertad": "La Libertad",
 };
 const corregir = (z: Departamento): Departamento => ({ ...z, nombre: NOMBRE_BIEN[z.nombre] ?? z.nombre });
-/** El departamento como en PROVINCIAS_PE y mapa-peru-detalle: «La Libertad» → «LA LIBERTAD» */
-const claveDep = (nombre: string) => limpiar(nombre).toUpperCase();
+/** El color de una zona en el mapa de rutas; `fuerza`: cuánto se mezcla (0 a 100) */
+export interface Tinte {
+  color: string;
+  fuerza: number;
+  texto: string;
+}
+/** Lo que el mapa necesita para las vistas de rutas */
+interface CapaRutas {
+  /** Por departamento (su clave), provincia (claveProv) y distrito (claveSub) */
+  dep: Map<string, Tinte>;
+  prov: Map<string, Tinte>;
+  sub: Map<string, Tinte>;
+  leyenda: ReactNode;
+  /** Lo que va junto al mapa, según lo que se mira */
+  panel: ContenidoPanel;
+}
+const estiloTinte = (t: Tinte | undefined): CSSProperties | undefined => (t ? ({ "--tinte": t.color, "--tinte-p": `${t.fuerza}%` } as CSSProperties) : undefined);
 
 const PROVINCIAS_POR_DEP = new Map<string, Provincia[]>();
 for (const p of PROVINCIAS_PE) PROVINCIAS_POR_DEP.set(p.departamento, [...(PROVINCIAS_POR_DEP.get(p.departamento) ?? []), p]);
@@ -103,7 +135,7 @@ const LIMA = { departamento: "Lima", provincia: "Lima", directo: "Callao" };
 const LIMA_CALLAO: Detalle = {
   titulo: "Lima y Callao",
   unidad: "distritos",
-  zonas: DISTRITOS_LIMA_CALLAO.map(({ provincia, ...z }) => ({ ...z, grupo: provincia === "Callao" ? "Callao" : `Provincia de ${provincia}` })),
+  zonas: DISTRITOS_LIMA_CALLAO.map(({ provincia, ...z }) => ({ ...z, grupo: provincia === "Callao" ? "Callao" : `Provincia de ${provincia}`, clave: claveSub(provincia === "Callao" ? "CALLAO" : "LIMA", provincia, z.nombre) })),
   centro: ["Lima", "Breña", "La Victoria", "Lince", "Jesús María", "Pueblo Libre", "Magdalena del Mar", "San Miguel", "San Isidro", "Miraflores", "Barranco", "Surquillo", "San Borja", "San Luis", "Rímac", "El Agustino", "Santa Anita", "Independencia", "Los Olivos", "San Martín de Porres", "Callao", "Bellavista", "La Perla", "La Punta", "Carmen de la Legua Reynoso", "Chorrillos"],
   deQue: (z) => (z.grupo === "Callao" ? "Distrito del Callao" : "Distrito de la provincia de Lima"),
 };
@@ -249,38 +281,45 @@ const NINGUNA = new Set<string>();
 const nada = () => {};
 
 /** El país. `ocultas`: los departamentos que ya se dibujan con sus provincias */
-const CapaPais = memo(function CapaPais({ zonas, marcada, cerca, ocultas, onEncima, onElegir }: { zonas: Departamento[]; marcada?: string; cerca: boolean; ocultas: Set<string>; onEncima: (n: string | null) => void; onElegir: (n: string) => void }) {
-  return zonas.map((z, i) => (
-    <path
-      key={z.nombre}
-      className={`md-dep${z.nombre === marcada ? " activo" : ""}${ocultas.has(z.nombre) ? " oculta" : ""}`}
-      d={z.d}
-      pathLength={1}
-      style={{ animationDelay: `${(i % 9) * 0.07}s` }}
-      onMouseEnter={() => !cerca && onEncima(z.nombre)}
-      onClick={() => onElegir(z.nombre)}
-    >
-      <title>{z.nombre}</title>
-    </path>
-  ));
+const CapaPais = memo(function CapaPais({ zonas, marcada, cerca, ocultas, onEncima, onElegir, tinte }: { zonas: Departamento[]; marcada?: string; cerca: boolean; ocultas: Set<string>; onEncima: (n: string | null) => void; onElegir: (n: string) => void; tinte?: (nombre: string) => Tinte | undefined }) {
+  return zonas.map((z, i) => {
+    const t = tinte?.(z.nombre);
+    return (
+      <path
+        key={z.nombre}
+        className={`md-dep${z.nombre === marcada ? " activo" : ""}${ocultas.has(z.nombre) ? " oculta" : ""}${t ? " tinto" : ""}`}
+        d={z.d}
+        pathLength={1}
+        style={{ animationDelay: `${(i % 9) * 0.07}s`, ...estiloTinte(t) }}
+        onMouseEnter={() => !cerca && onEncima(z.nombre)}
+        onClick={() => onElegir(z.nombre)}
+      >
+        <title>{t ? `${z.nombre} · ${t.texto}` : z.nombre}</title>
+      </path>
+    );
+  });
 });
 
 /** Las provincias del departamento abierto; la `abierta` (la que se ve en distritos) se desvanece bajo ellos */
-const CapaProvincias = memo(function CapaProvincias({ trazos, encima, abierta, onEncima, onAbrir, movido }: { trazos: TrazoProvincia[]; encima: string | null; abierta: string | null; onEncima: (n: string | null) => void; onAbrir: (n: string) => void; movido: RefObject<boolean> }) {
+const CapaProvincias = memo(function CapaProvincias({ trazos, encima, abierta, onEncima, onAbrir, movido, tinte }: { trazos: TrazoProvincia[]; encima: string | null; abierta: string | null; onEncima: (n: string | null) => void; onAbrir: (n: string) => void; movido: RefObject<boolean>; tinte?: (p: TrazoProvincia) => Tinte | undefined }) {
   return (
     <g className="md-capa">
-      {trazos.map((p) => (
-        <path
-          key={p.nombre}
-          className={`md-prov${p.nombre === encima ? " encima" : ""}${p.nombre === abierta ? " abierta" : ""}`}
-          d={p.d}
-          onMouseEnter={() => onEncima(p.nombre)}
-          onMouseLeave={() => onEncima(null)}
-          onClick={() => !movido.current && p.nombre !== abierta && onAbrir(p.nombre)}
-        >
-          <title>{`${p.nombre}: clic para ver sus distritos`}</title>
-        </path>
-      ))}
+      {trazos.map((p) => {
+        const t = tinte?.(p);
+        return (
+          <path
+            key={p.nombre}
+            className={`md-prov${p.nombre === encima ? " encima" : ""}${p.nombre === abierta ? " abierta" : ""}${t ? " tinto" : ""}`}
+            style={estiloTinte(t)}
+            d={p.d}
+            onMouseEnter={() => onEncima(p.nombre)}
+            onMouseLeave={() => onEncima(null)}
+            onClick={() => !movido.current && p.nombre !== abierta && onAbrir(p.nombre)}
+          >
+            <title>{`${p.nombre}${t ? ` · ${t.texto}` : ""}: clic para ver sus distritos`}</title>
+          </path>
+        );
+      })}
     </g>
   );
 });
@@ -289,14 +328,17 @@ const CapaProvincias = memo(function CapaProvincias({ trazos, encima, abierta, o
 type TrazoVecino = { grupo: string; nombre: string; d: string };
 
 /** Las zonas vecinas, tenues, con sus provincias o comunas: sus límites coinciden con los de la abierta */
-const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onElegir, movido }: { trazos: TrazoVecino[]; abiertas: Set<string>; nombreDep: (clave: string) => string; onElegir: (n: string) => void; movido: RefObject<boolean> }) {
+const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onElegir, movido, tinte }: { trazos: TrazoVecino[]; abiertas: Set<string>; nombreDep: (clave: string) => string; onElegir: (n: string) => void; movido: RefObject<boolean>; tinte?: (t: TrazoVecino) => Tinte | undefined }) {
   return (
     <g className="md-capa">
-      {trazos.map((p) => (
-        <path key={`${p.grupo}/${p.nombre}`} className={`md-vecina${abiertas.has(`${p.grupo}/${p.nombre}`) ? " abierta" : ""}`} d={p.d} onClick={() => !movido.current && onElegir(nombreDep(p.grupo))}>
-          <title>{`${p.nombre} (${nombreDep(p.grupo)}): clic para ver ${nombreDep(p.grupo)}`}</title>
-        </path>
-      ))}
+      {trazos.map((p) => {
+        const t = tinte?.(p);
+        return (
+          <path key={`${p.grupo}/${p.nombre}`} className={`md-vecina${abiertas.has(`${p.grupo}/${p.nombre}`) ? " abierta" : ""}${t ? " tinto" : ""}`} style={estiloTinte(t)} d={p.d} onClick={() => !movido.current && onElegir(nombreDep(p.grupo))}>
+            <title>{`${p.nombre} (${nombreDep(p.grupo)})${t ? ` · ${t.texto}` : ""}: clic para ver ${nombreDep(p.grupo)}`}</title>
+          </path>
+        );
+      })}
     </g>
   );
 });
@@ -307,21 +349,29 @@ const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onE
  * un departamento. `saliendo`: los de la provincia o región que se acaba de
  * cerrar, que se desvanecen al terminar de alejarse.
  */
-const CapaSubzonas = memo(function CapaSubzonas({ zonas, encima, saliendo, aparece, onEncima, arrastre, movido }: { zonas: Subzona[]; encima: string | null; saliendo: boolean; aparece: boolean; onEncima: (n: string | null) => void; arrastre: RefObject<unknown>; movido: RefObject<boolean> }) {
+const CapaSubzonas = memo(function CapaSubzonas({ zonas, encima, saliendo, aparece, onEncima, arrastre, movido, tinte, elegida, onElegir }: { zonas: Subzona[]; encima: string | null; saliendo: boolean; aparece: boolean; onEncima: (n: string | null) => void; arrastre: RefObject<unknown>; movido: RefObject<boolean>; tinte?: (z: Subzona) => Tinte | undefined; elegida?: string | null; onElegir?: (n: string) => void }) {
   return (
     <g className={`md-capa${aparece ? " sub" : ""}${saliendo ? " saliendo" : ""}`}>
-      {zonas.map((z) => (
-        <path
-          key={z.nombre}
-          className={`md-distrito${z.grupo === "Callao" ? " callao" : ""}${z.nombre === encima ? " encima" : ""}`}
-          d={z.d}
-          onMouseEnter={() => !arrastre.current && onEncima(z.nombre)}
-          onMouseLeave={() => !arrastre.current && onEncima(null)}
-          onClick={() => !movido.current && onEncima(z.nombre)}
-        >
-          <title>{z.nombre}</title>
-        </path>
-      ))}
+      {zonas.map((z) => {
+        const t = tinte?.(z);
+        return (
+          <path
+            key={z.nombre}
+            className={`md-distrito${z.grupo === "Callao" ? " callao" : ""}${z.nombre === encima ? " encima" : ""}${t ? " tinto" : ""}${z.nombre === elegida ? " elegida" : ""}`}
+            style={estiloTinte(t)}
+            d={z.d}
+            onMouseEnter={() => !arrastre.current && onEncima(z.nombre)}
+            onMouseLeave={() => !arrastre.current && onEncima(null)}
+            onClick={() => {
+              if (movido.current) return;
+              onEncima(z.nombre);
+              onElegir?.(z.nombre);
+            }}
+          >
+            <title>{t ? `${z.nombre} · ${t.texto}` : z.nombre}</title>
+          </path>
+        );
+      })}
     </g>
   );
 });
@@ -344,16 +394,253 @@ const CapaNombres = memo(function CapaNombres({ zonas, visibles, encima, clase }
 export default function PaginaMapa() {
   const { pais } = usePais();
   // La clave hace que al cambiar de país el mapa se monte de nuevo y vuelva a trazarse
-  return <VistaMapa key={pais} mapa={MAPAS[pais]} ordenAlfabetico={pais === "PE"} />;
+  return <Herramienta key={pais} pais={pais} />;
 }
 
-function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boolean }) {
+type Vista = "mapa" | "opl" | "distrito" | "config";
+const DESCRIPCION: Record<Exclude<Vista, "mapa">, string> = {
+  opl: "Dónde llegan las rutas de cada OPL configurado: sus departamentos, provincias y distritos, con sus días y su estado.",
+  distrito: "Qué OPL configurados llegan a cada zona: abre un departamento y elige un distrito.",
+  config: "Qué OPL se ven en el mapa de rutas, con sus zonas y su color.",
+};
+const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
+
+/** El mapa, sus dos vistas de rutas y la configuración de los OPL que se ven */
+function Herramienta({ pais }: { pais: Pais }) {
+  const mapa = MAPAS[pais];
+  const notificar = useNotificar();
+  const cliente = useQueryClient();
+  const { sesion } = useSesion();
+  const yo = sesion?.usuario.email ?? null;
+  const [vista, setVista] = useState<Vista>("mapa");
+  const [oplElegido, setOpl] = useState<string | null>(null);
+  const [lanzando, setLanzando] = useState(false);
+  const [ahora, setAhora] = useState(0);
+  /** El último OPL al que el mapa fue solo: al volver a la pestaña no se vuelve a mover */
+  const [encuadrado, setEncuadrado] = useState<string | null>(null);
+
+  const conRutas = vista !== "mapa";
+  const { conectado: enVivo } = useEnVivo();
+  const estado = useQuery({
+    queryKey: ["mapa-rutas-estado", pais],
+    queryFn: () => mapaRutas.estado(pais),
+    enabled: conRutas,
+    // Con Nexo en vivo los cambios (y el avance) llegan solos; sin él, se pregunta
+    refetchInterval: (q) => (enVivo ? false : (q.state.data as EstadoMapaRutas | undefined)?.enCurso ? 2000 : 30_000),
+    refetchIntervalInBackground: false,
+  });
+  const e = estado.data;
+  const a = e?.enCurso ?? null;
+  const lectura = useQuery({
+    queryKey: ["mapa-rutas-foto", pais, e?.version ?? null],
+    queryFn: () => mapaRutas.foto(pais),
+    enabled: !!e,
+    staleTime: Infinity,
+    placeholderData: (previo) => previo,
+  });
+  const foto = lectura.data?.foto ?? null;
+  const u = useMemo(() => (foto ? ubicar(foto, pais) : null), [foto, pais]);
+  const opl = foto?.opls.some((o) => o.code === oplElegido) ? oplElegido : (foto?.opls[0]?.code ?? null);
+
+  // «lleva 1 min 12 s»
+  useEffect(() => {
+    if (!a) return;
+    const tic = () => setAhora(Date.now());
+    const t0 = setTimeout(tic, 0);
+    const t = setInterval(tic, 1000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(t);
+    };
+  }, [a]);
+
+  // Avisa cuando termina una actualización (la mía, o la de otra persona si ya estaba mirando)
+  const antes = useRef<EstadoMapaRutas | undefined>(undefined);
+  useEffect(() => {
+    const fue = antes.current?.enCurso;
+    antes.current = e;
+    if (!fue || e?.enCurso || e?.ultima?.id !== fue.id) return;
+    const ul = e.ultima;
+    if (ul.estado === "terminada")
+      notificar("Rutas del mapa actualizadas", ul.error ?? (ul.usuarioEmail === yo ? "Ya las ve todo el equipo." : `Por ${ul.usuarioEmail ?? "otra persona"}.`), ul.error ? "alerta" : "bien");
+    else if (!(ul.estado === "cancelada" && ul.error === `Cancelada por ${yo}.`)) notificar(`La actualización de las rutas ${ESTADO_ACT[ul.estado] ?? ul.estado}`, ul.error ?? undefined, "alerta");
+  }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lanzar = async (soloOpl?: string) => {
+    setLanzando(true);
+    try {
+      await mapaRutas.actualizar(pais, soloOpl);
+      await cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
+    } catch (err) {
+      notificar("No se pudieron actualizar las rutas", (err as Error).message, "mal");
+      cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
+    } finally {
+      setLanzando(false);
+    }
+  };
+  const actualizar = (ev: FormEvent) => {
+    ev.preventDefault();
+    void lanzar();
+  };
+  const cancelar = async () => {
+    if (!a) return;
+    try {
+      await mapaRutas.cancelar(pais, a.id);
+      await cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
+      notificar("Actualización cancelada", "Las zonas en marcha terminan; las demás no se leen. La foto anterior sigue a la vista.", "alerta");
+    } catch (err) {
+      notificar("No se pudo cancelar", (err as Error).message, "mal");
+    }
+  };
+  const ocupado = lanzando || !!a || !!e?.otroReporte || !e;
+
+  // Los colores del mapa: los del OPL elegido, o cuántos OPL llegan a cada zona
+  const rutas = useMemo<CapaRutas | undefined>(() => {
+    if (vista !== "opl" && vista !== "distrito") return undefined;
+    const vacio = new Map<string, Tinte>();
+    const sinFoto = (texto: string): CapaRutas => ({ dep: vacio, prov: vacio, sub: vacio, leyenda: null, panel: { tipo: "vacio", texto } });
+    if (estado.isError || lectura.isError) return sinFoto("No se pudieron leer las rutas: mira el aviso de arriba.");
+    if (!e || (lectura.isLoading && !foto)) return sinFoto("Cargando las rutas…");
+    if (!foto || !u)
+      return sinFoto(`Todavía no se han leído las rutas de ${NOMBRE_PAIS[pais]}. Elige los OPL en «Configuración» y pulsa «Actualizar rutas».`);
+    if (!foto.opls.length) return sinFoto("La foto no tiene OPL: elígelos en «Configuración» y vuelve a actualizar las rutas.");
+    if (vista === "opl") {
+      const i = Math.max(0, foto.opls.findIndex((o) => o.code === opl));
+      const o = foto.opls[i];
+      const c = contar(foto.rutas.filter((r) => r.opl === o.code), u);
+      const color = colorOpl(o.color, i);
+      const tintes = (m: Map<string, Conteo>, sub: boolean) =>
+        new Map(
+          [...m].map(([k, x]) => [
+            k,
+            {
+              color,
+              fuerza: x.activos.size ? 58 : 20,
+              texto: sub ? `${o.nombre}: ${x.activos.size ? "ruta activa" : "ruta inactiva"}` : `${o.nombre}: ${nDe(x.distritos.size, "distrito", "distritos")}, ${x.activos.size} ${x.activos.size === 1 ? "activo" : "activos"}`,
+            },
+          ]),
+        );
+      return {
+        dep: tintes(c.dep, false),
+        prov: tintes(c.prov, false),
+        sub: tintes(c.sub, true),
+        leyenda: (
+          <>
+            <span><i style={{ background: `color-mix(in srgb, ${color} 58%, var(--superficie))` }} />Con rutas activas</span>
+            <span><i style={{ background: `color-mix(in srgb, ${color} 20%, var(--superficie))` }} />Solo inactivas</span>
+          </>
+        ),
+        panel: { tipo: "opl", foto, u, opl: o.code, encuadrar: encuadrado !== o.code, onEncuadrado: () => setEncuadrado(o.code) },
+      };
+    }
+    const c = contar(foto.rutas, u);
+    const max = Math.max(1, ...[...c.sub.values(), ...c.prov.values(), ...c.dep.values()].map((x) => x.opls.size));
+    const tintes = (m: Map<string, Conteo>) =>
+      new Map([...m].map(([k, x]) => [k, { color: "var(--primario)", fuerza: Math.round(16 + (54 * (x.opls.size - 1)) / Math.max(1, max - 1)), texto: nDe(x.opls.size, "OPL", "OPL") }]));
+    const pasos = [...new Set([1, Math.ceil(max / 2), max])];
+    return {
+      dep: tintes(c.dep),
+      prov: tintes(c.prov),
+      sub: tintes(c.sub),
+      leyenda: (
+        <>
+          {pasos.map((k) => (
+            <span key={k}>
+              <i style={{ background: `color-mix(in srgb, var(--primario) ${Math.round(16 + (54 * (k - 1)) / Math.max(1, max - 1))}%, var(--superficie))` }} />
+              {nDe(k, "OPL", "OPL")}
+            </span>
+          ))}
+        </>
+      ),
+      panel: {
+        tipo: "distrito",
+        foto,
+        u,
+        onVerOpl: (code) => {
+          setOpl(code);
+          setEncuadrado(code);
+          setVista("opl");
+        },
+      },
+    };
+  }, [vista, e, estado.isError, lectura.isError, lectura.isLoading, foto, u, opl, pais, encuadrado]);
+
+  return (
+    <>
+      <div className="cabecera">
+        <div>
+          <h1>{mapa.titulo}</h1>
+          <p>{vista === "mapa" ? mapa.descripcion : DESCRIPCION[vista]}</p>
+        </div>
+      </div>
+      <Pestanas
+        pestanas={[
+          ["mapa", "Mapa"],
+          ["opl", "Rutas por OPL"],
+          ["distrito", "OPL por distrito"],
+          ["config", "Configuración"],
+        ]}
+        valor={vista}
+        onCambio={setVista}
+      />
+      {(vista === "opl" || vista === "distrito") && (
+        <>
+          <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: vista === "opl" ? "260px auto auto 1fr" : "auto 1fr" }} onSubmit={actualizar}>
+            {vista === "opl" && (
+              <div className="campo">
+                <label htmlFor="mr-opl">OPL</label>
+                <Desplegable
+                  id="mr-opl"
+                  valor={opl}
+                  onCambio={setOpl}
+                  vacio={foto ? "Sin OPL en la foto" : "Sin rutas todavía"}
+                  deshabilitado={!foto?.opls.length}
+                  opciones={(foto?.opls ?? []).map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre }))}
+                />
+              </div>
+            )}
+            <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : "Lee otra vez las rutas de todos los OPL configurados"}>
+              {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
+              {a ? "Actualizando…" : "Actualizar rutas"}
+            </button>
+            {vista === "opl" && (
+              <button type="button" className="btn secundario" style={{ height: 38 }} disabled={ocupado || !opl} onClick={() => opl && lanzar(opl)} title="Lee solo las rutas de este OPL; los demás quedan como están">
+                Solo este OPL
+              </button>
+            )}
+            <EstadoRutasLinea e={e} foto={foto} yo={yo} pais={pais} />
+          </form>
+          <ProgresoRutas e={e} yo={yo} ahora={ahora} onCancelar={cancelar} />
+          {(estado.isError || lectura.isError) && (
+            <div className="aviso-linea error" role="alert">
+              <Icono nombre="info" estilo={{ width: 16 }} />
+              <span>{((estado.error ?? lectura.error) as Error).message}</span>
+            </div>
+          )}
+          {!!foto?.avisos.length && (
+            <div className="aviso-linea" role="status">
+              <Icono nombre="info" estilo={{ width: 16 }} />
+              <span>{foto.avisos.join(" ")}</span>
+            </div>
+          )}
+        </>
+      )}
+      {vista === "config" ? <ConfiguracionMapaRutasVista pais={pais} ocupado={!!a} /> : <VistaMapa mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={rutas} />}
+    </>
+  );
+}
+
+function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabetico: boolean; rutas?: CapaRutas }) {
   const [encima, setEncima] = useState<string | null>(null);
   const [fija, setFija] = useState<string | null>(null);
   const [provEncima, setProvEncima] = useState<string | null>(null);
   /** Perú: la provincia abierta en sus distritos */
   const [provAbierta, setProvAbierta] = useState<string | null>(null);
   const [subEncima, setSubEncima] = useState<string | null>(null);
+  /** En las vistas de rutas: el distrito elegido con un clic, el que se busca al abrir sus distritos y si la lista de departamentos está desplegada */
+  const [subElegida, setSubElegida] = useState<string | null>(null);
+  const [pendienteSub, setPendienteSub] = useState<string | null>(null);
+  const [listaAbierta, setListaAbierta] = useState(false);
   const [comunas, setComunas] = useState<Comuna[] | null>(null);
   /** Perú: el trazo de todas las provincias (se carga al abrir el primer departamento) y los distritos de cada departamento */
   const [provTodas, setProvTodas] = useState<TrazoProvincia[] | null>(null);
@@ -408,7 +695,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       return {
         titulo: provAbierta,
         unidad: "distritos",
-        zonas: distritosDep.filter((d) => d.provincia === provAbierta).map((d) => ({ nombre: d.nombre, d: d.d, x: d.x, y: d.y, area: d.area, grupo: "" })),
+        zonas: distritosDep.filter((d) => d.provincia === provAbierta).map((d) => ({ nombre: d.nombre, d: d.d, x: d.x, y: d.y, area: d.area, grupo: "", clave: claveSub(depFijo ?? "", provAbierta, d.nombre) })),
         deQue: () => `Distrito de la provincia de ${provAbierta}`,
       };
     }
@@ -416,13 +703,13 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       return {
         titulo: zonaFija.nombre,
         unidad: "comunas",
-        zonas: comunas.filter((c) => c.region === zonaFija.nombre).map(({ region, ...c }) => ({ ...c, grupo: region })),
+        zonas: comunas.filter((c) => c.region === zonaFija.nombre).map(({ region, ...c }) => ({ ...c, grupo: region, clave: claveSub(region, null, c.nombre) })),
         centro: CENTRO_REGION[zonaFija.nombre],
         deQue: () => `Comuna de la ${nombreRegion(zonaFija.nombre)}`,
       };
     }
     return null;
-  }, [esLimaCallao, provAbierta, distritosDep, mapa.comunas, zonaFija, comunas]);
+  }, [esLimaCallao, provAbierta, distritosDep, mapa.comunas, zonaFija, comunas, depFijo]);
   const enDetalle = !!detalle;
   // Lo que falta por llegar: las provincias o los distritos (Perú), o las comunas (Chile)
   const cargando = !!zonaFija && !detalle && (mapa.comunas ? !comunas : !!mapa.provincias && (!provTodas || (!!provAbierta && !distritosDep)));
@@ -654,10 +941,16 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     if (!fija) return;
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // En las rutas, primero se suelta el distrito elegido
+      if (subElegida) {
+        setSubElegida(null);
+        return;
+      }
       dejarRestos();
       if (provAbierta) setProvAbierta(null);
       else setFija(null);
       setSubEncima(null);
+      setSubElegida(null);
       setProvEncima(null);
       setAjuste(SIN_AJUSTE);
       setLibre(false);
@@ -665,7 +958,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     };
     document.addEventListener("keydown", alTeclear);
     return () => document.removeEventListener("keydown", alTeclear);
-  }, [fija, provAbierta, animar, dejarRestos]);
+  }, [fija, provAbierta, animar, dejarRestos, subElegida]);
 
   const reencuadrar = useCallback(() => {
     setAjuste(SIN_AJUSTE);
@@ -679,6 +972,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       setProvEncima(null);
       setProvAbierta(null);
       setSubEncima(null);
+      setSubElegida(null);
       setFallo(false);
       reencuadrar();
     },
@@ -690,6 +984,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     setProvEncima(null);
     setProvAbierta(null);
     setSubEncima(null);
+    setSubElegida(null);
     reencuadrar();
   };
   const abrirProvincia = useCallback(
@@ -697,6 +992,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
       setProvAbierta(nombre);
       setProvEncima(null);
       setSubEncima(null);
+      setSubElegida(null);
       reencuadrar();
     },
     [reencuadrar],
@@ -705,6 +1001,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     dejarRestos();
     setProvAbierta(null);
     setSubEncima(null);
+    setSubElegida(null);
     reencuadrar();
   };
   const zoomBoton = (f: number) => {
@@ -713,17 +1010,70 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     setAjuste((v) => escalar(v, f, { x: mapa.vista.ancho / 2, y: mapa.vista.alto / 2 }));
   };
   /** Lleva una subzona al centro y la acerca hasta que se lea */
-  const irA = (z: Subzona) => {
-    if (!cerca) return;
+  const ajusteHacia = (z: Subzona, c0: { zoom: number; x: number; y: number }): Ajuste => {
     const c = caja(z.d);
     const deseado = 0.5 * Math.min(marco.ancho / (c.x1 - c.x0 || 1), marco.alto / (c.y1 - c.y0 || 1));
-    const k = Math.min(AJUSTE_MAX, Math.max(1, deseado / cerca.zoom));
-    const centro = { x: cerca.x + cerca.zoom * ((c.x0 + c.x1) / 2), y: cerca.y + cerca.zoom * ((c.y0 + c.y1) / 2) };
+    const k = Math.min(AJUSTE_MAX, Math.max(1, deseado / c0.zoom));
+    const centro = { x: c0.x + c0.zoom * ((c.x0 + c.x1) / 2), y: c0.y + c0.zoom * ((c.y0 + c.y1) / 2) };
+    return { k, dx: mapa.vista.ancho / 2 - k * centro.x, dy: mapa.vista.alto / 2 - k * centro.y };
+  };
+  const irA = (z: Subzona) => {
+    if (!cerca) return;
     setLibre(false);
     animar();
-    setAjuste({ k, dx: mapa.vista.ancho / 2 - k * centro.x, dy: mapa.vista.alto / 2 - k * centro.y });
+    setAjuste(ajusteHacia(z, cerca));
     setSubEncima(z.nombre);
+    if (rutas) setSubElegida(z.nombre);
   };
+
+  /* ── Rutas: ir a una zona desde el panel, y lo que se mira ── */
+  const claveZona = useCallback((nombre: string) => (mapa.provincias ? claveDep(nombre) : nombre), [mapa.provincias]);
+  const nav: Navegar = {
+    nombreDep,
+    ir: ({ dep, prov, sub }) => {
+      const nombre = nombreDep(dep);
+      const misma = nombre === fija;
+      if (!misma) fijar(nombre);
+      const conProvincia = !!mapa.provincias && !!prov && nombre !== LIMA.directo;
+      const cambia = !misma || (conProvincia && prov !== provAbierta);
+      if (conProvincia && cambia) abrirProvincia(prov);
+      else if (!conProvincia && misma && provAbierta && !sub) cerrarProvincia();
+      // Un distrito de lo que ya se ve: directo; si no, cuando carguen los distritos de su provincia
+      const z = sub && !cambia ? detalle?.zonas.find((x) => x.clave === sub) : undefined;
+      if (z) irA(z);
+      setPendienteSub(sub && !z ? sub : null);
+    },
+  };
+  // El distrito pedido desde el panel, en cuanto se ven los distritos de su provincia (se ajusta al pintar, sin efecto)
+  if (pendienteSub && detalle && cerca) {
+    const z = detalle.zonas.find((x) => x.clave === pendienteSub);
+    setPendienteSub(null);
+    if (z) {
+      setLibre(false);
+      setAjuste(ajusteHacia(z, cerca));
+      setSubEncima(z.nombre);
+      setSubElegida(z.nombre);
+    }
+  }
+  const zElegida = detalle?.zonas.find((z) => z.nombre === subElegida);
+  const ambito = useMemo<Ambito>(() => {
+    if (!zonaFija) return { dep: null, prov: null, sub: null, nombre: null };
+    if (zElegida) {
+      const [dep, prov] = zElegida.clave.split("/");
+      return { dep, prov: prov || null, sub: zElegida.clave, nombre: zElegida.nombre };
+    }
+    if (esLimaCallao) return zonaFija.nombre === LIMA.directo ? { dep: "CALLAO", prov: null, sub: null, nombre: "Callao" } : { dep: "LIMA", prov: "Lima", sub: null, nombre: "Lima y Callao", conCallao: true };
+    return { dep: claveZona(zonaFija.nombre), prov: mapa.provincias ? provAbierta : null, sub: null, nombre: (mapa.provincias && provAbierta) || zonaFija.nombre };
+  }, [zonaFija, zElegida, esLimaCallao, claveZona, mapa.provincias, provAbierta]);
+  const tinteDep = useMemo(() => (rutas ? (nombre: string) => rutas.dep.get(claveZona(nombre)) : undefined), [rutas, claveZona]);
+  const tinteProv = useMemo(() => (rutas && depFijo ? (p: TrazoProvincia) => rutas.prov.get(claveProv(depFijo, p.nombre)) : undefined), [rutas, depFijo]);
+  const tinteVecina = useMemo(
+    () => (rutas ? (t: TrazoVecino) => (mapa.provincias ? rutas.prov.get(claveProv(t.grupo, t.nombre)) : rutas.sub.get(claveSub(t.grupo, null, t.nombre))) : undefined),
+    [rutas, mapa.provincias],
+  );
+  const tinteSub = useMemo(() => (rutas ? (z: Subzona) => rutas.sub.get(z.clave) : undefined), [rutas]);
+  /** Un clic elige el distrito; otro sobre el mismo lo suelta */
+  const alternarSub = useCallback((n: string) => setSubElegida((v) => (v === n ? null : n)), []);
 
   const enLista = useMemo(() => (ordenAlfabetico ? [...mapa.zonas].sort((x, y) => x.nombre.localeCompare(y.nombre, "es")) : mapa.zonas), [ordenAlfabetico, mapa.zonas]);
   const subVisibles = useMemo(() => (detalle ? conRotulo(detalle.zonas, zoomNombres, FUENTE_DISTRITO / zoomNombres) : new Set<string>()), [detalle, zoomNombres]);
@@ -733,22 +1083,16 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   // Desde una provincia se vuelve a las provincias del departamento; desde el Callao o una región, a la lista del país
   const volverAProvincias = !!detalle && !!provAbierta;
 
+  const nombreLista = detalle ? `${detalle.unidad === "comunas" ? "Comunas" : "Distritos"} de ${detalle.titulo}` : zonaFija && metaProvincias.length ? `Provincias de ${zonaFija.nombre}` : mapa.lista;
   return (
     <>
-      <div className="cabecera">
-        <div>
-          <h1>{mapa.titulo}</h1>
-          <p>{mapa.descripcion}</p>
-        </div>
-      </div>
-
-      <div className="mapa-pagina" ref={pagina}>
+      <div className={`mapa-pagina${rutas ? " con-rutas" : ""}`} ref={pagina}>
         <section className="bloque mapa-lienzo">
           <div className="md-rotulo" aria-live="polite">
             {detalle ? (
               <>
                 <b>{subMarcada?.nombre ?? detalle.titulo}</b>
-                <span>{subMarcada ? detalle.deQue(subMarcada) : `${detalle.zonas.length} ${detalle.unidad} · arrastra para moverte, rueda para acercar`}</span>
+                <span>{subMarcada ? `${detalle.deQue(subMarcada)}${rutas ? ` · ${rutas.sub.get(subMarcada.clave)?.texto ?? "sin rutas"}` : ""}` : `${detalle.zonas.length} ${detalle.unidad} · arrastra para moverte, rueda para acercar`}</span>
               </>
             ) : cargando && zonaFija ? (
               <>
@@ -758,6 +1102,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             ) : marcada ? (
               <>
                 <b>{marcada.nombre}</b>
+                {rutas && <span className="md-rotulo-ruta">{(provMarcada && depFijo ? rutas.prov.get(claveProv(depFijo, provMarcada.nombre)) : rutas.dep.get(claveZona(marcada.nombre)))?.texto ?? "Sin rutas"}</span>}
                 {mapa.provincias ? (
                   <span>
                     {provMarcada
@@ -799,6 +1144,8 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             </div>
           )}
 
+          {rutas?.leyenda && <div className="md-leyenda">{rutas.leyenda}</div>}
+
           <div className="md-caja" ref={cajaRef}>
           <svg
             ref={svgRef}
@@ -835,13 +1182,13 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             onPointerCancel={() => (arrastre.current = null)}
           >
             <g
-              className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${provFondo ? " con-provincias" : ""}${moviendo ? " moviendo" : ""}`}
+              className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${provFondo ? " con-provincias" : ""}${moviendo ? " moviendo" : ""}${rutas ? " rutas" : ""}`}
             >
-              <CapaPais zonas={mapa.zonas} marcada={marcada?.nombre} cerca={!!cerca} ocultas={ocultas} onEncima={setEncima} onElegir={fijar} />
+              <CapaPais zonas={mapa.zonas} marcada={marcada?.nombre} cerca={!!cerca} ocultas={ocultas} onEncima={setEncima} onElegir={fijar} tinte={tinteDep} />
 
               {/* Los vecinos y las provincias del departamento, encima del país para poder señalarlas; se quedan al abrir una provincia */}
-              {fondoListo && vecinas.length > 0 && <CapaVecinas key={`v-${grupoFijo}`} trazos={vecinas} abiertas={vecinasAbiertas} nombreDep={nombreDep} onElegir={fijar} movido={movido} />}
-              {provFondo && <CapaProvincias key={`p-${depFijo}`} trazos={provFondo} encima={detalle ? null : provEncima} abierta={abierta} onEncima={detalle ? nada : setProvEncima} onAbrir={abrirProvincia} movido={movido} />}
+              {fondoListo && vecinas.length > 0 && <CapaVecinas key={`v-${grupoFijo}`} trazos={vecinas} abiertas={vecinasAbiertas} nombreDep={nombreDep} onElegir={fijar} movido={movido} tinte={tinteVecina} />}
+              {provFondo && <CapaProvincias key={`p-${depFijo}`} trazos={provFondo} encima={detalle ? null : provEncima} abierta={abierta} onEncima={detalle ? nada : setProvEncima} onAbrir={abrirProvincia} movido={movido} tinte={tinteProv} />}
 
               {/* El contorno va encima de todo para que los vecinos no lo tapen; el halo es un trazo ancho y tenue (más barato que un filtro) */}
               {marcada && !detalle && (
@@ -853,7 +1200,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
 
               {/* El detalle: distritos o comunas, con sus límites */}
               {(detalle ?? restos) && (
-                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} aparece={!!mapa.provincias} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} />
+                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} aparece={!!mapa.provincias} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} tinte={tinteSub} elegida={detalle && rutas ? subElegida : null} onElegir={detalle && rutas ? alternarSub : undefined} />
               )}
               {detalle && <CapaNombres zonas={detalle.zonas} visibles={subVisibles} encima={subEncima} clase="md-distrito-nombre" />}
               {trazosProv && <CapaNombres zonas={trazosProv} visibles={provVisibles} encima={provEncima} clase="md-prov-nombre" />}
@@ -885,8 +1232,19 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
           </div>
         </section>
 
-        <aside className="bloque mapa-lista" aria-label={detalle ? `${detalle.unidad === "comunas" ? "Comunas" : "Distritos"} de ${detalle.titulo}` : zonaFija && metaProvincias.length ? `Provincias de ${zonaFija.nombre}` : mapa.lista}>
-          {detalle ? (
+        <aside className="bloque mapa-lista" aria-label={rutas && !listaAbierta ? "Rutas" : nombreLista}>
+          {/* En las vistas de rutas la lista queda plegada: el espacio es para las rutas */}
+          {rutas && (
+            <div className="md-plegable">
+              <button type="button" className="btn fantasma chico" aria-expanded={listaAbierta} onClick={() => setListaAbierta((v) => !v)}>
+                {nombreLista}
+                <Icono nombre={listaAbierta ? "arriba" : "abajo"} />
+              </button>
+            </div>
+          )}
+          {rutas && !listaAbierta ? (
+            <PanelRutas c={rutas.panel} ambito={ambito} nav={nav} />
+          ) : detalle ? (
             <>
               <div className="md-lista-cab">
                 <button type="button" className="btn fantasma chico" onClick={volverAProvincias ? cerrarProvincia : soltar}>

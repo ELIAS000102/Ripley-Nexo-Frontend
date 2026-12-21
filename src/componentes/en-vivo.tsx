@@ -58,6 +58,7 @@ function aplicar(cliente: QueryClient, evento: string, datos: unknown) {
       });
     } else if (reporte === "cds") cliente.setQueryData(["cds-estado", pais], d);
     else if (reporte === "st") cliente.setQueryData(["st-estado", pais], d);
+    else if (reporte === "mapa-rutas") cliente.setQueryData(["mapa-rutas-estado", pais], d);
     else if (reporte === "g12-monitoreo") cliente.setQueryData(["g12-monitoreo", pais], d);
   } else if (evento === "mio") {
     void cliente.invalidateQueries({ queryKey: ["g12-estado"] });

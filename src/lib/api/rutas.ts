@@ -268,7 +268,7 @@ export interface ConfiguracionCdsLeida {
 }
 /** Otro reporte del mismo país que tú mismo estás actualizando: mientras tanto no puedes actualizar este (otra persona sí) */
 export interface OtroReporteEnCurso {
-  reporte: "g12" | "st" | "cds";
+  reporte: "g12" | "st" | "cds" | "rutas";
   nombre: string;
   que: string;
   usuarioId: string | null;
@@ -1056,6 +1056,111 @@ export const rutasDespacho = {
   /** Los cambios de una zona; devuelve la zona releída */
   guardar: (mainZone: string, cambios: CambioRuta[], pais: Pais) =>
     api.put<{ guardados: number; total: number; activas: number; rutas: RutaDistrito[] }>("/configuracion/rutas", { mainZone, cambios, pais }),
+};
+
+/* ───────── Herramientas: mapa de rutas ─────────
+ * Las rutas de despacho de los OPL configurados, en el mapa. Una foto por país
+ * que solo cambia cuando alguien pulsa «Actualizar rutas» (lo hace el servidor
+ * en segundo plano, uno a la vez por país, como los reportes).
+ */
+
+export interface ZonaMapaRutas {
+  mainZone: string;
+  nombre: string;
+}
+export interface OplMapaRutas {
+  code: string;
+  nombre: string;
+  id: string | null;
+  zonas: ZonaMapaRutas[];
+  /** Solo estas zonas (null = todas) */
+  elegidas: string[] | null;
+  /** #rrggbb, o null para el de la paleta */
+  color: string | null;
+}
+export interface ConfiguracionMapaRutas {
+  pais: Pais;
+  actualizadoPor: string | null;
+  actualizadoEn: string | null;
+  opls: OplMapaRutas[];
+}
+/** Dónde cae un distrito según el árbol de regiones de Ripley (Chile no tiene provincias) */
+export interface LugarRipley {
+  region: string;
+  provincia: string | null;
+  distrito: string;
+  identifier: string;
+}
+/** Un distrito de una ruta de un OPL */
+export interface RutaFoto {
+  opl: string;
+  mainZone: string;
+  mainRoute: string;
+  /** El id del distrito en Ripley (la clave de `lugares`) */
+  distrito: string;
+  nombre: string;
+  activa: boolean;
+  /** 1 = lunes … 7 = domingo */
+  frecuencia: number[];
+  ultimaMilla: number;
+  formato: string | null;
+  volumenMin: string | null;
+  volumenMax: string | null;
+  /** Los tipos de servicio de su ruta (SE, ST…), si se pudieron cruzar */
+  servicios: string[];
+}
+export interface OplFoto {
+  code: string;
+  nombre: string;
+  color: string | null;
+  zonas: ZonaMapaRutas[];
+  leidoEn: string | null;
+  error: string | null;
+}
+export interface FotoMapaRutas {
+  pais: Pais;
+  generado: string;
+  usuarioEmail: string | null;
+  actualizacionId: string | null;
+  opls: OplFoto[];
+  lugares: Record<string, LugarRipley>;
+  rutas: RutaFoto[];
+  avisos: string[];
+}
+export interface ActualizacionMapaRutas {
+  id: string;
+  pais: Pais;
+  estado: "en_curso" | "terminada" | "cancelada" | "abandonada" | "fallida";
+  usuarioEmail: string | null;
+  inicio: string;
+  fin: string | null;
+  latido: string | null;
+  hechas: number;
+  total: number;
+  actual: string | null;
+  error: string | null;
+  /** Un paso por OPL, contando zonas */
+  pasos: { clave: string; titulo: string; total: number; hechas: number; errores: number }[];
+  parametros: { opl: string | null } | null;
+}
+export interface EstadoMapaRutas {
+  enCurso: ActualizacionMapaRutas | null;
+  ultima: ActualizacionMapaRutas | null;
+  /** Cuándo se generó la foto: si cambia, se vuelve a pedir */
+  version: string | null;
+  otroReporte: OtroReporteEnCurso | null;
+}
+
+export const mapaRutas = {
+  foto: (pais: Pais) => api.get<{ foto: FotoMapaRutas | null }>("/mapa-rutas", { pais }),
+  estado: (pais: Pais) => api.get<EstadoMapaRutas>("/mapa-rutas/estado", { pais }),
+  configuracion: (pais: Pais) => api.get<ConfiguracionMapaRutas>("/mapa-rutas/configuracion", { pais }),
+  /** Con `version`, 409 (motivo 'version') si otra persona guardó después; `forzar` guarda encima */
+  guardar: (pais: Pais, opls: { code: string; zonas: string[] | null; color: string | null }[], version: string | null, forzar = false) =>
+    api.put<ConfiguracionMapaRutas>("/mapa-rutas/configuracion", { pais, opls, ...(version ? { version } : {}), ...(forzar ? { forzar } : {}) }),
+  /** Todo el país, o solo un OPL de la configuración */
+  actualizar: (pais: Pais, opl?: string) => api.post<ActualizacionMapaRutas>("/mapa-rutas/actualizaciones", {}, { params: { pais, ...(opl ? { opl } : {}) } }),
+  cancelar: (pais: Pais, id: string) => api.post<unknown>(`/mapa-rutas/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
 };
 
 /* ───────── Herramientas: simulación ─────────
