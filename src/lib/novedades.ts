@@ -64,7 +64,12 @@ export const NOVEDADES: Novedad[] = [
       {
         tipo: "mejora",
         titulo: "Menú «⋯» en OPL por rutas",
-        texto: "Un clic en una ruta ya no te cambia de pestaña. Cada OPL, y cada ruta de un distrito, tiene su menú «⋯»: «Ver detalle» la abre en «Rutas por OPL» sin mover el mapa, y «Ver todas sus rutas» te lleva a todas sus zonas. El cuadro de las rutas es además más ancho.",
+        texto: "Un clic en una ruta ya no te cambia de pestaña. Cada OPL, y cada ruta de un distrito, tiene su menú «⋯» con «Ver detalle»: abre en «Rutas por OPL» todas las rutas de esa zona del OPL y el mapa va a ellas. El cuadro de las rutas es además más ancho.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "El distrito elegido se queda",
+        texto: "Otro clic sobre el distrito ya no lo suelta: vuelves con la flecha de arriba del panel. Se marca con un contorno grueso, y cada OPL se nombra con su código delante.",
       },
       {
         tipo: "mejora",

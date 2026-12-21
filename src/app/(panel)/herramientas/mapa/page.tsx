@@ -1236,8 +1236,8 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
     [rutas, mapa.provincias],
   );
   const tinteSub = useMemo(() => (rutas ? (z: Subzona) => rutas.sub.get(z.clave) : undefined), [rutas]);
-  /** Un clic elige el distrito; otro sobre el mismo lo suelta */
-  const alternarSub = useCallback((n: string) => setSubElegida((v) => (v === n ? null : n)), []);
+  /** Un clic elige el distrito; se suelta al volver (la flecha o el camino del panel, o Esc), no con otro clic */
+  const elegirSub = useCallback((n: string) => setSubElegida(n), []);
 
   const enLista = useMemo(() => (ordenAlfabetico ? [...mapa.zonas].sort((x, y) => x.nombre.localeCompare(y.nombre, "es")) : mapa.zonas), [ordenAlfabetico, mapa.zonas]);
   // La fuente, en unidades del mapa: la de pantalla, deshecho el zoom y lo que el lienzo encoge o estira el mapa
@@ -1382,9 +1382,16 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
 
               {/* El detalle: distritos o comunas, con sus límites */}
               {(detalle ?? restos) && (
-                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} aparece={!!mapa.provincias} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} tinte={tinteSub} elegida={detalle && rutas ? subElegida : null} onElegir={detalle && rutas ? alternarSub : undefined} />
+                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} aparece={!!mapa.provincias} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} tinte={tinteSub} elegida={detalle && rutas ? subElegida : null} onElegir={detalle && rutas ? elegirSub : undefined} />
               )}
-              {detalle && <CapaNombres zonas={detalle.zonas} visibles={subVisibles} encima={subEncima} clase="md-distrito-nombre" />}
+              {/* El distrito elegido en las rutas: un contorno grueso encima de todo, con un halo, para que se vea a cualquier zoom */}
+              {rutas && zElegida && (
+                <g className="md-elegida-g">
+                  <path className="md-elegida-halo" d={zElegida.d} />
+                  <path className="md-elegida-linea" d={zElegida.d} />
+                </g>
+              )}
+              {detalle && <CapaNombres zonas={detalle.zonas} visibles={subVisibles} encima={subEncima ?? (rutas ? (zElegida?.nombre ?? null) : null)} clase="md-distrito-nombre" />}
               {trazosProv && <CapaNombres zonas={trazosProv} visibles={provVisibles} encima={provEncima} clase="md-prov-nombre" />}
 
               {!cerca && (
