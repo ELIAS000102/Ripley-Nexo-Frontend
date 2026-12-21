@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.4.1",
+    fecha: "2026-12-21",
+    titulo: "Rutas por OPL, por zona",
+    resumen: "En el mapa de rutas buscas un OPL con sus zonas, como en «Rutas de despacho», y la lista de al lado va ordenada por zona.",
+    cambios: [
+      {
+        tipo: "mejora",
+        titulo: "Busca el OPL y sus zonas",
+        texto: "En «Rutas por OPL» eliges el OPL, una o varias de sus zonas y pulsas «Buscar». Si sus rutas aún no están en el mapa, se leen en ese momento y el mapa se acerca a sus distritos.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Rutas ordenadas por zona",
+        texto: "Junto al mapa, cada zona del OPL es una sección que se pliega, con sus distritos por provincia. Arriba ves dónde estás (país, departamento, provincia, distrito) y la flecha te devuelve un paso atrás.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "«Actualizar rutas», en OPL por rutas",
+        texto: "El botón que vuelve a leer todos los OPL configurados está ahora en «OPL por rutas». Para un solo OPL usa «Volver a leer» junto a su nombre.",
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     fecha: "2026-12-20",
     titulo: "Las rutas de despacho, en el mapa",

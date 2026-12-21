@@ -363,24 +363,46 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-pista { padding: 0 16px 8px; font-size: 12.5px; color: var(--apagado); }
 .mr-vacio { padding: 16px; font-size: 13px; color: var(--apagado); }
 .mr-punto { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin-right: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--tinta) 15%, transparent); }
-.mr-cab .mr-punto, .mr-opl .mr-punto { margin-right: 0; }
+.mr-cab .mr-punto, .mr-dist-cab .mr-punto { margin-right: 0; }
 .g12-indice-item .mr-punto { margin: 0 2px 0 0; }
-.mapa-lista ul.mr-arbol { display: block; padding: 0 8px; overflow: visible; }
-.mapa-lista .mr-arbol ul { padding: 0; overflow: visible; display: block; }
-.mapa-lista .mr-arbol > li + li { margin-top: 6px; }
-.mapa-lista button.mr-grupo { min-height: 28px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--apagado); }
-.mapa-lista button.mr-sub-grupo { min-height: 26px; padding-left: 14px; font-size: 12.5px; font-weight: 600; color: var(--tinta-2); }
-.mapa-lista button.mr-dist { display: grid; gap: 4px; width: 100%; padding: 7px 10px 7px 14px; }
-.mapa-lista button.mr-grupo, .mapa-lista button.mr-sub-grupo { width: 100%; }
-.mapa-lista button.mr-dist:disabled, .mapa-lista button.mr-grupo:disabled { cursor: default; }
-.mapa-lista button.mr-dist b { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--tinta); }
+.mapa-lista button.mr-enlace { display: inline; width: auto; min-height: 0; padding: 0; border-radius: 0; font-size: 12px; color: var(--primario); }
+.mapa-lista button.mr-enlace:hover:not(:disabled) { text-decoration: underline; }
+.mapa-lista button.mr-enlace:disabled { color: var(--apagado); cursor: default; }
+/* El camino hasta lo que se mira: la flecha sube un nivel, cada paso vuelve a él */
+.mr-migas { display: flex; align-items: center; gap: 8px; padding: 10px 16px 0; }
+.mapa-lista .mr-migas > button { flex: none; width: 30px; min-height: 30px; padding: 0; }
+.mr-migas ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--apagado); }
+.mapa-lista .mr-migas li { display: inline-flex; align-items: center; gap: 6px; animation: none; }
+.mr-migas li + li::before { content: "›"; }
+.mapa-lista .mr-migas li button { width: auto; min-height: 0; padding: 2px 4px; font-size: 12.5px; color: var(--primario); }
+.mapa-lista .mr-migas li button:hover { background: var(--primario-suave); }
+.mr-migas li[aria-current] span { padding: 2px 0; font-weight: 600; color: var(--tinta); }
+/* Rutas por OPL: una sección plegable por zona; dentro, por departamento o provincia */
+.mr-zona { margin: 0 8px; border-top: 1px solid var(--linea); }
+.mr-zona > summary { display: flex; align-items: center; gap: 8px; padding: 10px 8px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--tinta); border-radius: var(--r-1); }
+.mr-zona > summary::-webkit-details-marker { display: none; }
+.mr-zona > summary:hover { background: var(--superficie-2); }
+.mr-zona > summary svg { flex: none; width: 14px; color: var(--apagado); transition: transform 0.15s; }
+.mr-zona[open] > summary svg { transform: rotate(90deg); }
+.mr-zona > summary small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--apagado); white-space: nowrap; }
+.mr-grupo { padding-bottom: 6px; }
+.mr-grupo-titulo { padding: 6px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--apagado); }
+.mapa-lista button.mr-grupo-titulo { display: flex; align-items: center; justify-content: space-between; min-height: 0; padding: 6px 10px 4px; font-size: 11.5px; color: var(--apagado); }
+.mapa-lista button.mr-grupo-titulo:hover { color: var(--primario); background: var(--primario-suave); }
+.mapa-lista button.mr-grupo-titulo svg { width: 12px; }
+.mapa-lista ul.mr-lista { display: grid; gap: 2px; padding: 0; overflow: visible; }
+.mr-panel > ul.mr-lista { margin: 0 8px; }
+.mapa-lista button.mr-dist { display: grid; gap: 6px; width: 100%; padding: 8px 10px; }
+.mapa-lista button.mr-dist:disabled { cursor: default; }
 .mapa-lista button.mr-dist.activo { background: var(--primario-suave); }
-.mapa-lista button.mr-opl { padding-left: 10px; }
-.mr-ruta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; color: var(--apagado); }
-.mr-ruta + .mr-ruta { padding-top: 4px; border-top: 1px dashed var(--linea); }
-.mr-ruta .etiqueta { font-size: 11px; }
-.mr-ruta .mr-zona { font-style: italic; }
-.mr-salto { flex-basis: 100%; height: 0; }
+.mr-dist-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.mr-dist-cab b { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; color: var(--tinta); }
+.mr-dist-cab small { flex: none; font-size: 12px; color: var(--apagado); }
+.mr-dist-cab .etiqueta, .mr-ruta .etiqueta { height: 20px; font-size: 11px; }
+.mr-ruta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--apagado); }
+.mr-ruta + .mr-ruta { padding-top: 6px; border-top: 1px dashed var(--linea); }
+.mr-ruta .etiqueta { margin-left: auto; }
+.mr-zona-nombre { font-style: italic; }
 .mr-semana { display: inline-flex; gap: 2px; }
 .mr-semana i { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 11px; font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--apagado) 55%, transparent); background: color-mix(in srgb, var(--tinta) 5%, transparent); }
 .mr-semana i.si { color: var(--primario); background: var(--primario-suave); }

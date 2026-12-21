@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import type { FotoMapaRutas, RutaFoto } from "@/lib/api/rutas";
+import { Icono } from "@/componentes/icono";
+import type { FotoMapaRutas, OplFoto, RutaFoto } from "@/lib/api/rutas";
 import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados } from "@/lib/mapa-rutas";
 
 /*
  * Lo que se lista junto al mapa en las vistas de rutas. Sigue al mapa: con todo
  * el país a la vista, todo; con un departamento, una provincia o un distrito
- * abierto, solo lo de ahí.
- *  - Rutas por OPL: los distritos del OPL, por departamento y provincia, con
- *    sus días, última milla, volumen, estado y servicio.
+ * abierto, solo lo de ahí. Arriba, el camino hasta lo que se mira («Todo el
+ * país › Lima › Lima y Callao › Miraflores»): cada paso vuelve a él, y la
+ * flecha sube uno.
+ *  - Rutas por OPL: los distritos del OPL buscado (de las zonas elegidas), por
+ *    zona y, dentro de cada una, por departamento o provincia, con sus días,
+ *    última milla, volumen, servicio y estado.
  *  - OPL por rutas: los OPL configurados que llegan, y en un distrito, la
  *    ruta de cada uno.
  */
@@ -24,36 +28,89 @@ export interface Ambito {
   /** La provincia de Lima, que se ve con el Callao */
   conCallao?: boolean;
 }
+type Destino = { dep: string; prov?: string | null; sub?: string | null; subs?: string[] };
 export interface Navegar {
   /**
    * Abre un departamento, una provincia y, cuando carguen sus distritos, elige
    * uno (`sub`) o se acerca hasta que quepan todos los de `subs`
    */
-  ir: (destino: { dep: string; prov?: string | null; sub?: string | null; subs?: string[] }) => void;
+  ir: (destino: Destino) => void;
   nombreDep: (clave: string) => string;
+}
+/** Un paso del camino hasta lo que se mira; el último es donde se está (sin `ir`) */
+export interface Miga {
+  texto: string;
+  ir?: () => void;
 }
 
 /** Qué va junto al mapa: lo arma la página con la foto, y el mapa le añade lo que se mira */
 export type ContenidoPanel =
   | { tipo: "vacio"; texto: string }
-  | { tipo: "opl"; foto: FotoMapaRutas; u: Ubicados; opl: string; encuadrar: boolean; onEncuadrado: () => void }
+  | {
+      tipo: "opl";
+      foto: FotoMapaRutas;
+      u: Ubicados;
+      opl: string;
+      /** Solo estas zonas (null = todas) */
+      zonas: string[] | null;
+      /** El OPL y sus zonas: si cambia, el panel empieza de nuevo */
+      clave: string;
+      /** Si el mapa debe ir a donde están sus rutas (la primera vez que se busca) */
+      encuadrar: boolean;
+      onEncuadrado: () => void;
+      onReleer: () => void;
+      ocupado: boolean;
+    }
   | { tipo: "distrito"; foto: FotoMapaRutas; u: Ubicados; onVerOpl: (code: string) => void };
+type ContenidoOpl = Extract<ContenidoPanel, { tipo: "opl" }>;
 
-export function PanelRutas({ c, ambito, nav }: { c: ContenidoPanel; ambito: Ambito; nav: Navegar }) {
+export function PanelRutas({ c, ambito, nav, migas }: { c: ContenidoPanel; ambito: Ambito; nav: Navegar; migas: Miga[] }) {
   if (c.tipo === "vacio") return <p className="mr-vacio">{c.texto}</p>;
-  if (c.tipo === "opl") return <PanelOpl key={c.opl} foto={c.foto} u={c.u} opl={c.opl} ambito={ambito} nav={nav} encuadrar={c.encuadrar} onEncuadrado={c.onEncuadrado} />;
-  return <PanelDistrito foto={c.foto} u={c.u} ambito={ambito} onVerOpl={c.onVerOpl} />;
+  if (c.tipo === "opl") return <PanelOpl key={c.clave} c={c} ambito={ambito} nav={nav} migas={migas} />;
+  return <PanelDistrito foto={c.foto} u={c.u} ambito={ambito} migas={migas} onVerOpl={c.onVerOpl} />;
 }
 
 const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
 const ORDEN = (a: string, b: string) => a.localeCompare(b, "es");
+const activosDe = (filas: RutaFoto[]) => new Set(filas.filter((r) => r.activa).map((r) => r.distrito)).size;
 
-/** Las rutas de un distrito (puede estar en más de una zona o ruta del OPL) */
-function DetalleRuta({ r, zona }: { r: RutaFoto; zona: string | undefined }) {
+/** El camino hasta lo que se mira, con una flecha para subir un nivel */
+function Migas({ migas }: { migas: Miga[] }) {
+  if (migas.length < 2) return null;
+  const atras = migas[migas.length - 2];
+  return (
+    <nav className="mr-migas" aria-label="Dónde estás en el mapa">
+      <button type="button" className="btn secundario icono chico" title={`Volver a ${atras.texto}`} aria-label={`Volver a ${atras.texto}`} onClick={atras.ir}>
+        <Icono nombre="izquierda" />
+      </button>
+      <ol>
+        {migas.map((m, i) =>
+          i < migas.length - 1 && m.ir ? (
+            <li key={i}>
+              <button type="button" onClick={m.ir}>
+                {m.texto}
+              </button>
+            </li>
+          ) : (
+            <li key={i} aria-current={i === migas.length - 1 ? "location" : undefined}>
+              <span>{m.texto}</span>
+            </li>
+          ),
+        )}
+      </ol>
+    </nav>
+  );
+}
+
+function Estado({ activa }: { activa: boolean }) {
+  return <span className={`etiqueta ${activa ? "bien" : "neutra"}`}>{activa ? "Activa" : "Inactiva"}</span>;
+}
+
+/** Una ruta de un distrito: sus días y lo demás en una línea; `estado` si no va junto al nombre */
+function DetalleRuta({ r, zona, estado }: { r: RutaFoto; zona?: string; estado?: boolean }) {
   const volumen = r.volumenMin || r.volumenMax ? `${r.volumenMin ?? "—"} a ${r.volumenMax ?? "—"}` : null;
   return (
     <span className="mr-ruta">
-      <span className={`etiqueta ${r.activa ? "bien" : "neutra"}`}>{r.activa ? "Activa" : "Inactiva"}</span>
       <span className="mr-semana" title={`Frecuencia: ${dias(r.frecuencia)}`} aria-label={`Frecuencia: ${dias(r.frecuencia)}`}>
         {semana(r.frecuencia).map((x) => (
           <i key={x.d} className={x.si ? "si" : undefined} title={`${x.nombre}: ${x.si ? "sí" : "no"}`}>
@@ -61,11 +118,11 @@ function DetalleRuta({ r, zona }: { r: RutaFoto; zona: string | undefined }) {
           </i>
         ))}
       </span>
-      <span className="mr-salto" />
-      <span>Última milla {r.ultimaMilla}</span>
-      {volumen && <span>{volumen}</span>}
-      {r.servicios.length > 0 && <span>{r.servicios.join(", ")}</span>}
-      {zona && <span className="mr-zona">{zona}</span>}
+      <span title="Última milla">UM {r.ultimaMilla}{r.formato ? ` ${r.formato.toLocaleLowerCase("es")}` : ""}</span>
+      {volumen && <span title="Volumen">{volumen}</span>}
+      {r.servicios.length > 0 && <span title="Tipo de servicio">{r.servicios.join(", ")}</span>}
+      {zona && <span className="mr-zona-nombre">{zona}</span>}
+      {estado && <Estado activa={r.activa} />}
     </span>
   );
 }
@@ -89,30 +146,62 @@ function SinUbicar({ u, ids }: { u: Ubicados; ids: Set<string> }) {
   );
 }
 
-export function PanelOpl({
-  foto,
-  u,
-  opl,
-  ambito,
-  nav,
-  encuadrar,
-  onEncuadrado,
-}: {
-  foto: FotoMapaRutas;
-  u: Ubicados;
-  opl: string;
-  ambito: Ambito;
-  nav: Navegar;
-  /** Si el mapa debe ir a donde están sus rutas (la primera vez que se elige) */
-  encuadrar: boolean;
-  onEncuadrado: () => void;
-}) {
+/** Los distritos de una zona, juntos por departamento (todo el país) o por provincia (dentro de uno) */
+interface Grupo {
+  clave: string;
+  texto: string;
+  /** A dónde lleva su título, si abre algo más adentro */
+  ir?: Destino;
+  distritos: { id: string; nombre: string; filas: RutaFoto[] }[];
+}
+interface BloqueZona {
+  mainZone: string;
+  nombre: string;
+  filas: RutaFoto[];
+  grupos: Grupo[];
+}
+
+function agrupar(filas: RutaFoto[], o: OplFoto, foto: FotoMapaRutas, u: Ubicados, ambito: Ambito, nav: Navegar): BloqueZona[] {
+  const grupoDe = (d: Ubicacion | undefined): Omit<Grupo, "distritos"> => {
+    if (!d) return { clave: "~", texto: "Sin ubicar en el mapa" };
+    if (!ambito.dep) return { clave: d.dep, texto: nav.nombreDep(d.dep), ir: { dep: d.dep } };
+    if (!d.prov) return { clave: "", texto: "" };
+    // Ya dentro de una provincia (o de Lima y el Callao) el título solo separa
+    return { clave: d.prov, texto: d.dep === "CALLAO" ? "Callao" : `Provincia de ${d.prov}`, ir: ambito.prov ? undefined : { dep: d.dep, prov: d.prov } };
+  };
+  const nombreDe = (id: string, r: RutaFoto) => bonito(foto.lugares[id]?.distrito ?? r.nombre);
+  const orden = new Map(o.zonas.map((z, i) => [z.mainZone, i]));
+  const zonas = new Map<string, RutaFoto[]>();
+  for (const r of filas) zonas.set(r.mainZone, [...(zonas.get(r.mainZone) ?? []), r]);
+  return [...zonas.entries()]
+    .sort(([a], [b]) => (orden.get(a) ?? 999) - (orden.get(b) ?? 999))
+    .map(([mainZone, deZona]) => {
+      const grupos = new Map<string, Grupo>();
+      for (const r of deZona) {
+        const g0 = grupoDe(u.donde.get(r.distrito));
+        let g = grupos.get(g0.clave);
+        if (!g) grupos.set(g0.clave, (g = { ...g0, distritos: [] }));
+        const d = g.distritos.find((x) => x.id === r.distrito);
+        if (d) d.filas.push(r);
+        else g.distritos.push({ id: r.distrito, nombre: nombreDe(r.distrito, r), filas: [r] });
+      }
+      for (const g of grupos.values()) g.distritos.sort((a, b) => ORDEN(a.nombre, b.nombre));
+      return {
+        mainZone,
+        nombre: o.zonas.find((z) => z.mainZone === mainZone)?.nombre ?? mainZone,
+        filas: deZona,
+        grupos: [...grupos.values()].sort((a, b) => ORDEN(a.clave === "~" ? "~" : a.texto, b.clave === "~" ? "~" : b.texto)),
+      };
+    });
+}
+
+function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; nav: Navegar; migas: Miga[] }) {
+  const { foto, u, opl, zonas, encuadrar, onEncuadrado } = c;
   const indice = foto.opls.findIndex((o) => o.code === opl);
   const o = foto.opls[indice];
-  const suyas = useMemo(() => foto.rutas.filter((r) => r.opl === opl), [foto, opl]);
-  const zonaDe = useMemo(() => new Map((o?.zonas ?? []).map((z) => [z.mainZone, z.nombre])), [o]);
+  const suyas = useMemo(() => foto.rutas.filter((r) => r.opl === opl && (!zonas || zonas.includes(r.mainZone))), [foto, opl, zonas]);
 
-  // Al elegir el OPL, el mapa va a donde están sus rutas: si caben en una provincia (o en Lima y el
+  // Al buscar el OPL, el mapa va a donde están sus rutas: si caben en una provincia (o en Lima y el
   // Callao, que se ven juntos), se acerca a sus distritos; si caben en un departamento, a él
   const yaFue = useRef(!encuadrar);
   useEffect(() => {
@@ -123,24 +212,16 @@ export function PanelOpl({
     if (destino) nav.ir(destino);
   }, [suyas, u, nav, onEncuadrado]);
 
+  if (!o) return <p className="mr-vacio">Ese OPL ya no está en la foto. Búscalo otra vez.</p>;
   const enVista = suyas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito));
-  // Departamento → provincia → distrito → sus rutas
-  const arbol = new Map<string, Map<string, Map<string, RutaFoto[]>>>();
-  for (const r of enVista) {
-    const d = u.donde.get(r.distrito);
-    const dep = d?.dep ?? "";
-    const prov = d?.prov ?? "";
-    if (!arbol.has(dep)) arbol.set(dep, new Map());
-    const p = arbol.get(dep)!;
-    if (!p.has(prov)) p.set(prov, new Map());
-    const m = p.get(prov)!;
-    m.set(r.distrito, [...(m.get(r.distrito) ?? []), r]);
-  }
-  const distritos = new Set(enVista.map((r) => r.distrito));
-  const activos = new Set(enVista.filter((r) => r.activa).map((r) => r.distrito));
-  const nombreDe = (id: string, filas: RutaFoto[]) => bonito(foto.lugares[id]?.distrito ?? filas[0].nombre);
+  const bloques = agrupar(enVista, o, foto, u, ambito, nav);
+  const distritos = new Set(enVista.map((r) => r.distrito)).size;
+  const conTitulos = (b: BloqueZona) => !ambito.dep || b.grupos.length > 1;
+  const elegido = (id: string) => {
+    const d = u.donde.get(id);
+    return !!d?.sub && d.sub === ambito.sub;
+  };
 
-  if (!o) return <p className="mr-vacio">Ese OPL ya no está en la foto. Actualiza las rutas o elige otro.</p>;
   return (
     <div className="mr-panel">
       <div className="mr-cab">
@@ -149,63 +230,63 @@ export function PanelOpl({
           {o.nombre}
         </b>
         <small>
-          {o.code} · {nDe(o.zonas.length, "zona", "zonas")}
+          {o.code} · {zonas ? `${zonas.length} de ${nDe(o.zonas.length, "zona", "zonas")}` : nDe(o.zonas.length, "zona", "zonas")}
           {o.leidoEn ? ` · leído el ${new Date(o.leidoEn).toLocaleDateString("es-PE")}` : ""}
+          {" · "}
+          <button type="button" className="mr-enlace" disabled={c.ocupado} onClick={c.onReleer} title="Lee otra vez las rutas de este OPL en Ripley">
+            Volver a leer
+          </button>
         </small>
         {o.error && <small className="mr-error">{o.error}</small>}
       </div>
+      <Migas migas={migas} />
       <p className="mr-titulo">
-        {ambito.nombre ? `En ${ambito.nombre}` : "Todo el país"} · {nDe(distritos.size, "distrito", "distritos")} · {activos.size} {activos.size === 1 ? "activo" : "activos"}
+        {ambito.nombre ? `En ${ambito.nombre}` : "Todo el país"} · {nDe(distritos, "distrito", "distritos")} · {activosDe(enVista)} {activosDe(enVista) === 1 ? "activo" : "activos"}
       </p>
       {!enVista.length ? (
-        <p className="mr-vacio">{suyas.length ? "Sus rutas no llegan aquí." : "Este OPL no tiene distritos en sus rutas."}</p>
+        <p className="mr-vacio">{suyas.length ? "Sus rutas no llegan aquí." : "Estas zonas no tienen distritos en sus rutas."}</p>
       ) : (
-        <ul className="mr-arbol">
-          {[...arbol.entries()]
-            .sort(([a], [b]) => ORDEN(a ? nav.nombreDep(a) : "~", b ? nav.nombreDep(b) : "~"))
-            .map(([dep, provs]) => (
-              <li key={dep || "sin"}>
-                {!ambito.dep && (
-                  <button type="button" className="mr-grupo" disabled={!dep} onClick={() => dep && nav.ir({ dep })}>
-                    {dep ? nav.nombreDep(dep) : "Sin ubicar en el mapa"}
+        bloques.map((b) => (
+          <details key={b.mainZone} className="mr-zona" open>
+            <summary>
+              <Icono nombre="derecha" />
+              <span>{b.nombre}</span>
+              <small>
+                {nDe(new Set(b.filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(b.filas)} {activosDe(b.filas) === 1 ? "activo" : "activos"}
+              </small>
+            </summary>
+            {b.grupos.map((g) => (
+              <div key={g.clave || "uno"} className="mr-grupo">
+                {conTitulos(b) && g.texto && (g.ir ? (
+                  <button type="button" className="mr-grupo-titulo" onClick={() => g.ir && nav.ir(g.ir)} title={`Ver ${g.texto} en el mapa`}>
+                    {g.texto}
+                    <Icono nombre="derecha" />
                   </button>
-                )}
-                {[...provs.entries()]
-                  .sort(([a], [b]) => ORDEN(a || "~", b || "~"))
-                  .map(([prov, dists]) => (
-                    <div key={prov || "sin"}>
-                      {prov && !ambito.prov && (
-                        <button type="button" className="mr-sub-grupo" onClick={() => nav.ir({ dep, prov })}>
-                          {prov}
+                ) : (
+                  <p className="mr-grupo-titulo">{g.texto}</p>
+                ))}
+                <ul className="mr-lista">
+                  {g.distritos.map(({ id, nombre, filas }) => {
+                    const d = u.donde.get(id);
+                    return (
+                      <li key={id}>
+                        <button type="button" className={`mr-dist${elegido(id) ? " activo" : ""}`} disabled={!d?.sub} onClick={() => d?.sub && nav.ir({ dep: d.dep, prov: d.prov, sub: d.sub })}>
+                          <span className="mr-dist-cab">
+                            <b>{nombre}</b>
+                            {filas.length === 1 && <Estado activa={filas[0].activa} />}
+                          </span>
+                          {filas.map((r) => (
+                            <DetalleRuta key={r.mainRoute} r={r} estado={filas.length > 1} />
+                          ))}
                         </button>
-                      )}
-                      <ul>
-                        {[...dists.entries()]
-                          .sort(([a, fa], [b, fb]) => ORDEN(nombreDe(a, fa), nombreDe(b, fb)))
-                          .map(([id, filas]) => {
-                            const d = u.donde.get(id);
-                            return (
-                              <li key={id}>
-                                <button
-                                  type="button"
-                                  className={`mr-dist${d?.sub && d.sub === ambito.sub ? " activo" : ""}`}
-                                  disabled={!d?.sub}
-                                  onClick={() => d?.sub && nav.ir({ dep: d.dep, prov: d.prov, sub: d.sub })}
-                                >
-                                  <b>{nombreDe(id, filas)}</b>
-                                  {filas.map((r) => (
-                                    <DetalleRuta key={`${r.mainZone}/${r.mainRoute}`} r={r} zona={filas.length > 1 || o.zonas.length > 1 ? zonaDe.get(r.mainZone) : undefined} />
-                                  ))}
-                                </button>
-                              </li>
-                            );
-                          })}
-                      </ul>
-                    </div>
-                  ))}
-              </li>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             ))}
-        </ul>
+          </details>
+        ))
       )}
       {!ambito.dep && <SinUbicar u={u} ids={new Set(suyas.map((r) => r.distrito))} />}
     </div>
@@ -213,7 +294,7 @@ export function PanelOpl({
 }
 
 /** A dónde ir para ver todos estos distritos de una vez */
-function destinoDe(lugares: Ubicacion[]): Parameters<Navegar["ir"]>[0] | null {
+function destinoDe(lugares: Ubicacion[]): Destino | null {
   if (!lugares.length) return null;
   const subs = [...new Set(lugares.map((d) => d.sub).filter((s): s is string => !!s))];
   const limaCallao = (d: Ubicacion) => d.dep === "CALLAO" || (d.dep === "LIMA" && d.prov === "Lima");
@@ -228,15 +309,19 @@ function destinoDe(lugares: Ubicacion[]): Parameters<Navegar["ir"]>[0] | null {
   return provs.size === 1 ? { dep, prov: lugares[0].prov, subs } : { dep };
 }
 
-export function PanelDistrito({ foto, u, ambito, onVerOpl }: { foto: FotoMapaRutas; u: Ubicados; ambito: Ambito; onVerOpl: (code: string) => void }) {
+function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRutas; u: Ubicados; ambito: Ambito; migas: Miga[]; onVerOpl: (code: string) => void }) {
   const enVista = useMemo(() => foto.rutas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito)), [foto, u, ambito]);
   const porOpl = new Map<string, RutaFoto[]>();
   for (const r of enVista) porOpl.set(r.opl, [...(porOpl.get(r.opl) ?? []), r]);
-  const opls = foto.opls.map((o, i) => ({ o, i, filas: porOpl.get(o.code) ?? [] })).filter((x) => x.filas.length);
+  const opls = foto.opls
+    .map((o, i) => ({ o, i, filas: porOpl.get(o.code) ?? [] }))
+    .filter((x) => x.filas.length)
+    .sort((a, b) => ORDEN(a.o.nombre, b.o.nombre));
   const lugar = ambito.sub ? enVista[0] && foto.lugares[enVista[0].distrito] : null;
 
   return (
     <div className="mr-panel">
+      <Migas migas={migas} />
       <p className="mr-titulo">
         {ambito.nombre ? `OPL que llegan a ${ambito.nombre}` : "OPL configurados en el país"} · {opls.length}
       </p>
@@ -249,26 +334,20 @@ export function PanelDistrito({ foto, u, ambito, onVerOpl }: { foto: FotoMapaRut
       {!opls.length ? (
         <p className="mr-vacio">Ningún OPL de la configuración llega aquí.</p>
       ) : (
-        <ul className="mr-arbol">
+        <ul className="mr-lista">
           {opls.map(({ o, i, filas }) => {
-            const distritos = new Set(filas.map((r) => r.distrito));
-            const activos = new Set(filas.filter((r) => r.activa).map((r) => r.distrito));
             const zonaDe = new Map(o.zonas.map((z) => [z.mainZone, z.nombre]));
             return (
               <li key={o.code}>
-                <button type="button" className="mr-dist mr-opl" title={`Ver las rutas de ${o.nombre}`} onClick={() => onVerOpl(o.code)}>
-                  <b>
-                    <i className="mr-punto" style={{ background: colorOpl(o.color, i) }} aria-hidden="true" />
-                    {o.nombre}
-                  </b>
-                  {ambito.sub ? (
-                    filas.map((r) => <DetalleRuta key={`${r.mainZone}/${r.mainRoute}`} r={r} zona={zonaDe.get(r.mainZone)} />)
-                  ) : (
-                    <span className="mr-ruta">
-                      <span>{nDe(distritos.size, "distrito", "distritos")}</span>
-                      <span>{activos.size} {activos.size === 1 ? "activo" : "activos"}</span>
-                    </span>
-                  )}
+                <button type="button" className="mr-dist" title={`Ver las rutas de ${o.nombre}`} onClick={() => onVerOpl(o.code)}>
+                  <span className="mr-dist-cab">
+                    <b>
+                      <i className="mr-punto" style={{ background: colorOpl(o.color, i) }} aria-hidden="true" />
+                      {o.nombre}
+                    </b>
+                    {!ambito.sub && <small>{nDe(new Set(filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(filas)} {activosDe(filas) === 1 ? "activo" : "activos"}</small>}
+                  </span>
+                  {ambito.sub && filas.map((r) => <DetalleRuta key={`${r.mainZone}/${r.mainRoute}`} r={r} zona={zonaDe.get(r.mainZone)} estado />)}
                 </button>
               </li>
             );
