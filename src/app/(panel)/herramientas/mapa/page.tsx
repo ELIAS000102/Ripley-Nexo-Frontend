@@ -13,7 +13,7 @@ import { Pestanas } from "@/componentes/pestanas";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
-import { mapaRutas, rutasDespacho, type EstadoMapaRutas } from "@/lib/api/rutas";
+import { mapaRutas, rutasDespacho, type ConsultaOplMapa, type EstadoMapaRutas, type FotoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { claveDep, claveProv, claveSub, colorOpl, colorZona, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
@@ -414,11 +414,41 @@ export default function PaginaMapa() {
 
 type Vista = "mapa" | "opl" | "distrito" | "config";
 const DESCRIPCION: Record<Exclude<Vista, "mapa">, string> = {
-  opl: "Dónde llegan las rutas de un OPL: búscalo con sus zonas y el mapa se acerca a sus distritos, con sus días y su estado.",
-  distrito: "Qué OPL configurados llegan a cada zona: abre un departamento y elige un distrito. «Actualizar rutas» vuelve a leerlos todos.",
-  config: "Qué OPL se ven en el mapa de rutas, con sus zonas y su color.",
+  opl: "Dónde llegan las rutas de un OPL: búscalo con sus zonas y el mapa se acerca a sus distritos. Lo que buscas lo ves solo tú.",
+  distrito: "Qué OPL de tus grupos llegan a cada zona: abre un departamento y elige un distrito. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
+  config: "Los grupos de OPL cuyas rutas se guardan para el mapa: se agregan poco a poco y cada OPL lleva sus zonas y su color.",
 };
 const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
+
+/** Lo que una persona lee de un OPL en «Rutas por OPL»: el avance y, al final, sus rutas */
+interface LecturaOpl {
+  estado: "leyendo" | "lista" | "error";
+  hechas: number;
+  total: number;
+  actual: string;
+  resultado?: ConsultaOplMapa;
+  error?: string;
+}
+
+/** Los grupos que cada persona ve en «OPL por rutas», recordados en su navegador (por país) */
+const claveGrupos = (pais: Pais) => `ripley-track:mapa-rutas-grupos:${pais}`;
+function leerGrupos(pais: Pais): string[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(claveGrupos(pais)) ?? "null") as unknown;
+    return Array.isArray(v) && v.every((x) => typeof x === "string") ? v : null;
+  } catch {
+    return null;
+  }
+}
+function guardarGrupos(pais: Pais, v: string[] | null) {
+  try {
+    if (v) localStorage.setItem(claveGrupos(pais), JSON.stringify(v));
+    else localStorage.removeItem(claveGrupos(pais));
+  } catch {
+    // Sin almacenamiento, solo no se recuerda
+  }
+}
 
 /** El mapa, sus dos vistas de rutas y la configuración de los OPL que se ven */
 function Herramienta({ pais }: { pais: Pais }) {
@@ -442,6 +472,18 @@ function Herramienta({ pais }: { pais: Pais }) {
   const [ids, setIds] = useState<Record<string, string>>({});
   const [lanzando, setLanzando] = useState(false);
   const [ahora, setAhora] = useState(0);
+  /** «Rutas por OPL»: lo que lee esta persona, por código de OPL (solo suyo: no toca la foto de todos) */
+  const [lecturas, setLecturas] = useState<Record<string, LecturaOpl>>({});
+  const cortes = useRef(new Map<string, AbortController>());
+  /** «OPL por rutas»: los grupos que ve esta persona (null = todos), recordados en este navegador */
+  const [gruposSel, setGruposSelSolo] = useState<string[] | null>(() => leerGrupos(pais));
+  const setGruposSel = useCallback(
+    (v: string[] | null) => {
+      setGruposSelSolo(v);
+      guardarGrupos(pais, v);
+    },
+    [pais],
+  );
   /** La última búsqueda a la que el mapa fue solo: al volver a la pestaña no se vuelve a mover */
   const [encuadrado, setEncuadrado] = useState<string | null>(null);
 
@@ -467,28 +509,100 @@ function Herramienta({ pais }: { pais: Pais }) {
   });
   const foto = lectura.data?.foto ?? null;
   const u = useMemo(() => (foto ? ubicar(foto, pais) : null), [foto, pais]);
+  const config = useQuery({ queryKey: ["mapa-rutas-config", pais], queryFn: () => mapaRutas.configuracion(pais), enabled: vista === "distrito", staleTime: 30_000 });
+  const grupos = useMemo(() => config.data?.grupos ?? [], [config.data]);
+  const gruposElegidos = useMemo(() => (gruposSel ? gruposSel.filter((id) => grupos.some((g) => g.id === id)) : grupos.map((g) => g.id)), [gruposSel, grupos]);
+  const todosLosGrupos = gruposElegidos.length === grupos.length;
+  /** Los OPL de los grupos elegidos; null mientras no se sabe (se ven todos los de la foto) */
+  const visibles = useMemo(() => (config.data ? new Set(grupos.filter((g) => gruposElegidos.includes(g.id)).flatMap((g) => g.opls.map((o) => o.code))) : null), [config.data, grupos, gruposElegidos]);
+
+  // Al irse, deja de leer lo que estaba leyendo
+  useEffect(() => {
+    const mios = cortes.current;
+    return () => {
+      for (const c of mios.values()) c.abort();
+    };
+  }, []);
+  /** Lee un OPL solo para esta persona, contando el avance por zona */
+  const leerOpl = useCallback(
+    async (code: string, nombre: string) => {
+      cortes.current.get(code)?.abort();
+      const corte = new AbortController();
+      cortes.current.set(code, corte);
+      const poner = (fn: (x: LecturaOpl | undefined) => LecturaOpl) => setLecturas((v) => ({ ...v, [code]: fn(v[code]) }));
+      poner((x) => ({ ...x, estado: "leyendo", hechas: 0, total: 0, actual: "Leyendo sus zonas", error: undefined }));
+      try {
+        let listo = false;
+        for await (const ev of mapaRutas.consultar(pais, code, corte.signal)) {
+          if (ev.tipo === "avance") poner((x) => ({ ...x, estado: "leyendo", hechas: ev.hechas, total: ev.total, actual: ev.actual }));
+          else if (ev.tipo === "error") throw new Error(ev.mensaje);
+          else {
+            const resultado: ConsultaOplMapa = { opl: ev.opl, lugares: ev.lugares, rutas: ev.rutas, avisos: ev.avisos };
+            listo = true;
+            poner((x) => ({ estado: "lista", hechas: x?.total ?? 0, total: x?.total ?? 0, actual: "", resultado }));
+          }
+        }
+        if (!listo && !corte.signal.aborted) throw new Error("La lectura se cortó antes de terminar. Vuelve a intentarlo.");
+      } catch (err) {
+        if (corte.signal.aborted) return;
+        poner((x) => ({ hechas: 0, total: 0, actual: "", ...x, estado: "error", error: (err as Error).message }));
+        notificar(`No se pudieron leer las rutas de ${`${code} ${nombre}`.trim()}`, (err as Error).message, "mal");
+      } finally {
+        if (cortes.current.get(code) === corte) cortes.current.delete(code);
+      }
+    },
+    [pais, notificar],
+  );
+  const cancelarLectura = (code: string) => {
+    cortes.current.get(code)?.abort();
+    setLecturas((v) => {
+      const x = v[code];
+      if (!x) return v;
+      const resto = { ...v };
+      // Si ya tenía rutas leídas, se quedan; si no, como si no se hubiera buscado
+      if (x.resultado) resto[code] = { ...x, estado: "lista", actual: "" };
+      else delete resto[code];
+      return resto;
+    });
+  };
   // Sin escribir, los OPL de la foto; escribiendo, cualquiera de Ripley, como en «Rutas de despacho»
   const buscarOpl = useCallback(
     async (q: string): Promise<Sugerencia[]> => {
-      if (q.trim().length < 2) return (foto?.opls ?? []).map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre }));
+      if (q.trim().length < 2) return (foto?.opls ?? []).filter((o) => !o.buscado).map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre }));
       const { opls } = await rutasDespacho.buscar(q, pais);
       setIds((v) => ({ ...v, ...Object.fromEntries(opls.map((o) => [o.code, o.id])) }));
       return opls.map((o) => ({ valor: o.code, cod: o.code, texto: o.nombre }));
     },
     [foto, pais],
   );
-  // Sus zonas: las de la foto si ya se leyó; si no, las que Ripley tiene (se leen todas al buscar)
+  // Sus zonas: las que leyó esta persona, o las de la foto si es un OPL guardado; si no, las que Ripley tiene
   const oplBarra = elegido?.cod ?? null;
-  const enFoto = oplBarra ? foto?.opls.find((o) => o.code === oplBarra) : undefined;
+  const enFoto = oplBarra ? foto?.opls.find((o) => o.code === oplBarra && !o.buscado) : undefined;
+  const propiaBarra = oplBarra ? lecturas[oplBarra]?.resultado : undefined;
   const idBarra = oplBarra ? ids[oplBarra] : undefined;
   const zonasRipley = useQuery({
     queryKey: ["rutas-zonas", pais, idBarra],
     queryFn: () => rutasDespacho.zonas(idBarra!, pais),
-    enabled: vista === "opl" && !!idBarra && !enFoto,
+    enabled: vista === "opl" && !!idBarra && !enFoto && !propiaBarra,
   });
-  const listaZonas = useMemo(() => enFoto?.zonas ?? zonasRipley.data ?? [], [enFoto, zonasRipley.data]);
+  const listaZonas = useMemo(() => propiaBarra?.opl.zonas ?? enFoto?.zonas ?? zonasRipley.data ?? [], [propiaBarra, enFoto, zonasRipley.data]);
   const zonasElegidas = zonasSel ? zonasSel.filter((z) => listaZonas.some((x) => x.mainZone === z)) : listaZonas.map((z) => z.mainZone);
-  const cargandoZonas = !enFoto && zonasRipley.isLoading;
+  const cargandoZonas = !enFoto && !propiaBarra && zonasRipley.isLoading;
+  const lecturaBarra = oplBarra ? lecturas[oplBarra] : undefined;
+  const lecturaVista = consulta ? lecturas[consulta.code] : undefined;
+
+  /** Lo que «Rutas por OPL» enseña del OPL buscado: lo que leyó esta persona o, si no, lo guardado en la foto */
+  const fuenteOpl = useMemo(() => {
+    if (!consulta) return null;
+    const enLaFoto = foto?.opls.findIndex((o) => o.code === consulta.code && !o.buscado) ?? -1;
+    const propia = lecturas[consulta.code]?.resultado;
+    if (propia) {
+      const f: FotoMapaRutas = { pais, generado: propia.opl.leidoEn ?? "", usuarioEmail: yo, actualizacionId: null, opls: [propia.opl], lugares: { ...foto?.lugares, ...propia.lugares }, rutas: propia.rutas, avisos: propia.avisos };
+      return { foto: f, u: ubicar(f, pais), o: propia.opl, indice: Math.max(0, enLaFoto), propia: true };
+    }
+    if (foto && u && enLaFoto >= 0) return { foto, u, o: foto.opls[enLaFoto], indice: enLaFoto, propia: false };
+    return null;
+  }, [consulta, lecturas, foto, u, pais, yo]);
 
   // «lleva 1 min 12 s»
   useEffect(() => {
@@ -514,14 +628,15 @@ function Herramienta({ pais }: { pais: Pais }) {
     else if (!(ul.estado === "cancelada" && ul.error === `Cancelada por ${yo}.`)) notificar(`La actualización de las rutas ${ESTADO_ACT[ul.estado] ?? ul.estado}`, ul.error ?? undefined, "alerta");
   }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** «Actualizar rutas»: las guardadas (en vivo para todos), de todos los grupos o de los elegidos */
   const lanzar = useCallback(
-    async (soloOpl?: string) => {
+    async (que: { grupos?: string[] } = {}) => {
       setLanzando(true);
       try {
-        await mapaRutas.actualizar(pais, soloOpl);
+        await mapaRutas.actualizar(pais, que);
         await cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
       } catch (err) {
-        notificar(soloOpl ? `No se pudieron leer las rutas de ${soloOpl}` : "No se pudieron actualizar las rutas", (err as Error).message, "mal");
+        notificar("No se pudieron actualizar las rutas", (err as Error).message, "mal");
         cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
       } finally {
         setLanzando(false);
@@ -531,15 +646,16 @@ function Herramienta({ pais }: { pais: Pais }) {
   );
   const actualizar = (ev: FormEvent) => {
     ev.preventDefault();
-    void lanzar();
+    if (!gruposElegidos.length) return;
+    void lanzar(todosLosGrupos ? {} : { grupos: gruposElegidos });
   };
-  /** «Buscar»: si el OPL ya está en la foto se ve al momento; si no, se leen sus rutas en segundo plano */
+  /** «Buscar»: un OPL guardado (o ya leído) se ve al momento; si no, se leen sus rutas solo para esta persona */
   const buscar = (ev: FormEvent) => {
     ev.preventDefault();
     if (!elegido?.cod || !zonasElegidas.length) return;
     const todas = zonasElegidas.length === listaZonas.length;
     setConsulta({ code: elegido.cod, nombre: elegido.texto, zonas: todas ? null : [...zonasElegidas].sort() });
-    if (!enFoto) void lanzar(elegido.cod);
+    if (!enFoto && !propiaBarra && lecturaBarra?.estado !== "leyendo") void leerOpl(elegido.cod, elegido.texto);
   };
   const cancelar = async () => {
     if (!a) return;
@@ -560,25 +676,22 @@ function Herramienta({ pais }: { pais: Pais }) {
     const armar = (vista: "opl" | "distrito"): CapaRutas => {
     const vacio = new Map<string, Tinte>();
     const sinFoto = (texto: string): CapaRutas => ({ dep: vacio, prov: vacio, sub: vacio, leyenda: null, panel: { tipo: "vacio", texto } });
-    if (estado.isError || lectura.isError) return sinFoto("No se pudieron leer las rutas: mira el aviso de arriba.");
-    if (!e || (lectura.isLoading && !foto)) return sinFoto("Cargando las rutas…");
     if (vista === "opl") {
       if (!consulta) return sinFoto("Busca un OPL por su código o su nombre, elige sus zonas y pulsa «Buscar».");
-      const i = foto?.opls.findIndex((o) => o.code === consulta.code) ?? -1;
-      // Un OPL buscado que todavía no está en la foto
-      if (!foto || !u || i < 0) {
+      const lect = lecturas[consulta.code];
+      // Todavía sin rutas: leyéndolas, o la lectura falló
+      if (!fuenteOpl) {
         const quien = `${consulta.code} ${consulta.nombre}`.trim();
-        return sinFoto(
-          lanzando || a?.parametros?.opl === consulta.code
-            ? `Leyendo las rutas de ${quien}…`
-            : `Las rutas de ${quien} no están en el mapa. Pulsa «Buscar» para leerlas: se leen todas sus zonas y quedan aquí hasta la próxima vez que se actualice todo.`,
-        );
+        if (lect?.estado === "leyendo") return sinFoto(`Leyendo las rutas de ${quien}${lect.total ? `: ${lect.hechas} de ${nDe(lect.total, "zona", "zonas")}` : ""}…`);
+        if (lect?.estado === "error") return sinFoto(`No se pudieron leer las rutas de ${quien}: ${lect.error} Pulsa «Buscar» para intentarlo otra vez.`);
+        if (!e || (lectura.isLoading && !foto)) return sinFoto("Cargando las rutas…");
+        return sinFoto(`Pulsa «Buscar» para leer las rutas de ${quien}: se leen solo para ti, con todas sus zonas.`);
       }
-      const o = foto.opls[i];
+      const { foto: fOpl, u: uOpl, o, indice: i } = fuenteOpl;
       const zonas = consulta.zonas;
       const clave = `${o.code}|${zonas?.join(",") ?? ""}`;
-      const filas = foto.rutas.filter((r) => r.opl === o.code && (!zonas || zonas.includes(r.mainZone)));
-      const c = contar(filas, u);
+      const filas = fOpl.rutas.filter((r) => r.opl === o.code && (!zonas || zonas.includes(r.mainZone)));
+      const c = contar(filas, uOpl);
       // Cada zona con una variación del color del OPL; un distrito de varias zonas va a rayas con sus colores
       const orden = [...o.zonas.map((z) => z.mainZone), ...new Set(filas.map((r) => r.mainZone).filter((z) => !o.zonas.some((x) => x.mainZone === z)))];
       const colorDe = (z: string) => colorZona(colorOpl(o.color, i), Math.max(0, orden.indexOf(z)));
@@ -619,24 +732,29 @@ function Herramienta({ pais }: { pais: Pais }) {
         ),
         panel: {
           tipo: "opl",
-          foto,
-          u,
+          foto: fOpl,
+          u: uOpl,
           opl: o.code,
           zonas,
           clave,
           encuadrar: encuadrado !== clave,
           onEncuadrado: () => setEncuadrado(clave),
-          onReleer: () => void lanzar(o.code),
-          ocupado,
+          // Vuelve a leerlo solo para esta persona: la foto de todos no cambia
+          onReleer: () => void leerOpl(o.code, o.nombre),
+          ocupado: lect?.estado === "leyendo",
           colorZona: colorDe,
         },
       };
     }
+    if (estado.isError || lectura.isError) return sinFoto("No se pudieron leer las rutas: mira el aviso de arriba.");
+    if (!e || (lectura.isLoading && !foto)) return sinFoto("Cargando las rutas…");
     if (!foto || !u)
-      return sinFoto(`Todavía no se han leído las rutas de ${NOMBRE_PAIS[pais]}. Elige los OPL en «Configuración» y pulsa «Actualizar rutas».`);
-    if (!foto.opls.length) return sinFoto("La foto no tiene OPL: elígelos en «Configuración» y vuelve a actualizar las rutas.");
-    // Solo los configurados: un OPL buscado no cuenta aquí
-    const conf = new Set(foto.opls.filter((o) => !o.buscado).map((o) => o.code));
+      return sinFoto(`Todavía no se han leído las rutas de ${NOMBRE_PAIS[pais]}. Arma los grupos en «Configuración» y pulsa «Actualizar rutas».`);
+    if (!foto.opls.length) return sinFoto("La foto no tiene OPL: agrégalos a un grupo en «Configuración» y vuelve a actualizar las rutas.");
+    if (visibles && !visibles.size) return sinFoto(grupos.length ? "Elige al menos un grupo con OPL para ver sus rutas." : "Todavía no hay grupos: arma el primero en «Configuración».");
+    // Solo los de la configuración, y de ellos los de los grupos que ve esta persona
+    const conf = new Set(foto.opls.filter((o) => !o.buscado && (!visibles || visibles.has(o.code))).map((o) => o.code));
+    if (!conf.size) return sinFoto("Los OPL de los grupos elegidos todavía no tienen rutas leídas: pulsa «Actualizar rutas».");
     const fotoConf = { ...foto, opls: foto.opls.filter((o) => conf.has(o.code)), rutas: foto.rutas.filter((r) => conf.has(r.opl)) };
     const c = contar(fotoConf.rutas, u);
     const max = Math.max(1, ...[...c.sub.values(), ...c.prov.values(), ...c.dep.values()].map((x) => x.opls.size));
@@ -675,9 +793,10 @@ function Herramienta({ pais }: { pais: Pais }) {
     };
     };
     return { opl: abiertas.has("opl") ? armar("opl") : undefined, distrito: abiertas.has("distrito") ? armar("distrito") : undefined };
-  }, [abiertas, e, a, estado.isError, lectura.isError, lectura.isLoading, foto, u, consulta, lanzando, ocupado, lanzar, setVista, pais, encuadrado]);
-  // Mientras se leen las rutas del OPL de la barra
-  const leyendoBarra = !!oplBarra && (a?.parametros?.opl === oplBarra || (lanzando && consulta?.code === oplBarra));
+  }, [abiertas, e, estado.isError, lectura.isError, lectura.isLoading, foto, u, consulta, lecturas, fuenteOpl, leerOpl, visibles, grupos.length, setVista, pais, encuadrado]);
+  // Mientras se leen (para esta persona) las rutas del OPL de la barra
+  const leyendoBarra = lecturaBarra?.estado === "leyendo";
+  const avisosVista = vista === "opl" ? (fuenteOpl?.propia ? fuenteOpl.foto.avisos : (foto?.avisos ?? []).filter((x) => !!consulta && x.startsWith(`${consulta.code} `))) : (foto?.avisos ?? []);
 
   return (
     <>
@@ -729,33 +848,63 @@ function Herramienta({ pais }: { pais: Pais }) {
               <button
                 className="btn primario"
                 style={{ height: 38 }}
-                disabled={!elegido || !zonasElegidas.length || leyendoBarra || (!enFoto && ocupado)}
-                title={enFoto ? "Ve sus rutas en el mapa" : e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : a ? "Espera a que termine la lectura en curso" : "Lee sus rutas en Ripley y las pone en el mapa"}
+                disabled={!elegido || !zonasElegidas.length || leyendoBarra}
+                title={enFoto || propiaBarra ? "Ve sus rutas en el mapa" : "Lee sus rutas en Ripley solo para ti: nadie más lo ve y no cambia el mapa del equipo"}
               >
                 {leyendoBarra ? <span className="giro-chico" /> : <Icono nombre="buscar" />}
-                {leyendoBarra ? "Leyendo…" : "Buscar"}
+                {leyendoBarra ? (lecturaBarra?.total ? `Leyendo… ${lecturaBarra.hechas}/${lecturaBarra.total}` : "Leyendo…") : "Buscar"}
               </button>
             </form>
           ) : (
-            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "auto 1fr" }} onSubmit={actualizar}>
-              <button className="btn primario" style={{ height: 38 }} disabled={ocupado} title={e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : "Lee otra vez las rutas de todos los OPL configurados"}>
+            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "minmax(0, 340px) auto minmax(0, 1fr)" }} onSubmit={actualizar}>
+              <div className="campo">
+                <label htmlFor="mr-grupos">Grupo(s)</label>
+                <DesplegableVarios
+                  id="mr-grupos"
+                  valores={gruposElegidos}
+                  onCambio={(v) => setGruposSel(v.length === grupos.length ? null : v)}
+                  deshabilitado={!grupos.length}
+                  cargando={config.isLoading}
+                  vacio={config.isLoading ? "Cargando los grupos…" : grupos.length ? "Elige uno o varios grupos" : "Sin grupos: ármalos en «Configuración»"}
+                  opciones={grupos.map((g) => ({ valor: g.id, texto: g.nombre, extra: <span className="tenue mr-op-cuenta">{g.opls.length} OPL</span> }))}
+                />
+              </div>
+              <button
+                className="btn primario"
+                style={{ height: 38 }}
+                disabled={ocupado || !gruposElegidos.length}
+                title={e?.otroReporte ? `Ya estás ${e.otroReporte.que}: espera a que termine` : todosLosGrupos ? "Lee otra vez las rutas guardadas de todos los grupos: el mapa cambia para todo el equipo" : "Lee otra vez las rutas guardadas de los grupos elegidos: el mapa cambia para todo el equipo"}
+              >
                 {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
                 {a ? "Actualizando…" : "Actualizar rutas"}
               </button>
               <EstadoRutasLinea e={e} foto={foto} yo={yo} pais={pais} />
             </form>
           )}
-          <ProgresoRutas e={e} yo={yo} ahora={ahora} onCancelar={cancelar} />
+          {vista === "distrito" && <ProgresoRutas e={e} yo={yo} ahora={ahora} onCancelar={cancelar} />}
+          {vista === "opl" && consulta && lecturaVista?.estado === "leyendo" && (
+            <div className="aviso-linea mr-leyendo" role="status">
+              <span className="giro-chico" aria-hidden="true" />
+              <span>
+                Leyendo las rutas de <b>{`${consulta.code} ${consulta.nombre}`.trim()}</b> solo para ti
+                {lecturaVista.total ? ` · ${lecturaVista.hechas} de ${nDe(lecturaVista.total, "zona", "zonas")}` : ""}
+                {lecturaVista.actual ? ` · ${lecturaVista.actual}` : ""}
+              </span>
+              <button type="button" className="btn fantasma chico" onClick={() => cancelarLectura(consulta.code)}>
+                Cancelar
+              </button>
+            </div>
+          )}
           {(estado.isError || lectura.isError) && (
             <div className="aviso-linea error" role="alert">
               <Icono nombre="info" estilo={{ width: 16 }} />
               <span>{((estado.error ?? lectura.error) as Error).message}</span>
             </div>
           )}
-          {!!foto?.avisos.length && (
+          {avisosVista.length > 0 && (
             <div className="aviso-linea" role="status">
               <Icono nombre="info" estilo={{ width: 16 }} />
-              <span>{foto.avisos.join(" ")}</span>
+              <span>{avisosVista.join(" ")}</span>
             </div>
           )}
         </>

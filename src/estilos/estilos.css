@@ -415,6 +415,16 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-ruta-fila { display: flex; align-items: center; gap: 6px; }
 .mr-ruta-fila > .mr-ruta { flex: 1; min-width: 0; }
 .mr-ruta-fila + .mr-ruta-fila { padding-top: 6px; border-top: 1px dashed var(--linea); }
+/* Configuración por grupos: los OPL de cada grupo, un poco metidos en el índice */
+.g12-indice-item.mr-indice-opl { padding-left: 26px; }
+.mr-nombre-grupo { width: 320px; max-width: 100%; }
+.mr-nombre-grupo .g12-input { height: 38px; font-size: 14px; }
+.mr-grupo-opls { display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.mr-grupo-opls > span { display: inline-flex; align-items: center; gap: 5px; }
+.mr-op-cuenta { margin-left: auto; padding-left: 10px; font-size: 12px; white-space: nowrap; }
+/* «Rutas por OPL»: la lectura de esta persona, con su avance */
+.aviso-linea.mr-leyendo { align-items: center; }
+.aviso-linea.mr-leyendo .btn { margin-left: auto; }
 /* El código del OPL delante de su nombre */
 .mr-codigo { flex: none; padding: 1px 6px; border-radius: 5px; font-size: 0.85em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tinta-2); background: var(--superficie-2); border: 1px solid var(--linea); }
 .mr-nombre-opl { min-width: 0; overflow-wrap: anywhere; }

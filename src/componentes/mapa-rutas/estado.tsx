@@ -51,7 +51,7 @@ export function EstadoRutasLinea({ e, foto, yo, pais }: { e: EstadoMapaRutas | u
         <span className={`etiqueta ${tono}`}>{nombre}</span>
         <span className="g12-estado-texto">
           por <b>{u.usuarioEmail ?? "—"}</b> · {fechaHora(new Date(u.fin ?? u.inicio))}
-          {u.parametros?.opl ? ` · solo el OPL ${u.parametros.opl}` : ""}
+          {u.parametros?.opl ? ` · solo el OPL ${u.parametros.opl}` : u.parametros?.grupos?.length ? ` · ${u.parametros.grupos.length === 1 ? "el grupo" : "los grupos"} ${u.parametros.grupos.map((g) => g.nombre).join(", ")}` : ""}
         </span>
         {u.error && (
           <span className="g12-estado-texto" style={{ color: u.estado === "terminada" ? "var(--alerta)" : "var(--mal)" }}>
@@ -89,7 +89,12 @@ export function ProgresoRutas({ e, yo, ahora, onCancelar }: { e: EstadoMapaRutas
   const pasos = x.pasos ?? [];
   const mio = x.usuarioEmail === yo;
   const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
-  const que = x.parametros?.opl ? `actualizando las rutas del OPL ${x.parametros.opl}` : "actualizando las rutas del mapa";
+  const grupos = x.parametros?.grupos ?? [];
+  const que = x.parametros?.opl
+    ? `actualizando las rutas del OPL ${x.parametros.opl}`
+    : grupos.length
+      ? `actualizando las rutas ${grupos.length === 1 ? "del grupo" : "de los grupos"} ${grupos.map((g) => g.nombre).join(", ")}`
+      : "actualizando las rutas del mapa";
   return (
     <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
       <div className="g12-progreso-dentro">

@@ -17,7 +17,7 @@ import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados
  *    provincia, con sus días, última milla, volumen, servicio y estado. Un
  *    distrito que está en más de una zona sale en cada una, marcado con las
  *    otras («También en…»), y en el mapa va a rayas con sus colores.
- *  - OPL por rutas: los OPL configurados que llegan, y en un distrito, la
+ *  - OPL por rutas: los OPL de los grupos elegidos que llegan, y en un distrito, la
  *    ruta de cada uno. Nada lleva a otra pestaña con un clic: cada OPL (o
  *    cada ruta, en un distrito) tiene su menú «⋯» con «Ver detalle», que abre
  *    en «Rutas por OPL» todas las rutas de ese OPL (de la zona de esa ruta, si
@@ -409,7 +409,7 @@ function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRut
     <div className="mr-panel">
       <Migas migas={migas} />
       <p className="mr-titulo">
-        {ambito.nombre ? `OPL que llegan a ${ambito.nombre}` : "OPL configurados en el país"} · {opls.length}
+        {ambito.nombre ? `OPL que llegan a ${ambito.nombre}` : "OPL de tus grupos en el país"} · {opls.length}
       </p>
       {!ambito.sub && (
         <p className="mr-pista">

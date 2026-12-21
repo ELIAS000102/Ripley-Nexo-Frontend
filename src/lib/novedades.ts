@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.5.0",
+    fecha: "2026-12-21",
+    titulo: "Mapa de rutas por grupos, y cada uno lo suyo",
+    resumen: "Los OPL del mapa de rutas van en grupos que se agregan poco a poco, y lo que buscas o eliges en el mapa ya no le cambia la vista a nadie más.",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "Grupos de OPL",
+        texto: "En «Configuración» del mapa armas grupos («Lima», «Provincias del sur»…) y les vas agregando sus OPL. Cada OPL va en un grupo y se puede cambiar de uno a otro.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Eliges tus grupos en «OPL por rutas»",
+        texto: "Ves solo los OPL de los grupos que elijas, y Nexo los recuerda. «Actualizar rutas» lee los de esos grupos; eso sí lo ve todo el equipo en cuanto termina.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Tu búsqueda es solo tuya",
+        texto: "En «Rutas por OPL», el OPL que buscas se lee solo para ti, con su avance zona por zona y un botón para cancelar. Otra persona puede buscar otro OPL a la vez sin que se estorben.",
+      },
+    ],
+  },
+  {
     version: "1.4.1",
     fecha: "2026-12-21",
     titulo: "Rutas por OPL, por zona",

@@ -3,7 +3,7 @@
  * de docs/apis-backend.md y de los servicios de NestJS.
  */
 
-import { api, descargar } from "./cliente";
+import { api, descargar, leerFlujo } from "./cliente";
 import type { Pais, Sesion, Usuario } from "./sesion";
 
 /* ───────── Sesión ───────── */
@@ -1077,12 +1077,29 @@ export interface OplMapaRutas {
   elegidas: string[] | null;
   /** #rrggbb, o null para el de la paleta */
   color: string | null;
+  /** El id de su grupo (en `opls` de la lectura) */
+  grupo?: string;
+}
+/** Un grupo de OPL: se agregan poco a poco y, en «OPL por rutas», cada persona elige cuáles ve */
+export interface GrupoMapaRutas {
+  /** Vacío en uno nuevo: el backend le pone uno a partir de su nombre */
+  id: string;
+  nombre: string;
+  opls: OplMapaRutas[];
 }
 export interface ConfiguracionMapaRutas {
   pais: Pais;
   actualizadoPor: string | null;
   actualizadoEn: string | null;
+  grupos: GrupoMapaRutas[];
+  /** Todos los OPL, en orden, cada uno con su grupo */
   opls: OplMapaRutas[];
+}
+/** Lo que se manda al guardar */
+export interface GrupoParaGuardar {
+  id?: string;
+  nombre: string;
+  opls: { code: string; zonas: string[] | null; color: string | null }[];
 }
 /** Dónde cae un distrito según el árbol de regiones de Ripley (Chile no tiene provincias) */
 export interface LugarRipley {
@@ -1116,9 +1133,20 @@ export interface OplFoto {
   zonas: ZonaMapaRutas[];
   leidoEn: string | null;
   error: string | null;
-  /** Leído al buscarlo en «Rutas por OPL», sin estar en la configuración (no cuenta en «OPL por rutas») */
+  /** Fuera de la configuración: solo en la lectura de una persona (fotos viejas pueden traerlo; no cuenta) */
   buscado?: boolean;
 }
+/** Lo que una persona lee de un OPL en «Rutas por OPL»: solo para ella */
+export interface ConsultaOplMapa {
+  opl: OplFoto;
+  lugares: Record<string, LugarRipley>;
+  rutas: RutaFoto[];
+  avisos: string[];
+}
+export type EventoConsultaMapa =
+  | { tipo: "avance"; hechas: number; total: number; actual: string }
+  | ({ tipo: "resultado" } & ConsultaOplMapa)
+  | { tipo: "error"; mensaje: string };
 export interface FotoMapaRutas {
   pais: Pais;
   generado: string;
@@ -1143,7 +1171,8 @@ export interface ActualizacionMapaRutas {
   error: string | null;
   /** Un paso por OPL, contando zonas */
   pasos: { clave: string; titulo: string; total: number; hechas: number; errores: number }[];
-  parametros: { opl: string | null } | null;
+  /** Un OPL, unos grupos o todo el país (los dos null) */
+  parametros: { opl: string | null; grupos?: { id: string; nombre: string }[] | null } | null;
 }
 export interface EstadoMapaRutas {
   enCurso: ActualizacionMapaRutas | null;
@@ -1158,10 +1187,13 @@ export const mapaRutas = {
   estado: (pais: Pais) => api.get<EstadoMapaRutas>("/mapa-rutas/estado", { pais }),
   configuracion: (pais: Pais) => api.get<ConfiguracionMapaRutas>("/mapa-rutas/configuracion", { pais }),
   /** Con `version`, 409 (motivo 'version') si otra persona guardó después; `forzar` guarda encima */
-  guardar: (pais: Pais, opls: { code: string; zonas: string[] | null; color: string | null }[], version: string | null, forzar = false) =>
-    api.put<ConfiguracionMapaRutas>("/mapa-rutas/configuracion", { pais, opls, ...(version ? { version } : {}), ...(forzar ? { forzar } : {}) }),
-  /** Todo el país, o solo un OPL de la configuración */
-  actualizar: (pais: Pais, opl?: string) => api.post<ActualizacionMapaRutas>("/mapa-rutas/actualizaciones", {}, { params: { pais, ...(opl ? { opl } : {}) } }),
+  guardar: (pais: Pais, grupos: GrupoParaGuardar[], version: string | null, forzar = false) =>
+    api.put<ConfiguracionMapaRutas>("/mapa-rutas/configuracion", { pais, grupos, ...(version ? { version } : {}), ...(forzar ? { forzar } : {}) }),
+  /** Las rutas guardadas (en vivo para todos): todo el país, unos grupos o un OPL de la configuración */
+  actualizar: (pais: Pais, que: { opl?: string; grupos?: string[] } = {}) =>
+    api.post<ActualizacionMapaRutas>("/mapa-rutas/actualizaciones", {}, { params: { pais, ...(que.opl ? { opl: que.opl } : {}), ...(que.grupos?.length ? { grupos: que.grupos.join(",") } : {}) } }),
+  /** «Rutas por OPL»: lee un OPL solo para quien lo pide, contando el avance (flujo NDJSON) */
+  consultar: (pais: Pais, opl: string, signal?: AbortSignal) => leerFlujo<EventoConsultaMapa>("/mapa-rutas/consultas", { pais, opl }, signal),
   cancelar: (pais: Pais, id: string) => api.post<unknown>(`/mapa-rutas/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
 };
 
