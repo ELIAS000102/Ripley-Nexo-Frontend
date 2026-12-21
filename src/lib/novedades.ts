@@ -58,6 +58,11 @@ export const NOVEDADES: Novedad[] = [
       },
       {
         tipo: "mejora",
+        titulo: "Un color por zona",
+        texto: "Cada zona del OPL se pinta de su color en el mapa, en la leyenda y en la lista. Un distrito que está en dos o más zonas va a rayas con sus colores y, en la lista, dice en qué otras zonas está.",
+      },
+      {
+        tipo: "mejora",
         titulo: "«Actualizar rutas», en OPL por rutas",
         texto: "El botón que vuelve a leer todos los OPL configurados está ahora en «OPL por rutas». Para un solo OPL usa «Volver a leer» junto a su nombre.",
       },

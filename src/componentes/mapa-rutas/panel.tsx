@@ -12,8 +12,10 @@ import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados
  * país › Lima › Lima y Callao › Miraflores»): cada paso vuelve a él, y la
  * flecha sube uno.
  *  - Rutas por OPL: los distritos del OPL buscado (de las zonas elegidas), por
- *    zona y, dentro de cada una, por departamento o provincia, con sus días,
- *    última milla, volumen, servicio y estado.
+ *    zona (con su color del mapa) y, dentro de cada una, por departamento o
+ *    provincia, con sus días, última milla, volumen, servicio y estado. Un
+ *    distrito que está en más de una zona sale en cada una, marcado con las
+ *    otras («También en…»), y en el mapa va a rayas con sus colores.
  *  - OPL por rutas: los OPL configurados que llegan, y en un distrito, la
  *    ruta de cada uno.
  */
@@ -60,6 +62,8 @@ export type ContenidoPanel =
       onEncuadrado: () => void;
       onReleer: () => void;
       ocupado: boolean;
+      /** El color de cada zona en el mapa */
+      colorZona: (mainZone: string) => string;
     }
   | { tipo: "distrito"; foto: FotoMapaRutas; u: Ubicados; onVerOpl: (code: string) => void };
 type ContenidoOpl = Extract<ContenidoPanel, { tipo: "opl" }>;
@@ -216,6 +220,11 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
   const enVista = suyas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito));
   const bloques = agrupar(enVista, o, foto, u, ambito, nav);
   const distritos = new Set(enVista.map((r) => r.distrito)).size;
+  // Los distritos que están en más de una de las zonas que se ven, y en cuáles
+  const zonasDe = new Map<string, Set<string>>();
+  for (const r of enVista) zonasDe.set(r.distrito, (zonasDe.get(r.distrito) ?? new Set()).add(r.mainZone));
+  const enVarias = [...zonasDe.values()].filter((z) => z.size > 1).length;
+  const nombreZona = (z: string) => o.zonas.find((x) => x.mainZone === z)?.nombre ?? z;
   const conTitulos = (b: BloqueZona) => !ambito.dep || b.grupos.length > 1;
   const elegido = (id: string) => {
     const d = u.donde.get(id);
@@ -242,6 +251,7 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
       <Migas migas={migas} />
       <p className="mr-titulo">
         {ambito.nombre ? `En ${ambito.nombre}` : "Todo el país"} · {nDe(distritos, "distrito", "distritos")} · {activosDe(enVista)} {activosDe(enVista) === 1 ? "activo" : "activos"}
+        {enVarias > 0 && <span className="mr-varias"> · {nDe(enVarias, "en varias zonas", "en varias zonas")}</span>}
       </p>
       {!enVista.length ? (
         <p className="mr-vacio">{suyas.length ? "Sus rutas no llegan aquí." : "Estas zonas no tienen distritos en sus rutas."}</p>
@@ -250,6 +260,7 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
           <details key={b.mainZone} className="mr-zona" open>
             <summary>
               <Icono nombre="derecha" />
+              <i className="mr-punto" style={{ background: c.colorZona(b.mainZone) }} aria-hidden="true" />
               <span>{b.nombre}</span>
               <small>
                 {nDe(new Set(b.filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(b.filas)} {activosDe(b.filas) === 1 ? "activo" : "activos"}
@@ -278,6 +289,19 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
                           {filas.map((r) => (
                             <DetalleRuta key={r.mainRoute} r={r} estado={filas.length > 1} />
                           ))}
+                          {(zonasDe.get(id)?.size ?? 0) > 1 && (
+                            <span className="mr-tambien">
+                              También en
+                              {[...(zonasDe.get(id) ?? [])]
+                                .filter((z) => z !== b.mainZone)
+                                .map((z) => (
+                                  <span key={z}>
+                                    <i className="mr-punto" style={{ background: c.colorZona(z) }} aria-hidden="true" />
+                                    {nombreZona(z)}
+                                  </span>
+                                ))}
+                            </span>
+                          )}
                         </button>
                       </li>
                     );

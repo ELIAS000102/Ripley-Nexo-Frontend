@@ -344,7 +344,8 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mapa-pagina.con-rutas { grid-template-columns: minmax(0, 1fr) clamp(380px, 34%, 480px); }
 @media (max-width: 1023px) { .mapa-pagina.con-rutas { grid-template-columns: 1fr; } }
 .md-zoom.rutas .md-prov, .md-zoom.rutas .md-distrito, .md-zoom.rutas .md-distrito.callao { fill: var(--superficie-2); }
-.md-zoom.rutas .md-dep.tinto, .md-zoom.rutas .md-prov.tinto, .md-zoom.rutas .md-distrito.tinto, .md-zoom.rutas .md-vecina.tinto { fill: color-mix(in srgb, var(--tinte) var(--tinte-p), var(--superficie)); }
+/* Lo que está en varias zonas de un OPL lleva --relleno: un patrón a rayas con sus colores */
+.md-zoom.rutas .md-dep.tinto, .md-zoom.rutas .md-prov.tinto, .md-zoom.rutas .md-distrito.tinto, .md-zoom.rutas .md-vecina.tinto { fill: var(--relleno, color-mix(in srgb, var(--tinte) var(--tinte-p), var(--superficie))); }
 .md-zoom.rutas .md-prov.encima, .md-zoom.rutas .md-distrito.encima { stroke: var(--tinta); stroke-width: calc(1.6px / var(--zoom, 1)); }
 .md-zoom.rutas .md-distrito.elegida { stroke: var(--tinta); stroke-width: calc(2.6px / var(--zoom, 1)); }
 .md-rotulo .md-rotulo-ruta { color: var(--tinta-2); font-weight: 500; }
@@ -403,6 +404,11 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-ruta + .mr-ruta { padding-top: 6px; border-top: 1px dashed var(--linea); }
 .mr-ruta .etiqueta { margin-left: auto; }
 .mr-zona-nombre { font-style: italic; }
+/* Un distrito que está en más de una zona del OPL */
+.mr-varias { color: var(--alerta); }
+.mr-tambien { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; font-weight: 500; color: var(--alerta); }
+.mr-tambien > span { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); }
+.mr-tambien .mr-punto, .mr-zona > summary .mr-punto { margin-right: 0; }
 .mr-semana { display: inline-flex; gap: 2px; }
 .mr-semana i { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 11px; font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--apagado) 55%, transparent); background: color-mix(in srgb, var(--tinta) 5%, transparent); }
 .mr-semana i.si { color: var(--primario); background: var(--primario-suave); }

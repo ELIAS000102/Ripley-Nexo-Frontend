@@ -15,7 +15,7 @@ import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
 import { mapaRutas, rutasDespacho, type EstadoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { claveDep, claveProv, claveSub, colorOpl, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
+import { claveDep, claveProv, claveSub, colorOpl, colorZona, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
 import type { Comuna } from "@/lib/mapa-chile-comunas";
 import { DISTRITOS_LIMA_CALLAO } from "@/lib/mapa-lima-distritos";
@@ -118,6 +118,14 @@ export interface Tinte {
   color: string;
   fuerza: number;
   texto: string;
+  /** Un distrito de varias zonas: el id de su relleno a rayas (ver Rayas) */
+  rayas?: string;
+}
+/** Un relleno a rayas con los colores de varias zonas, para lo que está en más de una */
+interface Rayas {
+  id: string;
+  colores: string[];
+  fuerza: number;
 }
 /** Lo que el mapa necesita para las vistas de rutas */
 interface CapaRutas {
@@ -126,10 +134,13 @@ interface CapaRutas {
   prov: Map<string, Tinte>;
   sub: Map<string, Tinte>;
   leyenda: ReactNode;
+  /** Los rellenos a rayas que usan los tintes */
+  rayas?: Rayas[];
   /** Lo que va junto al mapa, según lo que se mira */
   panel: ContenidoPanel;
 }
-const estiloTinte = (t: Tinte | undefined): CSSProperties | undefined => (t ? ({ "--tinte": t.color, "--tinte-p": `${t.fuerza}%` } as CSSProperties) : undefined);
+const estiloTinte = (t: Tinte | undefined): CSSProperties | undefined =>
+  t ? ({ "--tinte": t.color, "--tinte-p": `${t.fuerza}%`, ...(t.rayas ? { "--relleno": `url(#${t.rayas})` } : {}) } as CSSProperties) : undefined;
 
 const PROVINCIAS_POR_DEP = new Map<string, Provincia[]>();
 for (const p of PROVINCIAS_PE) PROVINCIAS_POR_DEP.set(p.departamento, [...(PROVINCIAS_POR_DEP.get(p.departamento) ?? []), p]);
@@ -559,27 +570,44 @@ function Herramienta({ pais }: { pais: Pais }) {
       const o = foto.opls[i];
       const zonas = consulta.zonas;
       const clave = `${o.code}|${zonas?.join(",") ?? ""}`;
-      const c = contar(foto.rutas.filter((r) => r.opl === o.code && (!zonas || zonas.includes(r.mainZone))), u);
-      const color = colorOpl(o.color, i);
+      const filas = foto.rutas.filter((r) => r.opl === o.code && (!zonas || zonas.includes(r.mainZone)));
+      const c = contar(filas, u);
+      // Cada zona con su color (un OPL de una sola zona, con el suyo); un distrito de varias zonas va a rayas con sus colores
+      const orden = [...o.zonas.map((z) => z.mainZone), ...new Set(filas.map((r) => r.mainZone).filter((z) => !o.zonas.some((x) => x.mainZone === z)))];
+      const colorDe = (z: string) => (orden.length === 1 ? colorOpl(o.color, i) : colorZona(Math.max(0, orden.indexOf(z))));
+      const nombreZona = (z: string) => o.zonas.find((x) => x.mainZone === z)?.nombre ?? z;
+      const rayas = new Map<string, Rayas>();
       const tintes = (m: Map<string, Conteo>, sub: boolean) =>
         new Map(
-          [...m].map(([k, x]) => [
-            k,
-            {
-              color,
-              fuerza: x.activos.size ? 58 : 20,
-              texto: sub ? `${o.nombre}: ${x.activos.size ? "ruta activa" : "ruta inactiva"}` : `${o.nombre}: ${nDe(x.distritos.size, "distrito", "distritos")}, ${x.activos.size} ${x.activos.size === 1 ? "activo" : "activos"}`,
-            },
-          ]),
+          [...m].map(([k, x]) => {
+            const zs = orden.filter((z) => x.zonas.has(z));
+            const fuerza = x.activos.size ? 58 : 20;
+            const de = zs.map(nombreZona).join(" y ");
+            const texto = sub ? `${de}: ${x.activos.size ? "ruta activa" : "ruta inactiva"}` : `${de}: ${nDe(x.distritos.size, "distrito", "distritos")}, ${x.activos.size} ${x.activos.size === 1 ? "activo" : "activos"}`;
+            if (zs.length < 2) return [k, { color: colorDe(zs[0] ?? ""), fuerza, texto }];
+            const id = `mr-rayas-${zs.map((z) => orden.indexOf(z)).join("-")}-${fuerza}`;
+            rayas.set(id, { id, colores: zs.map(colorDe), fuerza });
+            return [k, { color: colorDe(zs[0]), fuerza, texto: `Varias zonas · ${texto}`, rayas: id }];
+          }),
         );
+      const enVista = orden.filter((z) => filas.some((r) => r.mainZone === z));
+      const capa = { dep: tintes(c.dep, false), prov: tintes(c.prov, false), sub: tintes(c.sub, true) };
+      const muestra = (color: string, p: number) => `color-mix(in srgb, ${color} ${p}%, var(--superficie))`;
       return {
-        dep: tintes(c.dep, false),
-        prov: tintes(c.prov, false),
-        sub: tintes(c.sub, true),
+        ...capa,
+        rayas: [...rayas.values()],
         leyenda: (
           <>
-            <span><i style={{ background: `color-mix(in srgb, ${color} 58%, var(--superficie))` }} />Con rutas activas</span>
-            <span><i style={{ background: `color-mix(in srgb, ${color} 20%, var(--superficie))` }} />Solo inactivas</span>
+            {enVista.map((z) => (
+              <span key={z}><i style={{ background: muestra(colorDe(z), 58) }} />{nombreZona(z)}</span>
+            ))}
+            {rayas.size > 0 && (
+              <span>
+                <i style={{ background: `repeating-linear-gradient(45deg, ${enVista.map((z, n) => `${muestra(colorDe(z), 58)} ${n * 3}px ${(n + 1) * 3}px`).join(", ")})` }} />
+                En varias zonas
+              </span>
+            )}
+            <span><i style={{ background: muestra(enVista.length ? colorDe(enVista[0]) : colorOpl(o.color, i), 20) }} />Más claro: solo inactivas</span>
           </>
         ),
         panel: {
@@ -593,6 +621,7 @@ function Herramienta({ pais }: { pais: Pais }) {
           onEncuadrado: () => setEncuadrado(clave),
           onReleer: () => void lanzar(o.code),
           ocupado,
+          colorZona: colorDe,
         },
       };
     }
@@ -1311,6 +1340,22 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
             onPointerUp={() => (arrastre.current = null)}
             onPointerCancel={() => (arrastre.current = null)}
           >
+            {/* Lo que está en varias zonas va a rayas: unos 7 px de pantalla por color, a cualquier zoom */}
+            {!!rutas?.rayas?.length && (
+              <defs>
+                {rutas.rayas.map((r) => {
+                  const w = 7 / (zoomNombres * escala);
+                  const total = w * r.colores.length;
+                  return (
+                    <pattern key={r.id} id={r.id} patternUnits="userSpaceOnUse" width={total} height={total} patternTransform="rotate(45)">
+                      {r.colores.map((c, n) => (
+                        <rect key={n} x={n * w} y={0} width={w} height={total} style={{ fill: `color-mix(in srgb, ${c} ${r.fuerza}%, var(--superficie))` }} />
+                      ))}
+                    </pattern>
+                  );
+                })}
+              </defs>
+            )}
             <g
               className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${provFondo ? " con-provincias" : ""}${moviendo ? " moviendo" : ""}${rutas ? " rutas" : ""}`}
             >

@@ -132,17 +132,20 @@ export function ubicar(foto: FotoMapaRutas, pais: Pais) {
 }
 export type Ubicados = ReturnType<typeof ubicar>;
 
-/** Lo que hay en una zona del mapa: qué OPL llegan, cuántos distritos y cuántos con alguna ruta activa */
+/** Lo que hay en una zona del mapa: qué OPL llegan (y de qué zonas de Ripley), cuántos distritos y cuántos con alguna ruta activa */
 export interface Conteo {
   opls: Set<string>;
+  /** Las zonas de Ripley (mainZone) de sus rutas */
+  zonas: Set<string>;
   distritos: Set<string>;
   activos: Set<string>;
 }
-const nuevo = (): Conteo => ({ opls: new Set(), distritos: new Set(), activos: new Set() });
+const nuevo = (): Conteo => ({ opls: new Set(), zonas: new Set(), distritos: new Set(), activos: new Set() });
 function sumar(m: Map<string, Conteo>, clave: string, r: RutaFoto) {
   let c = m.get(clave);
   if (!c) m.set(clave, (c = nuevo()));
   c.opls.add(r.opl);
+  c.zonas.add(r.mainZone);
   c.distritos.add(r.distrito);
   if (r.activa) c.activos.add(r.distrito);
 }
@@ -176,6 +179,8 @@ export function enAmbito(d: Ubicacion | undefined, a: { dep: string | null; prov
 /** El color de cada OPL: el suyo o, si no tiene, el de esta paleta (por su orden en la configuración) */
 const PALETA = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#0891b2", "#65a30d", "#dc2626", "#4f46e5", "#a16207"];
 export const colorOpl = (color: string | null, indice: number) => color ?? PALETA[indice % PALETA.length];
+/** El color de cada zona de un OPL en «Rutas por OPL», por su orden entre las zonas del OPL */
+export const colorZona = (indice: number) => PALETA[indice % PALETA.length];
 
 const MENORES = new Set(["de", "del", "la", "las", "los", "el", "y", "e"]);
 /** Ripley escribe algunos nombres en mayúsculas: «SANTIAGO DE SURCO» → «Santiago de Surco» */
