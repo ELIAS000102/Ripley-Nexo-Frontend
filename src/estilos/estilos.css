@@ -276,54 +276,53 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 @media (min-width: 1024px) { .mapa-pagina { height: max(520px, var(--alto-disp, 640px)); } }
 @media (max-width: 1023px) { .mapa-pagina { grid-template-columns: 1fr; } }
 .mapa-lienzo { position: relative; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 0; overflow: hidden; }
-.mapa-lienzo > svg { width: 100%; height: 100%; overflow: visible; }
-@media (max-width: 1023px) { .mapa-lienzo > svg { height: auto; max-height: 75vh; } }
-/* El acercamiento: una transición del grupo entero. Mientras dura (.moviendo) no hay nombres ni halos ni ratón: es lo que más cuesta redibujar en cada fotograma */
-.md-zoom { transform-origin: 0 0; transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1); }
-.md-zoom.libre { transition: none; }
+/* La caja mide el lienzo; el <svg> lleva el zoom como transform (lo anima el navegador, ver la página) */
+.md-caja { width: 100%; height: 100%; }
+.md-caja > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@media (max-width: 1023px) { .md-caja { height: auto; } .md-caja > svg { height: auto; max-height: 75vh; } }
+/* El zoom lo anima el <svg> entero (sin redibujar). Mientras dura (.moviendo) nada cambia dentro: sin nombres, halos ni ratón;
+   lo que aparece o se desvanece espera a que llegue (0.6s, ANIM_MS en la página) */
 .md-zoom.moviendo { pointer-events: none; }
-.md-nombres, .md-capital, .md-contorno-halo { transition: opacity 0.3s ease-out; }
+.md-nombres, .md-capital, .md-contorno-halo { transition: opacity 0.25s ease-out; }
 .md-zoom.moviendo .md-nombres, .md-zoom.moviendo .md-capital, .md-zoom.moviendo .md-contorno-halo { opacity: 0; transition: none; }
-/* Las capas de provincias y del detalle aparecen de una vez (una sola animación por capa, no una por trazo).
-   Los distritos aparecen mientras el mapa aún se acerca, encima de su provincia, que se desvanece: se lee como un solo zoom */
-.md-capa { animation: mp-aparecer 0.4s ease-out 0.25s both; }
-.md-capa.sub { animation: mp-aparecer 0.45s ease-out 0.1s both; }
-.md-capa.sub.saliendo { animation: mp-ocultar 0.35s ease-in both; pointer-events: none; }
+/* Provincias, vecinos y comunas están desde el clic (se acercan con el mapa). Los distritos aparecen al llegar, sobre su provincia, que se desvanece a la vez */
+.md-capa.sub { animation: mp-aparecer 0.3s ease-out 0.6s both; }
+.md-capa.saliendo { animation: mp-ocultar 0.25s ease-in 0.6s both; pointer-events: none; }
 @keyframes mp-ocultar { from { opacity: 1; } to { opacity: 0; } }
-/* Los trazos guardan su grosor en pantalla con cualquier zoom (vector-effect), también a mitad de la transición */
-.md-dep { fill: var(--superficie-2); stroke: color-mix(in srgb, var(--tinta) 24%, transparent); stroke-width: calc(0.8px / var(--zoom, 1)); stroke-linejoin: round; cursor: pointer; stroke-dasharray: 1; stroke-dashoffset: 1; animation: mp-trazar 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards, mp-llenar 1.2s ease-out 1s both; transition: fill-opacity 0.4s, opacity 0.4s; }
+/* Los trazos guardan su grosor en pantalla: lo da --zoom, que la página ajusta al terminar cada acercamiento */
+.md-dep { fill: var(--superficie-2); stroke: color-mix(in srgb, var(--tinta) 24%, transparent); stroke-width: calc(0.8px / var(--zoom, 1)); stroke-linejoin: round; cursor: pointer; stroke-dasharray: 1; stroke-dashoffset: 1; animation: mp-trazar 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards, mp-llenar 1.2s ease-out 1s both; }
 .md-dep.activo { fill: color-mix(in srgb, var(--primario) 16%, var(--superficie)); }
 .md-zoom.cerca .md-dep:not(.activo) { fill-opacity: 0.35; }
 /* Con sus provincias trazadas, el departamento elegido y sus vecinos los dibujan sus provincias: el trazo simplificado del país no coincide con el suyo */
 .md-dep.oculta { opacity: 0; pointer-events: none; }
 .md-zoom.con-provincias .md-contorno-g { display: none; }
-.md-vecina { fill: var(--superficie-2); fill-opacity: 0.35; stroke: color-mix(in srgb, var(--tinta) 16%, transparent); stroke-width: 0.6px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill-opacity 0.15s, stroke-opacity 0.4s; }
+.md-vecina { fill: var(--superficie-2); fill-opacity: 0.35; stroke: color-mix(in srgb, var(--tinta) 16%, transparent); stroke-width: calc(0.6px / var(--zoom, 1)); stroke-linejoin: round; cursor: pointer; transition: fill-opacity 0.15s; }
 .md-vecina:hover { fill-opacity: 0.8; }
-.md-prov { fill: color-mix(in srgb, var(--primario) 10%, var(--superficie)); stroke: color-mix(in srgb, var(--primario) 55%, transparent); stroke-width: 0.9px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill 0.15s, fill-opacity 0.4s, stroke-opacity 0.4s; }
+.md-prov { fill: color-mix(in srgb, var(--primario) 10%, var(--superficie)); stroke: color-mix(in srgb, var(--primario) 55%, transparent); stroke-width: calc(0.9px / var(--zoom, 1)); stroke-linejoin: round; cursor: pointer; transition: fill 0.15s; }
 .md-prov.encima { fill: color-mix(in srgb, var(--primario) 30%, var(--superficie)); }
 /* En los distritos: la provincia abierta se desvanece bajo ellos y las demás quedan de fondo */
-.md-zoom.detalle .md-prov:not(.abierta) { fill-opacity: 0.45; stroke-opacity: 0.6; }
-.md-zoom.detalle .md-prov:not(.abierta):hover { fill-opacity: 0.8; }
-.md-zoom.detalle .md-prov.abierta, .md-zoom.detalle .md-vecina.abierta { fill-opacity: 0; stroke-opacity: 0; pointer-events: none; transition-delay: 0.15s; }
-.md-contorno { fill: none; stroke: var(--primario); stroke-width: 2.2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
-.md-contorno-halo { fill: none; stroke: var(--primario); stroke-opacity: 0.2; stroke-width: 7px; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
+.md-zoom.detalle .md-prov:not(.abierta) { fill-opacity: 0.45; stroke-opacity: 0.6; transition: fill-opacity 0.3s 0.6s, stroke-opacity 0.3s 0.6s; }
+.md-zoom.detalle .md-prov:not(.abierta):hover { fill-opacity: 0.8; transition: fill-opacity 0.15s; }
+.md-zoom.detalle .md-prov.abierta, .md-zoom.detalle .md-vecina.abierta { fill-opacity: 0; stroke-opacity: 0; pointer-events: none; transition: fill-opacity 0.3s 0.6s, stroke-opacity 0.3s 0.6s; }
+.md-contorno { fill: none; stroke: var(--primario); stroke-width: calc(2.2px / var(--zoom, 1)); stroke-linejoin: round; pointer-events: none; }
+.md-contorno-halo { fill: none; stroke: var(--primario); stroke-opacity: 0.2; stroke-width: calc(7px / var(--zoom, 1)); stroke-linejoin: round; pointer-events: none; }
 .md-nombre { font: 500 8px var(--f); letter-spacing: 0.06em; text-transform: uppercase; text-anchor: middle; fill: var(--apagado); pointer-events: none; animation: mp-aparecer 1.2s ease-out 1.6s both; }
 .md-nombre.fuera { font-size: 9px; text-anchor: start; }
 .md-nombre.activo { font-weight: 600; fill: var(--tinta); paint-order: stroke; stroke: var(--superficie); stroke-width: 3px; stroke-linejoin: round; }
 .md-prov-nombre { font-family: var(--f); font-size: calc(14px / var(--zoom, 1)); font-weight: 500; text-anchor: middle; dominant-baseline: middle; fill: var(--tinta-2); paint-order: stroke; stroke: var(--superficie); stroke-width: calc(3px / var(--zoom, 1)); stroke-linejoin: round; pointer-events: none; }
 .md-prov-nombre.encima { font-weight: 600; fill: var(--tinta); }
 .md-capital { cursor: default; }
-.md-capital circle { fill: var(--primario); stroke: var(--superficie); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.md-capital circle { fill: var(--primario); stroke: var(--superficie); stroke-width: 2px; }
 .md-capital text { font-family: var(--f); font-weight: 600; text-anchor: middle; fill: var(--tinta); paint-order: stroke; stroke: var(--superficie); stroke-width: calc(3px / var(--zoom, 1)); stroke-linejoin: round; pointer-events: none; }
 /* Con los distritos, el trazo simplificado del país no coincide con su costa detallada: se oculta */
 .md-zoom.detalle .md-dep { opacity: 0; pointer-events: none; }
-.md-distrito { fill: color-mix(in srgb, var(--primario) 10%, var(--superficie)); stroke: color-mix(in srgb, var(--primario) 55%, transparent); stroke-width: 0.9px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill 0.15s; }
+.md-distrito { fill: color-mix(in srgb, var(--primario) 10%, var(--superficie)); stroke: color-mix(in srgb, var(--primario) 55%, transparent); stroke-width: calc(0.9px / var(--zoom, 1)); stroke-linejoin: round; cursor: pointer; transition: fill 0.15s; }
 .md-distrito.encima { fill: color-mix(in srgb, var(--primario) 32%, var(--superficie)); }
 .md-distrito-nombre { font-family: var(--f); font-size: calc(13px / var(--zoom, 1)); font-weight: 500; text-anchor: middle; dominant-baseline: middle; fill: var(--tinta-2); paint-order: stroke; stroke: var(--superficie); stroke-width: calc(2.5px / var(--zoom, 1)); stroke-linejoin: round; pointer-events: none; }
 .md-distrito-nombre.encima { font-weight: 600; fill: var(--tinta); }
 .md-rotulo .btn.junto { margin-left: 0; }
-.mapa-lienzo > svg.arrastrable { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
-.mapa-lienzo > svg.arrastrable:active { cursor: grabbing; }
+.md-caja > svg.arrastrable { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.md-caja > svg.arrastrable:active { cursor: grabbing; }
 .md-distrito.callao { fill: color-mix(in srgb, var(--primario) 4%, var(--superficie)); }
 .md-distrito.callao.encima { fill: color-mix(in srgb, var(--primario) 32%, var(--superficie)); }
 .md-controles { position: absolute; z-index: 1; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
@@ -347,7 +346,7 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mapa-lista ul button:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
 .md-lista-cab .btn { width: auto; }
 @media (max-width: 1023px) { .mapa-lista ul { display: flex; flex-wrap: wrap; gap: 4px; } .mapa-lista ul button { width: auto; } }
-@media (prefers-reduced-motion: reduce) { .md-dep { stroke-dashoffset: 0; animation: none; } .md-zoom { transition: none; } .md-capa, .md-capa.sub, .md-capa.sub.saliendo { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .md-dep { stroke-dashoffset: 0; animation: none; } .md-capa.sub, .md-capa.saliendo { animation: none; } }
 .entrada-marca .logo, .entrada-marca .texto, .entrada-marca .pie-entrada { position: relative; z-index: 1; }
 .entrada-marca .logo { order: -1; }
 .entrada-marca .texto { position: relative; max-width: 320px; margin-top: auto; margin-bottom: 28px; }

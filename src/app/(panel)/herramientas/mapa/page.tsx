@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Icono } from "@/componentes/icono";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
 import { usePais } from "@/hooks/use-pais";
@@ -31,11 +31,17 @@ import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
  * primera vez que se abre cada departamento o región. En el detalle el mapa se
  * arrastra y se acerca o aleja con la rueda o con los botones.
  *
- * Fluidez: el acercamiento es una transición CSS del grupo que lo envuelve todo.
- * Mientras dura se ocultan los nombres (cambian de tamaño con el zoom y son lo
- * que más cuesta dibujar) y no se atiende el ratón; las capas pesadas son
- * componentes memorizados, así que arrastrar o girar la rueda solo cambia el
- * transform, una vez por fotograma.
+ * Fluidez: el acercamiento mueve el <svg> entero con una animación del navegador
+ * (Web Animations sobre `transform`), que corre en la tarjeta gráfica: el mapa
+ * se pinta una vez y se escala, sin volver a dibujar sus cientos de trazos en
+ * cada fotograma. El zoom avanza en escala logarítmica (a ritmo parejo, como en
+ * los mapas de la web) y acercándose al punto que se busca. Mientras dura nada
+ * cambia dentro del mapa: se ocultan los nombres y no se atiende el ratón; lo que
+ * aparece o se desvanece (los distritos, la provincia que se abre) lo hace al
+ * llegar. El grosor de los trazos y el tamaño de los nombres (--zoom) se ajustan
+ * al terminar. Arrastrar y girar la rueda también solo mueven el <svg>, una vez
+ * por fotograma; al soltar, se vuelve a pintar nítido. Las capas pesadas son
+ * componentes memorizados: lo que no cambia no se vuelve a calcular.
  */
 
 /** Un distrito o una comuna: lo que se dibuja con sus límites dentro del detalle */
@@ -138,8 +144,19 @@ const AJUSTE_MAX = 10;
 /** El tamaño de los nombres en unidades del mapa sin acercar (como en el CSS) */
 const FUENTE_PROVINCIA = 14;
 const FUENTE_DISTRITO = 13;
-/** Lo que dura el acercamiento (como .md-zoom en el CSS), con un margen */
-const DURA_ZOOM_MS = 650;
+/** Lo que dura el acercamiento; lo que aparece al llegar espera esto en el CSS (0.6s) */
+const ANIM_MS = 600;
+/** Hasta cuándo se considera que el mapa se mueve (la animación y un margen) */
+const DURA_ZOOM_MS = ANIM_MS + 50;
+/** Tras la última vuelta de rueda o el último arrastre, cuándo se vuelve a pintar nítido */
+const QUIETO_MS = 160;
+/** Fotogramas clave del acercamiento (entre ellos el navegador interpola en línea recta) */
+const PASOS_ANIM = 32;
+/** Sale rápido y llega suave */
+const suavizar = (t: number) => 1 - (1 - t) ** 2.6;
+
+/** Una posición de la cámara: cuánto se agranda el mapa y qué punto del mapa queda en el centro de la vista */
+type Camara = { k: number; mx: number; my: number };
 
 type Marco = { ancho: number; alto: number };
 type Ajuste = { k: number; dx: number; dy: number };
@@ -210,12 +227,20 @@ function escalar(a: Ajuste, f: number, p: { x: number; y: number }): Ajuste {
   return { k, dx: p.x - (p.x - a.dx) * r, dy: p.y - (p.y - a.dy) * r };
 }
 
-/** Un punto de la pantalla en unidades de la vista del mapa */
-function aVista(svg: SVGSVGElement, x: number, y: number) {
-  const ctm = svg.getScreenCTM();
-  if (!ctm) return { x: 0, y: 0 };
-  const p = new DOMPoint(x, y).matrixTransform(ctm.inverse());
-  return { x: p.x, y: p.y };
+/**
+ * Los pasos de un acercamiento de `a` a `b`: el zoom en escala logarítmica y el
+ * centro moviéndose de modo que lo visible se estreche (o se ensanche) en línea
+ * recta. Así hay un punto de la pantalla que queda quieto, como al acercarse.
+ */
+function pasosCamara(a: Camara, b: Camara) {
+  const pasos: Camara[] = [];
+  for (let i = 0; i <= PASOS_ANIM; i++) {
+    const e = suavizar(i / PASOS_ANIM);
+    const k = Math.exp(Math.log(a.k) + (Math.log(b.k) - Math.log(a.k)) * e);
+    const w = Math.abs(b.k - a.k) < 1e-6 ? e : (1 / k - 1 / a.k) / (1 / b.k - 1 / a.k);
+    pasos.push({ k, mx: a.mx + (b.mx - a.mx) * w, my: a.my + (b.my - a.my) * w });
+  }
+  return pasos;
 }
 
 /* ── Capas memorizadas: solo se vuelven a dibujar si cambia lo suyo ── */
@@ -276,10 +301,15 @@ const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onE
   );
 });
 
-/** Distritos o comunas; `saliendo`: los de la provincia que se acaba de cerrar, mientras se desvanecen */
-const CapaSubzonas = memo(function CapaSubzonas({ zonas, encima, saliendo, onEncima, arrastre, movido }: { zonas: Subzona[]; encima: string | null; saliendo: boolean; onEncima: (n: string | null) => void; arrastre: RefObject<unknown>; movido: RefObject<boolean> }) {
+/**
+ * Distritos o comunas. `aparece`: aparecen al llegar el zoom, sobre su provincia
+ * (Perú); las comunas de una región están desde el clic, como las provincias de
+ * un departamento. `saliendo`: los de la provincia o región que se acaba de
+ * cerrar, que se desvanecen al terminar de alejarse.
+ */
+const CapaSubzonas = memo(function CapaSubzonas({ zonas, encima, saliendo, aparece, onEncima, arrastre, movido }: { zonas: Subzona[]; encima: string | null; saliendo: boolean; aparece: boolean; onEncima: (n: string | null) => void; arrastre: RefObject<unknown>; movido: RefObject<boolean> }) {
   return (
-    <g className={`md-capa sub${saliendo ? " saliendo" : ""}`}>
+    <g className={`md-capa${aparece ? " sub" : ""}${saliendo ? " saliendo" : ""}`}>
       {zonas.map((z) => (
         <path
           key={z.nombre}
@@ -331,7 +361,8 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   /** Los distritos de la provincia recién cerrada, mientras se desvanecen al alejarse */
   const [restos, setRestos] = useState<{ titulo: string; zonas: Subzona[] } | null>(null);
   const [fallo, setFallo] = useState(false);
-  const [marco, setMarco] = useState<Marco>(mapa.vista);
+  /** El tamaño del lienzo en píxeles (sin el transform del zoom) */
+  const [lienzo, setLienzo] = useState<Marco | null>(null);
   const [ajuste, setAjuste] = useState<Ajuste>(SIN_AJUSTE);
   /** Mientras se arrastra o se gira la rueda el mapa sigue al ratón sin transición */
   const [libre, setLibre] = useState(false);
@@ -339,6 +370,11 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   const [moviendo, setMoviendo] = useState(false);
   const pagina = useAltoDisponible();
   const svgRef = useRef<SVGSVGElement>(null);
+  const cajaRef = useRef<HTMLDivElement>(null);
+  /** La cámara puesta, la animación en curso y el reloj para volver a pintar nítido tras la rueda o el arrastre */
+  const camara = useRef<Camara | null>(null);
+  const animacion = useRef<Animation | null>(null);
+  const relojQuieto = useRef<ReturnType<typeof setTimeout>>(undefined);
   const arrastre = useRef<{ x: number; y: number; dx: number; dy: number; escala: number } | null>(null);
   const movido = useRef(false);
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -346,6 +382,17 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   /** Lo que mueven el arrastre y la rueda, juntado hasta el próximo fotograma */
   const pendiente = useRef<{ dx?: number; dy?: number; f?: number; p?: { x: number; y: number } } | null>(null);
   const fotograma = useRef(0);
+
+  // Lo que se ve del lienzo, en unidades del mapa (el lienzo es más ancho o más alto que el mapa)
+  const marco = useMemo<Marco>(() => {
+    const v = mapa.vista;
+    if (!lienzo) return v;
+    const proporcion = lienzo.ancho / lienzo.alto;
+    return proporcion > v.ancho / v.alto ? { ancho: v.alto * proporcion, alto: v.alto } : { ancho: v.ancho, alto: v.ancho / proporcion };
+  }, [lienzo, mapa.vista]);
+  /** Píxeles por unidad de la vista y dónde cae el origen de la vista en el lienzo */
+  const escala = lienzo ? Math.min(lienzo.ancho / mapa.vista.ancho, lienzo.alto / mapa.vista.alto) : 1;
+  const origen = lienzo ? { x: (lienzo.ancho - mapa.vista.ancho * escala) / 2, y: (lienzo.alto - mapa.vista.alto * escala) / 2 } : { x: 0, y: 0 };
 
   const zonaFija = mapa.zonas.find((z) => z.nombre === fija);
   const depFijo = zonaFija && mapa.provincias ? claveDep(zonaFija.nombre) : null;
@@ -474,25 +521,98 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     if (!d) return;
     setRestos({ titulo: d.titulo, zonas: d.zonas });
     clearTimeout(relojRestos.current);
-    relojRestos.current = setTimeout(() => setRestos(null), 450);
+    relojRestos.current = setTimeout(() => setRestos(null), ANIM_MS + 350);
   }, []);
   useEffect(() => () => clearTimeout(relojRestos.current), []);
 
-  // Lo que se ve del lienzo, en unidades del mapa (el lienzo es más ancho o más alto que el mapa)
+  // El tamaño del lienzo: el de su caja, que no lleva el transform del zoom
   useEffect(() => {
+    const caja = cajaRef.current;
+    if (!caja) return;
+    const observador = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      if (width && height) setLienzo((v) => (v && v.ancho === width && v.alto === height ? v : { ancho: width, alto: height }));
+    });
+    observador.observe(caja);
+    return () => observador.disconnect();
+  }, []);
+
+  /*
+   * La cámara: pone el transform del <svg> y, si viene de un botón o un clic (no
+   * de la rueda ni del arrastre), lo anima desde donde está, aunque haya otra
+   * animación a medias. Es el DOM, no React, quien la lleva: así no se vuelve a
+   * pintar nada mientras dura.
+   */
+  const camK = cerca ? zoom : 1;
+  const camX = cerca ? a.dx + a.k * cerca.x : 0;
+  const camY = cerca ? a.dy + a.k * cerca.y : 0;
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !lienzo) return;
+    const cx = mapa.vista.ancho / 2, cy = mapa.vista.alto / 2;
+    const css = (c: Camara) => `translate(${(cx - c.k * c.mx) * escala}px, ${(cy - c.k * c.my) * escala}px) scale(${c.k})`;
+    const destino: Camara = { k: camK, mx: (cx - camX) / camK, my: (cy - camY) / camK };
+    // Donde está ahora: la cámara puesta o, a mitad de una animación, la que se ve
+    let desde = camara.current;
+    const m = animacion.current?.playState === "running" ? /matrix\(([^)]+)\)/.exec(getComputedStyle(svg).transform) : null;
+    if (desde && m) {
+      const [ka, , , , e, f] = m[1].split(",").map(Number);
+      desde = { k: ka, mx: (cx - e / escala) / ka, my: (cy - f / escala) / ka };
+    }
+    animacion.current?.cancel();
+    svg.style.transformOrigin = `${origen.x}px ${origen.y}px`;
+    svg.style.transform = css(destino);
+    camara.current = destino;
+    const igual = !!desde && Math.abs(desde.k / destino.k - 1) < 1e-4 && Math.hypot(desde.mx - destino.mx, desde.my - destino.my) * destino.k < 0.5;
+    const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!desde || igual || libre || sinMovimiento) {
+      // Sin animación: el grosor de los trazos y los nombres ya van con el zoom nuevo (la rueda, al quedarse quieta)
+      if (!libre) svg.style.setProperty("--zoom", String(destino.k));
+      return;
+    }
+    // Mientras dura, los trazos van con el zoom más cercano: al acercarse se afinan hasta su grosor, al alejarse no engordan
+    svg.style.setProperty("--zoom", String(Math.max(desde.k, destino.k)));
+    const anim = svg.animate(pasosCamara(desde, destino).map((c) => ({ transform: css(c) })), { duration: ANIM_MS, easing: "linear" });
+    anim.onfinish = () => svg.style.setProperty("--zoom", String(destino.k));
+    animacion.current = anim;
+  }, [camK, camX, camY, lienzo, escala, origen.x, origen.y, mapa.vista, libre]);
+
+  /** La rueda o el arrastre mueven el mapa: se escala lo ya pintado y, al quedarse quieto, se vuelve a pintar nítido */
+  const tocar = useCallback(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    const medir = () => {
-      const r = svg.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const proporcion = r.width / r.height;
-      const v = mapa.vista;
-      setMarco(proporcion > v.ancho / v.alto ? { ancho: v.alto * proporcion, alto: v.alto } : { ancho: v.ancho, alto: v.ancho / proporcion });
-    };
-    const observador = new ResizeObserver(medir);
-    observador.observe(svg);
-    return () => observador.disconnect();
-  }, [mapa.vista]);
+    svg.style.willChange = "transform";
+    clearTimeout(relojQuieto.current);
+    relojQuieto.current = setTimeout(() => {
+      svg.style.willChange = "";
+      if (camara.current) svg.style.setProperty("--zoom", String(camara.current.k));
+    }, QUIETO_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(relojQuieto.current), []);
+
+  /*
+   * Un punto de la pantalla en unidades de la vista del mapa (la caja no lleva el
+   * zoom del mapa). El panel puede ir con zoom de CSS: el ratón y el rectángulo
+   * vienen en píxeles con ese zoom y el lienzo sin él, así que se pasa por
+   * `pantalla` (píxeles de pantalla por píxel del lienzo).
+   */
+  const geo = useRef({ escala, origen });
+  useEffect(() => {
+    geo.current = { escala, origen };
+  });
+  const pantalla = useCallback(() => {
+    const caja = cajaRef.current;
+    return caja && caja.clientWidth ? caja.getBoundingClientRect().width / caja.clientWidth : 1;
+  }, []);
+  const aVista = useCallback(
+    (x: number, y: number) => {
+      const r = cajaRef.current?.getBoundingClientRect();
+      const { escala: e, origen: o } = geo.current;
+      const f = pantalla();
+      return r ? { x: ((x - r.left) / f - o.x) / e, y: ((y - r.top) / f - o.y) / e } : { x: 0, y: 0 };
+    },
+    [pantalla],
+  );
 
   /** Aplica lo juntado por el arrastre y la rueda, una vez por fotograma */
   const programar = useCallback(() => {
@@ -518,15 +638,16 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
     if (!svg || !enDetalle) return;
     const alGirar = (e: WheelEvent) => {
       e.preventDefault();
-      const p = aVista(svg, e.clientX, e.clientY);
+      const p = aVista(e.clientX, e.clientY);
       setLibre(true);
+      tocar();
       const prev = pendiente.current ?? {};
       pendiente.current = { ...prev, f: (prev.f ?? 1) * Math.exp(-e.deltaY * 0.0015), p };
       programar();
     };
     svg.addEventListener("wheel", alGirar, { passive: false });
     return () => svg.removeEventListener("wheel", alGirar);
-  }, [enDetalle, programar]);
+  }, [enDetalle, programar, aVista, tocar]);
 
   // Esc sube un nivel: de los distritos a las provincias, y de ahí a todo el país
   useEffect(() => {
@@ -611,7 +732,6 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
   const provMarcada = metaProvincias.find((p) => p.nombre === provEncima);
   // Desde una provincia se vuelve a las provincias del departamento; desde el Callao o una región, a la lista del país
   const volverAProvincias = !!detalle && !!provAbierta;
-  const transformacion = cerca ? `translate(${a.dx}px, ${a.dy}px) scale(${a.k}) translate(${cerca.x}px, ${cerca.y}px) scale(${cerca.zoom})` : undefined;
 
   return (
     <>
@@ -679,6 +799,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             </div>
           )}
 
+          <div className="md-caja" ref={cajaRef}>
           <svg
             ref={svgRef}
             className={detalle ? "arrastrable" : undefined}
@@ -693,8 +814,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             onPointerDown={(e) => {
               movido.current = false;
               if (!detalle || e.button !== 0) return;
-              const ctm = e.currentTarget.getScreenCTM();
-              arrastre.current = { x: e.clientX, y: e.clientY, dx: ajuste.dx, dy: ajuste.dy, escala: ctm ? 1 / ctm.a : 1 };
+              arrastre.current = { x: e.clientX, y: e.clientY, dx: ajuste.dx, dy: ajuste.dy, escala: 1 / (escala * pantalla()) };
               movido.current = false;
             }}
             onPointerMove={(e) => {
@@ -707,6 +827,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
                 e.currentTarget.setPointerCapture(e.pointerId);
                 setLibre(true);
               }
+              tocar();
               pendiente.current = { ...pendiente.current, dx: ini.dx + mx * ini.escala, dy: ini.dy + my * ini.escala };
               programar();
             }}
@@ -714,8 +835,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
             onPointerCancel={() => (arrastre.current = null)}
           >
             <g
-              className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${provFondo ? " con-provincias" : ""}${libre ? " libre" : ""}${moviendo ? " moviendo" : ""}`}
-              style={{ transform: transformacion, ["--zoom" as string]: zoom } as CSSProperties}
+              className={`md-zoom${cerca ? " cerca" : ""}${detalle ? " detalle" : ""}${provFondo ? " con-provincias" : ""}${moviendo ? " moviendo" : ""}`}
             >
               <CapaPais zonas={mapa.zonas} marcada={marcada?.nombre} cerca={!!cerca} ocultas={ocultas} onEncima={setEncima} onElegir={fijar} />
 
@@ -733,7 +853,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
 
               {/* El detalle: distritos o comunas, con sus límites */}
               {(detalle ?? restos) && (
-                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} />
+                <CapaSubzonas key={(detalle ?? restos)?.titulo} zonas={(detalle ?? restos)?.zonas ?? []} encima={detalle ? subEncima : null} saliendo={!detalle} aparece={!!mapa.provincias} onEncima={detalle ? setSubEncima : nada} arrastre={arrastre} movido={movido} />
               )}
               {detalle && <CapaNombres zonas={detalle.zonas} visibles={subVisibles} encima={subEncima} clase="md-distrito-nombre" />}
               {trazosProv && <CapaNombres zonas={trazosProv} visibles={provVisibles} encima={provEncima} clase="md-prov-nombre" />}
@@ -762,6 +882,7 @@ function VistaMapa({ mapa, ordenAlfabetico }: { mapa: Mapa; ordenAlfabetico: boo
               )}
             </g>
           </svg>
+          </div>
         </section>
 
         <aside className="bloque mapa-lista" aria-label={detalle ? `${detalle.unidad === "comunas" ? "Comunas" : "Distritos"} de ${detalle.titulo}` : zonaFija && metaProvincias.length ? `Provincias de ${zonaFija.nombre}` : mapa.lista}>
