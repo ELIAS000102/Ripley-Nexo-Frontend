@@ -73,6 +73,11 @@ export const NOVEDADES: Novedad[] = [
       },
       {
         tipo: "mejora",
+        titulo: "Un mapa por pestaña",
+        texto: "Mapa, Rutas por OPL y OPL por rutas tienen cada uno su mapa: lo que abres o acercas en uno ya no se copia en los otros, y al volver lo encuentras como lo dejaste.",
+      },
+      {
+        tipo: "mejora",
         titulo: "«Actualizar rutas», en OPL por rutas",
         texto: "El botón que vuelve a leer todos los OPL configurados está ahora en «OPL por rutas». Para un solo OPL usa «Volver a leer» junto a su nombre.",
       },

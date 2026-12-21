@@ -427,7 +427,13 @@ function Herramienta({ pais }: { pais: Pais }) {
   const cliente = useQueryClient();
   const { sesion } = useSesion();
   const yo = sesion?.usuario.email ?? null;
-  const [vista, setVista] = useState<Vista>("mapa");
+  const [vista, setVistaSola] = useState<Vista>("mapa");
+  /** Las pestañas con mapa ya abiertas: cada una tiene el suyo y lo conserva al volver */
+  const [abiertas, setAbiertas] = useState<ReadonlySet<Vista>>(() => new Set<Vista>(["mapa"]));
+  const setVista = useCallback((v: Vista) => {
+    setVistaSola(v);
+    setAbiertas((s) => (s.has(v) ? s : new Set([...s, v])));
+  }, []);
   /** «Rutas por OPL»: el OPL y las zonas de la barra (null = todas), y lo que se buscó con «Buscar» */
   const [elegido, setElegido] = useState<Sugerencia | null>(null);
   const [zonasSel, setZonasSel] = useState<string[] | null>(null);
@@ -549,8 +555,9 @@ function Herramienta({ pais }: { pais: Pais }) {
   const ocupado = lanzando || !!a || !!e?.otroReporte || !e;
 
   // Los colores del mapa: los del OPL elegido, o cuántos OPL llegan a cada zona
-  const rutas = useMemo<CapaRutas | undefined>(() => {
-    if (vista !== "opl" && vista !== "distrito") return undefined;
+  // Cada pestaña de rutas tiene su mapa: se arma la capa de las que ya se abrieron
+  const capas = useMemo(() => {
+    const armar = (vista: "opl" | "distrito"): CapaRutas => {
     const vacio = new Map<string, Tinte>();
     const sinFoto = (texto: string): CapaRutas => ({ dep: vacio, prov: vacio, sub: vacio, leyenda: null, panel: { tipo: "vacio", texto } });
     if (estado.isError || lectura.isError) return sinFoto("No se pudieron leer las rutas: mira el aviso de arriba.");
@@ -666,7 +673,9 @@ function Herramienta({ pais }: { pais: Pais }) {
         },
       },
     };
-  }, [vista, e, a, estado.isError, lectura.isError, lectura.isLoading, foto, u, consulta, lanzando, ocupado, lanzar, pais, encuadrado]);
+    };
+    return { opl: abiertas.has("opl") ? armar("opl") : undefined, distrito: abiertas.has("distrito") ? armar("distrito") : undefined };
+  }, [abiertas, e, a, estado.isError, lectura.isError, lectura.isLoading, foto, u, consulta, lanzando, ocupado, lanzar, setVista, pais, encuadrado]);
   // Mientras se leen las rutas del OPL de la barra
   const leyendoBarra = !!oplBarra && (a?.parametros?.opl === oplBarra || (lanzando && consulta?.code === oplBarra));
 
@@ -751,12 +760,16 @@ function Herramienta({ pais }: { pais: Pais }) {
           )}
         </>
       )}
-      {vista === "config" ? <ConfiguracionMapaRutasVista pais={pais} ocupado={!!a} /> : <VistaMapa mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={rutas} />}
+      {vista === "config" && <ConfiguracionMapaRutasVista pais={pais} ocupado={!!a} />}
+      {/* Un mapa por pestaña, independientes: lo que se abre o se acerca en uno no mueve los otros. Los ya abiertos quedan montados (ocultos) para volver como estaban */}
+      {(["mapa", "opl", "distrito"] as const).map(
+        (v) => abiertas.has(v) && <VistaMapa key={v} mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={v === "mapa" ? undefined : capas[v]} activa={vista === v} />,
+      )}
     </>
   );
 }
 
-function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabetico: boolean; rutas?: CapaRutas }) {
+function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; ordenAlfabetico: boolean; rutas?: CapaRutas; activa: boolean }) {
   const [encima, setEncima] = useState<string | null>(null);
   const [fija, setFija] = useState<string | null>(null);
   const [provEncima, setProvEncima] = useState<string | null>(null);
@@ -1062,9 +1075,14 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
     return () => svg.removeEventListener("wheel", alGirar);
   }, [enDetalle, programar, aVista, tocar]);
 
-  // Esc sube un nivel: de los distritos a las provincias, y de ahí a todo el país
+  // Al volver a su pestaña, el alto disponible se mide otra vez (oculto no se puede medir)
   useEffect(() => {
-    if (!fija) return;
+    if (activa) dispatchEvent(new Event("resize"));
+  }, [activa]);
+
+  // Esc sube un nivel: de los distritos a las provincias, y de ahí a todo el país (solo el mapa que se ve)
+  useEffect(() => {
+    if (!fija || !activa) return;
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // En las rutas, primero se suelta el distrito elegido
@@ -1084,7 +1102,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
     };
     document.addEventListener("keydown", alTeclear);
     return () => document.removeEventListener("keydown", alTeclear);
-  }, [fija, provAbierta, animar, dejarRestos, subElegida]);
+  }, [fija, provAbierta, animar, dejarRestos, subElegida, activa]);
 
   const reencuadrar = useCallback(() => {
     setAjuste(SIN_AJUSTE);
@@ -1251,7 +1269,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas }: { mapa: Mapa; ordenAlfabeti
   const nombreLista = detalle ? `${detalle.unidad === "comunas" ? "Comunas" : "Distritos"} de ${detalle.titulo}` : zonaFija && metaProvincias.length ? `Provincias de ${zonaFija.nombre}` : mapa.lista;
   return (
     <>
-      <div className={`mapa-pagina${rutas ? " con-rutas" : ""}`} ref={pagina}>
+      <div className={`mapa-pagina${rutas ? " con-rutas" : ""}`} ref={pagina} style={activa ? undefined : { display: "none" }}>
         <section className="bloque mapa-lienzo">
           <div className="md-rotulo" aria-live="polite">
             {detalle ? (
