@@ -564,35 +564,67 @@ function Agendas({ res }: { res: ResAgendas }) {
   );
 }
 
+/** Una entrega por operador, destino y servicio, como la aplana el backend para los atajos (no es la matriz de /simulacion) */
+interface EntregaSimulada {
+  opl: string;
+  destino: string;
+  servicio: string;
+  /** «24/12/2026» o «24/12/2026 10:00» */
+  entrega: string | null;
+  dias?: number;
+  calculo?: string;
+  error?: string;
+}
 interface ResSimulacion {
-  resultados: { typeOfService: string; opciones: { fechaEntrega: string | null; courier?: string; diasTotales?: number }[] }[];
-  mensaje?: string;
+  resultados: EntregaSimulada[];
+  aviso?: string;
 }
 const esSimulacion = (r: unknown): r is ResSimulacion => !!r && typeof r === "object" && Array.isArray((r as ResSimulacion).resultados);
 
-/** De una simulación, la primera entrega de cada servicio */
+const entregaCorta = (entrega: string) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(entrega);
+  return m ? corta(`${m[3]}-${m[2]}-${m[1]}`) : entrega;
+};
+
+/** De una simulación, la primera entrega de cada servicio, agrupada por operador y destino */
 function Entregas({ res }: { res: ResSimulacion }) {
-  const filas = res.resultados.map((x) => {
-    const fechas = x.opciones.map((o) => o.fechaEntrega).filter(Boolean).sort() as string[];
-    return { servicio: x.typeOfService, primera: fechas[0] ?? null, cuantas: fechas.length, dias: x.opciones.find((o) => o.fechaEntrega === fechas[0])?.diasTotales };
-  });
-  if (!filas.length) return <p className="at-res-texto tenue">{res.mensaje || "Sin opciones de entrega."}</p>;
+  if (!res.resultados.length) return <p className="at-res-texto tenue">{res.aviso || "Sin opciones de entrega."}</p>;
+  const grupos = new Map<string, EntregaSimulada[]>();
+  for (const r of res.resultados) {
+    const clave = [r.opl, r.destino].filter(Boolean).join(" → ");
+    grupos.set(clave, [...(grupos.get(clave) ?? []), r]);
+  }
   return (
-    <div className="at-entregas">
-      {filas.map((f) => (
-        <span key={f.servicio} className={`at-entrega${f.primera ? "" : " sin"}`}>
-          <span className="sim-srv">{f.servicio}</span>
-          {f.primera ? (
-            <>
-              <b>{corta(f.primera)}</b>
-              {f.dias !== undefined && <small>{f.dias} {f.dias === 1 ? "día" : "días"}</small>}
-              {f.cuantas > 1 && <small>· {f.cuantas} fechas</small>}
-            </>
-          ) : (
-            <small>sin fecha</small>
-          )}
-        </span>
+    <>
+      {[...grupos].map(([clave, filas]) => (
+        <div key={clave}>
+          <p className="at-res-texto">{clave}</p>
+          <div className="at-entregas">
+            {filas
+              .filter((f) => !f.error)
+              .map((f, k) => (
+                <span key={k} className={`at-entrega${f.entrega ? "" : " sin"}`} title={f.calculo}>
+                  <span className="sim-srv">{f.servicio}</span>
+                  {f.entrega ? (
+                    <>
+                      <b>{entregaCorta(f.entrega)}</b>
+                      {f.dias !== undefined && <small>{f.dias} {f.dias === 1 ? "día" : "días"}</small>}
+                    </>
+                  ) : (
+                    <small>sin fecha</small>
+                  )}
+                </span>
+              ))}
+          </div>
+          {filas
+            .filter((f) => f.error)
+            .map((f, k) => (
+              <p key={k} className="at-res-error">
+                {f.error}
+              </p>
+            ))}
+        </div>
       ))}
-    </div>
+    </>
   );
 }
