@@ -68,7 +68,6 @@
   .silvana-titulo { flex: 1 1 100%; }
   .silvana-titulo p { display: none; }
   .silvana-titulo .marca { transform-origin: left center; }
-  .silvana-interruptor { height: 40px; padding: 0 10px; }
   .silvana-modo { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 10px 0 4px; }
   .silvana-modo-icono { width: 28px; height: 28px; }
   .silvana-modo-texto small { display: none; }

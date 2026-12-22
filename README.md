@@ -74,7 +74,7 @@ Todo pasa por `src/lib/api/cliente.ts`:
 - Los errores de NestJS (`message` como texto o como lista) llegan como `ApiError` con un texto
   legible.
 - Incluye `descargar()`, para los Excel (el nombre sale de `Content-Disposition`), y
-  `leerFlujo()`, para los flujos NDJSON de la v3 de Silvana.
+  `leerFlujo()`, para los flujos NDJSON de Nora.
 
 Las rutas tipadas están en `src/lib/api/rutas.ts`, y las conversiones de fecha que pide cada
 ruta, en `src/lib/fechas.ts`.

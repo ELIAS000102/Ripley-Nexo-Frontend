@@ -1538,7 +1538,6 @@ export interface ModoAgente {
 }
 
 export const agente = {
-  configuracion: () => api.get<{ webhookUrl: string | null; v3: { ruta: string } | null }>("/agente/configuracion"),
   modo: () => api.get<ModoAgente>("/agente/modo"),
   cambiarModo: (modo: ModoAgente["modo"]) => api.put<ModoAgente>("/agente/modo", { modo }),
   interrumpir: (peticion: string) => api.post<unknown>("/agente/interrumpir", { peticion }),

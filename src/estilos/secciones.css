@@ -65,8 +65,6 @@
 .silvana-marca, .silvana-marca-logo, .silvana-vacio-logo { position: relative; display: inline-flex; flex: none; color: var(--tinta); }
 .silvana-marca-logo .sv-lapiz { right: auto; left: calc(33% - 13px); bottom: -5px; }
 .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.silvana-interruptor { display: inline-flex; align-items: center; gap: 10px; height: 44px; white-space: nowrap; padding: 0 12px; border-radius: var(--r-1); border: 1px solid var(--linea); background: var(--superficie); font-size: 13px; color: var(--apagado); cursor: pointer; }
-.silvana-interruptor b { font-weight: 600; color: var(--tinta); }
 
 .silvana-zona { display: grid; grid-template-columns: 288px minmax(0, 1fr); flex: 1 1 auto; min-height: 0; overflow: hidden; transition: grid-template-columns 0.25s ease; }
 .silvana.plegada .silvana-zona { grid-template-columns: 0 minmax(0, 1fr); }

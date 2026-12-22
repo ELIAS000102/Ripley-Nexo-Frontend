@@ -1,16 +1,13 @@
 /*
- * Hablar con Nora. La v2 vive en n8n: se llama a su webhook con el token de
- * quien pregunta (así cada consulta va a su nombre) y, si avisa en qué paso va,
- * se le dice que siga. La v3 vive en el backend y contesta con un flujo de
- * eventos (NDJSON). Las dos devuelven lo mismo: { texto, datos, meta, motivo,
- * pendiente } y lanzan un error con su `motivo` si no se pudo.
+ * Hablar con Nora. Vive en el backend y contesta con un flujo de eventos
+ * (NDJSON): el turno, cada etapa, cada paso y al final la respuesta o una
+ * pregunta. Aquí se convierte en { texto, datos, meta, motivo, pendiente }, o
+ * en un error con su `motivo` si no se pudo.
  */
 
 import { leerFlujo } from "./api/cliente";
-import { leerSesion } from "./api/sesion";
 
 export const ESPERA_MS = 150_000;
-const PAUSAS = [250, 500, 1000, 1500, 2500, 4000];
 const MARCA = /\s*<!--silvana:([\s\S]*?)-->\s*$/;
 const MAXIMO_MENSAJE = 20000;
 
@@ -41,13 +38,10 @@ export interface MetaAgente {
   responde_a?: string | null;
 }
 
+/** Una pregunta de Nora que espera respuesta: el turno se queda ahí hasta que se conteste */
 export interface Pendiente {
-  tipo: "pregunta" | "eleccion" | "confirmar";
-  /** v2: la ejecución que espera la respuesta; v3: el turno */
-  reanudar: string | null;
-  turnoV3?: string | null;
+  turno: string;
   dudas: { id: string; pregunta?: string; opciones?: { id: string; texto: string }[] }[];
-  confirmacion: { opciones?: { id: string; texto: string }[] } | null;
   peticion: string;
   recordar?: boolean;
 }
@@ -57,7 +51,6 @@ export interface Respuesta {
   datos: Record<string, unknown> | null;
   meta: MetaAgente | null;
   motivo: Motivo;
-  seguro: boolean;
   pendiente: Pendiente | null;
 }
 
@@ -115,23 +108,7 @@ export function pareceCambio(texto: string) {
   return /\b(cambia|cambiar|cambiale|modifica|modificar|edita|editar|actualiza|actualizar|sube|subir|subele|baja|bajar|bajale|aumenta|aumentar|reduce|reducir|asigna|asignar|asignale|reasigna|reasignar|pon|ponle|poner|cierra|cerrar|abre|abrir|desactiva|desactivar|apaga|apagar|enciende|encender|habilita|habilitar|deshabilita|deshabilitar|quita|quitar|agrega|agregar|anade|anadir)\b/.test(t);
 }
 
-function metaV2(data: Record<string, any>, pasosVistos: PasoMeta[] | null): MetaAgente | null {
-  const c = data?.contexto ?? {};
-  const pasos = data?.ejecucion?.pasos?.length ? data.ejecucion.pasos : (pasosVistos ?? []);
-  if (!c.pais && !pasos.length) return null;
-  return {
-    pais: c.pais ?? null,
-    intencion: c.intencion ?? null,
-    plan: data.planificador ?? null,
-    modelo: data.modelo_plan?.nombre ?? null,
-    avisos: (data.avisos ?? []).filter((a: unknown) => typeof a === "string" && a.trim()),
-    mensaje_id: data.mensaje_id ?? null,
-    frase: String(data.respuesta_corta ?? data.charla?.texto ?? "").replace(/\s+/g, " ").trim().slice(0, 140) || null,
-    ms: data.ejecucion?.ms ?? null,
-    pasos: pasos.map((p: any) => ({ n: p.n, descripcion: p.descripcion, estado: p.estado, resumen: p.resumen ?? null, ms: p.ms ?? null, error: p.error ?? null })),
-  };
-}
-function metaV3(d: Record<string, any>): MetaAgente {
+function metaDe(d: Record<string, any>): MetaAgente {
   const modelo = [...(d.detalles?.modelos ?? [])].reverse().find((m: any) => m.ok);
   return {
     pais: d.pais ?? null,
@@ -146,7 +123,7 @@ function metaV3(d: Record<string, any>): MetaAgente {
   };
 }
 
-/** Lo que se ve mientras Nora trabaja: la frase, la etapa (v3) y los pasos del plan con su estado */
+/** Lo que se ve mientras Nora trabaja: la frase, la etapa y los pasos del plan con su estado */
 export interface PasoProgreso {
   n: number;
   descripcion: string;
@@ -159,13 +136,12 @@ export interface Progreso {
   pasos?: PasoProgreso[];
 }
 
-/** Una respuesta que cambió algo de verdad (no una vista previa): la v3 lo marca en sus resultados; la v2 lo dice en el texto */
-export function esCambioAplicado(datos: Record<string, any> | null | undefined, texto: string) {
-  if (Array.isArray(datos?.resultados) && datos.resultados.some((r: any) => r?.aplicado)) return true;
-  return /(apliqu[eé] (el|los) cambios?|cambios? aplicados?|ya qued[oó] aplicado)/i.test(texto);
+/** Una respuesta que cambió algo de verdad (no una vista previa): lo marcan sus resultados */
+export function esCambioAplicado(datos: Record<string, any> | null | undefined) {
+  return Array.isArray(datos?.resultados) && datos.resultados.some((r: any) => r?.aplicado);
 }
 
-/** Los pasos de un progreso, con su descripción (la v3 da «que» en los ya hechos) */
+/** Los pasos de un progreso, con su descripción (el backend da «que» en los ya hechos) */
 function pasosDe(p: { pasos?: (PasoProgreso & { que?: string })[] } | null | undefined): PasoProgreso[] | undefined {
   return p?.pasos?.map((x) => ({ ...x, descripcion: x.descripcion ?? x.que ?? "" }));
 }
@@ -178,129 +154,17 @@ export function textoProgreso(p: { pasos?: PasoProgreso[] } | null) {
   return `Paso ${toca.n} de ${pasos.length} · ${toca.descripcion}${toca.espera ? ` (esperando ${toca.espera.segundos} s por el límite de peticiones)` : ""}…`;
 }
 
-const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-/** Una dirección de «reanudar» que n8n da con localhost se pasa al servidor del webhook */
-function direccion(reanudar: string, webhook: string) {
-  try {
-    const u = new URL(reanudar);
-    const w = new URL(webhook);
-    return ["localhost", "127.0.0.1", "0.0.0.0"].includes(u.hostname) && u.hostname !== w.hostname ? `${w.origin}${u.pathname}${u.search}` : u.toString();
-  } catch {
-    return reanudar;
-  }
-}
-const formulario = (datos: Record<string, unknown>) => ({
-  headers: { "Content-Type": "application/x-www-form-urlencoded" },
-  body: new URLSearchParams({ datos: JSON.stringify({ token: leerSesion()?.accessToken, ...datos }) }).toString(),
-});
-
-async function post(url: string, opciones: RequestInit, vuelo: Vuelo, seguir = false) {
-  for (let intento = 0; ; intento++) {
-    const res = await fetch(url, { signal: vuelo.corte.signal, method: "POST", ...opciones });
-    if (seguir && [404, 409].includes(res.status) && intento < PAUSAS.length) {
-      await esperar(PAUSAS[intento]);
-      continue;
-    }
-    return { res, data: (await res.json().catch(() => ({}))) as Record<string, any> };
-  }
-}
-
 export interface OpcionesLlamada {
-  webhook: string;
   chatId: string;
   texto: string;
   vuelo: Vuelo;
-  modo: "consultor" | "editor";
-  /** La respuesta a una pregunta pendiente (v2: va a su ejecución; v3: a su turno) */
+  /** La respuesta a una pregunta pendiente: va a su turno */
   aPregunta?: (Pendiente & { datos: Record<string, unknown> }) | null;
   responde?: { id: string; frase: string } | null;
   onProgreso?: (p: Progreso) => void;
 }
 
-/** v2: el webhook de n8n */
-export async function llamarV2(o: OpcionesLlamada): Promise<Respuesta> {
-  const s = leerSesion();
-  let reloj = setTimeout(() => o.vuelo.corte.abort(), ESPERA_MS);
-  const otraEspera = () => {
-    clearTimeout(reloj);
-    reloj = setTimeout(() => o.vuelo.corte.abort(), ESPERA_MS);
-  };
-  let pasosVistos: PasoMeta[] | null = null;
-  try {
-    let { res, data } = o.aPregunta?.reanudar
-      ? await post(o.aPregunta.reanudar, formulario(o.aPregunta.datos), o.vuelo, true)
-      : await post(
-          o.webhook,
-          {
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              pregunta: o.texto,
-              token: s?.accessToken,
-              // El chat es el sessionId: la memoria de n8n y el historial guardado hablan de la misma conversación
-              sessionId: o.chatId,
-              peticionId: o.vuelo.peticion,
-              usuario_email: s?.usuario.email,
-              usuario_nombre: [s?.usuario.nombre, s?.usuario.apellido].filter(Boolean).join(" ").trim(),
-              // Una pista para el flujo, no un permiso: quien decide si se puede escribir es el backend
-              modo: o.modo,
-              ...(o.responde?.id ? { responde_a: String(o.responde.id) } : {}),
-            }),
-          },
-          o.vuelo,
-        );
-    let siguiendo = Boolean(o.aPregunta);
-    while (res.ok && data?.tipo === "progreso" && data.reanudar) {
-      pasosVistos = (data.ejecucion?.pasos ?? data.pasos ?? pasosVistos) as PasoMeta[] | null;
-      o.onProgreso?.({ texto: textoProgreso(data.ejecucion ?? data), pasos: pasosDe(data.ejecucion ?? data) });
-      otraEspera();
-      siguiendo = true;
-      ({ res, data } = await post(direccion(data.reanudar, o.webhook), formulario({ seguir: true }), o.vuelo, true));
-    }
-    if (!res.ok) {
-      throw new ErrorAgente(
-        data.message ||
-          (siguiendo && [404, 409].includes(res.status)
-            ? "La pregunta o la consulta caducó (Nora espera 10 minutos): vuelve a escribir tu mensaje."
-            : res.status === 404
-              ? "El webhook no responde. Comprueba que el flujo esté activo en n8n."
-              : `El webhook respondió ${res.status}`),
-        res.status >= 502 && res.status <= 504 ? "red" : "fallo",
-      );
-    }
-    const contestacion = String(data.respuesta ?? data.output ?? "").trim();
-    if (!contestacion) return { texto: "El agente no devolvió ninguna respuesta. Vuelve a intentarlo; si se repite, pide menos datos de una vez.", datos: null, meta: null, motivo: "vacia", seguro: data.seguro !== false, pendiente: null };
-    const esV3 = data?.v === 3;
-    const { respuesta: _md, reanudar: _r, ...datosV3 } = esV3 ? data : ({} as Record<string, unknown>);
-    return {
-      texto: esV3 ? String(data.frase || contestacion) : contestacion,
-      datos: esV3 ? datosV3 : null,
-      meta: esV3 ? metaV3(data) : metaV2(data, pasosVistos),
-      motivo: esV3 ? (data.motivo ?? null) : "motivo" in data ? data.motivo : motivoPorTexto(contestacion),
-      seguro: data.seguro !== false,
-      pendiente:
-        data.reanudar && ["pregunta", "eleccion", "confirmar"].includes(data.tipo)
-          ? { reanudar: direccion(data.reanudar, o.webhook), tipo: data.tipo, dudas: data.dudas ?? [], confirmacion: data.confirmacion ?? null, peticion: o.vuelo.peticion }
-          : null,
-    };
-  } catch (e) {
-    if (e instanceof ErrorAgente) throw e;
-    const err = e as Error;
-    throw new ErrorAgente(
-      o.vuelo.detenida
-        ? "Detuviste la respuesta."
-        : err.name === "AbortError"
-          ? "El agente tardó más de dos minutos y medio y dejé de esperar. Vuelve a intentarlo; si se repite, pide menos datos de una vez."
-          : /failed to fetch|load failed|networkerror/i.test(err.message)
-            ? "No se pudo hablar con el agente: el webhook no contestó. Comprueba que el flujo de Nora esté activo en n8n."
-            : `No se pudo hablar con el agente: ${err.message}`,
-      o.vuelo.detenida ? "detenida" : err.name === "AbortError" ? "espera" : "red",
-    );
-  } finally {
-    clearTimeout(reloj);
-  }
-}
-
-const ETAPA_V3: Record<string, string> = {
+const ETAPAS: Record<string, string> = {
   clasificar: "Entendiendo el mensaje",
   armar: "Armando el plan",
   calcular: "Preparando el cálculo",
@@ -309,8 +173,8 @@ const ETAPA_V3: Record<string, string> = {
   aplicar: "Aplicando los cambios",
 };
 
-/** v3: el backend, con un flujo de eventos que se pinta en vivo */
-export async function llamarV3(o: OpcionesLlamada): Promise<Respuesta> {
+/** Manda un mensaje (o la respuesta a una pregunta) y va contando el progreso según llega */
+export async function llamarAgente(o: OpcionesLlamada): Promise<Respuesta> {
   let reloj = setTimeout(() => o.vuelo.corte.abort(), ESPERA_MS);
   const otraEspera = () => {
     clearTimeout(reloj);
@@ -318,10 +182,9 @@ export async function llamarV3(o: OpcionesLlamada): Promise<Respuesta> {
   };
   let empezado = false;
   try {
-    const contestando = Boolean(o.aPregunta?.turnoV3);
-    const ruta = contestando ? `/agente/v3/turnos/${o.aPregunta!.turnoV3}/contestar` : "/agente/v3/mensajes";
-    const cuerpo = contestando
-      ? { ...o.aPregunta!.datos, peticion_id: o.vuelo.peticion }
+    const ruta = o.aPregunta ? `/agente/v3/turnos/${o.aPregunta.turno}/contestar` : "/agente/v3/mensajes";
+    const cuerpo = o.aPregunta
+      ? { ...o.aPregunta.datos, peticion_id: o.vuelo.peticion }
       : { mensaje: o.texto, chat_id: o.chatId, peticion_id: o.vuelo.peticion, ...(o.responde?.id ? { responde_a: String(o.responde.id) } : {}) };
     let turno: string | null = null;
     let fin: Record<string, any> | null = null;
@@ -329,7 +192,7 @@ export async function llamarV3(o: OpcionesLlamada): Promise<Respuesta> {
       empezado = true;
       otraEspera();
       if (e.tipo === "turno") turno = e.turno_id;
-      else if (e.tipo === "etapa") o.onProgreso?.({ texto: `${ETAPA_V3[e.etapa] ?? "Pensando"}…`, etapa: e.etapa });
+      else if (e.tipo === "etapa") o.onProgreso?.({ texto: `${ETAPAS[e.etapa] ?? "Pensando"}…`, etapa: e.etapa });
       else if (e.tipo === "progreso") o.onProgreso?.({ texto: textoProgreso(e.progreso), pasos: pasosDe(e.progreso) });
       else if (e.tipo === "pregunta" || e.tipo === "respuesta") fin = e;
       else if (e.tipo === "error") throw new ErrorAgente(e.mensaje || "El agente no pudo seguir", "fallo");
@@ -339,10 +202,9 @@ export async function llamarV3(o: OpcionesLlamada): Promise<Respuesta> {
     return {
       texto: String(data.frase || data.markdown || ""),
       datos: data,
-      meta: metaV3(data),
+      meta: metaDe(data),
       motivo: data.motivo ?? null,
-      seguro: true,
-      pendiente: fin.tipo === "pregunta" && turno ? { turnoV3: turno, reanudar: null, tipo: "pregunta", dudas: data.dudas ?? [], confirmacion: null, peticion: o.vuelo.peticion, recordar: Boolean(data.recordar) } : null,
+      pendiente: fin.tipo === "pregunta" && turno ? { turno, dudas: data.dudas ?? [], peticion: o.vuelo.peticion, recordar: Boolean(data.recordar) } : null,
     };
   } catch (e) {
     if (e instanceof ErrorAgente) throw e;

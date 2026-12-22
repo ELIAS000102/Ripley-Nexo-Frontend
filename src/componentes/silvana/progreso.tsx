@@ -8,13 +8,11 @@ import { MarcaNora } from "./marca";
 /** Lo que espera un chat: lo último que contó Nora y desde cuándo */
 export interface Espera extends Progreso {
   desde: number;
-  /** Se confirmó un cambio: lo que sigue es aplicarlo */
-  cambio?: boolean;
   /** Va por un reintento silencioso (el modelo no contestó bien) */
   reintento?: number;
 }
 
-/** Las etapas de la v3, en orden, con lo que se dice mientras se está en cada una */
+/** Las etapas de un turno, en orden, con lo que se dice mientras se está en cada una */
 const ETAPAS = [
   { id: "clasificar", titulo: "Entendiendo tu mensaje" },
   { id: "armar", titulo: "Armando el plan" },

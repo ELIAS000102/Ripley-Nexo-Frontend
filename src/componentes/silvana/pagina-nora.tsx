@@ -10,17 +10,16 @@ import { ProgresoNora, type Espera } from "@/componentes/silvana/progreso";
 import { MarcaNora, type EstadoLapiz } from "@/componentes/silvana/marca";
 import { useSesion } from "@/hooks/use-sesion";
 import { agente, chats as apiChats, type Chat, type MensajeChat, type ModoAgente } from "@/lib/api/rutas";
-import { conMeta, ErrorAgente, esCambioAplicado, llamarV2, llamarV3, motivoPorTexto, nuevaPeticion, pareceCambio, separarMeta, type Pendiente, type Progreso, type Respuesta, type Vuelo } from "@/lib/silvana";
+import { conMeta, ErrorAgente, esCambioAplicado, llamarAgente, motivoPorTexto, nuevaPeticion, pareceCambio, separarMeta, type Pendiente, type Progreso, type Respuesta, type Vuelo } from "@/lib/silvana";
 
 /*
  * El chat con Nora. Lo pinta el layout del panel (no la ruta /nora) para que
- * siga vivo, oculto, mientras se usan otros apartados. Cada conversación se guarda en el backend (y su id es la
- * sesión de la memoria de n8n). El modo editor es un permiso que concede el
+ * siga vivo, oculto, mientras se usan otros apartados. Cada conversación se guarda en el backend.
+ * El modo editor es un permiso que concede el
  * backend y se apaga solo a la media hora; aquí solo se pinta lo que dice.
  * Se puede preguntar en un chat mientras otro espera su respuesta.
  */
 
-const CLAVE_V3 = "ripley-track:usar-v3";
 const CELULAR = "(max-width: 760px)";
 /** El permiso de editor dura media hora (lo decide el backend) */
 const MINUTOS_EDITOR = 30;
@@ -78,17 +77,8 @@ export function PaginaNora() {
   const { sesion } = useSesion();
   const nombreUsuario = sesion?.usuario.nombre || sesion?.usuario.email.split("@")[0] || "Tú";
 
-  const [config, setConfig] = useState<{ webhook: string; v3: boolean } | null>(null);
-  const [errorConfig, setErrorConfig] = useState<string | null>(null);
   const [modo, setModo] = useState<ModoAgente>({ modo: "consultor" });
   const [cambiandoModo, setCambiandoModo] = useState(false);
-  const [usarV3, setUsarV3] = useState(() => {
-    try {
-      return localStorage.getItem(CLAVE_V3) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [lista, setLista] = useState<Chat[] | null>(null);
   const [activo, setActivo] = useState<string | null>(null);
   const [mensajes, setMensajes] = useState<Record<string, MensajeUI[] | undefined>>({});
@@ -108,13 +98,12 @@ export function PaginaNora() {
   const caja = useRef<HTMLTextAreaElement>(null);
   activoRef.current = activo;
 
-  const conV3 = !!config?.v3 && usarV3;
   const chatActivo = lista?.find((c) => c.id === activo) ?? null;
   const msgs = (activo && mensajes[activo]) || [];
   const espera = activo ? esperando[activo] : undefined;
 
   /*
-   * ── Cargar: configuración, modo y chats ──
+   * ── Cargar: modo y chats ──
    * Una sola vez: al ocultarse y volver a mostrarse, los efectos se repiten, y
    * recargar aquí cambiaría el chat abierto y borraría lo que se estaba viendo.
    */
@@ -122,13 +111,6 @@ export function PaginaNora() {
   useEffect(() => {
     if (cargado.current) return;
     cargado.current = true;
-    agente
-      .configuracion()
-      .then((c) => {
-        setConfig({ webhook: c.webhookUrl ?? "", v3: !!c.v3 });
-        if (!c.webhookUrl && !c.v3) setErrorConfig("El agente no está configurado en el backend. Avisa a quien lo administre.");
-      })
-      .catch((e: Error) => setErrorConfig(`No se pudo leer la configuración del agente: ${e.message}`));
     agente.modo().then(setModo).catch(() => setModo({ modo: "consultor" }));
     apiChats
       .listar()
@@ -267,21 +249,19 @@ export function PaginaNora() {
 
   /** Pregunta y espera, con reintentos silenciosos si el modelo no contestó bien. Pinta el resultado */
   async function conversar(chatId: string, t: string, anterior: { clave: string; mensajeId: string | null } | null, aPregunta: (Pendiente & { datos: Record<string, unknown> }) | null, responde: { id: string; frase: string } | null) {
-    const confirma = aPregunta?.tipo === "confirmar" && !/no|cancel/i.test(String(aPregunta.datos.confirmar ?? ""));
-    setEsperando((e) => ({ ...e, [chatId]: { texto: confirma ? "Aplicando el cambio…" : aPregunta ? "Retomando con tu respuesta…" : "Leyendo tu mensaje…", desde: Date.now(), cambio: confirma } }));
+    setEsperando((e) => ({ ...e, [chatId]: { texto: aPregunta ? "Retomando con tu respuesta…" : "Leyendo tu mensaje…", desde: Date.now() } }));
     setPendientes((p) => ({ ...p, [chatId]: undefined }));
     const inicio = Date.now();
     let resultado: Respuesta | null = null;
     let fallo: ErrorAgente | null = null;
     let vuelo!: Vuelo;
-    const v3 = conV3 && (!aPregunta || !!aPregunta.turnoV3);
 
     for (let intento = 0; ; intento++) {
       vuelo = { corte: new AbortController(), peticion: aPregunta?.peticion ?? nuevaPeticion(), detenida: false };
       vuelos.current.set(chatId, vuelo);
       try {
-        const op = { webhook: config?.webhook ?? "", chatId, texto: t, vuelo, modo: modo.modo, aPregunta, responde, onProgreso: (x: Progreso) => setEsperando((e) => ({ ...e, [chatId]: { ...(e[chatId] ?? { desde: inicio }), ...x } })) };
-        resultado = v3 ? await llamarV3(op) : await llamarV2(op);
+        const op = { chatId, texto: t, vuelo, aPregunta, responde, onProgreso: (x: Progreso) => setEsperando((e) => ({ ...e, [chatId]: { ...(e[chatId] ?? { desde: inicio }), ...x } })) };
+        resultado = await llamarAgente(op);
         fallo = null;
       } catch (e) {
         resultado = null;
@@ -289,7 +269,8 @@ export function PaginaNora() {
       }
       if (vuelo.detenida) break;
       const motivo = resultado ? resultado.motivo : fallo!.motivo;
-      const seguro = resultado ? resultado.seguro : !(modo.modo === "editor" && pareceCambio(t));
+      // Con el modo editor, un cambio que no se sabe si llegó no se repite solo
+      const seguro = !!resultado || !(modo.modo === "editor" && pareceCambio(t));
       if (motivo && MOTIVOS_SILENCIOSOS.has(motivo) && seguro && !aPregunta && intento < 3) {
         setEsperando((e) => ({ ...e, [chatId]: { desde: e[chatId]?.desde ?? inicio, texto: FRASES_REINTENTO[intento], reintento: intento + 1 } }));
         await new Promise((ok) => setTimeout(ok, 1200 * (intento + 1)));
@@ -308,7 +289,7 @@ export function PaginaNora() {
     }
     if (resultado) {
       const meta = resultado.meta ? { ...resultado.meta, tarda: Date.now() - inicio } : null;
-      if (esCambioAplicado(resultado.datos, resultado.texto)) {
+      if (esCambioAplicado(resultado.datos)) {
         setCambioHecho(true);
         setTimeout(() => setCambioHecho(false), 3200);
       }
@@ -339,7 +320,6 @@ export function PaginaNora() {
     const t = texto.trim();
     if (!t) return;
     if (activo && esperando[activo]) return notificar("Nora está respondiendo", "Espera a que termine o pulsa «Detener».", "primario");
-    if (!config?.webhook && !conV3) return notificar("El agente no está configurado", "Falta la dirección del webhook en el backend.", "mal");
     const chatId = activo ?? (await nuevo());
     if (!chatId) return;
     const responde = respondiendo[chatId] ?? null;
@@ -403,9 +383,9 @@ export function PaginaNora() {
   const sugerirEditor = modo.modo !== "editor" && pareceCambio(texto);
   const resp = activo ? respondiendo[activo] : undefined;
   const editor = modo.modo === "editor";
-  const aplicando = Object.values(esperando).some((e) => e?.cambio || e?.etapa === "aplicar");
+  const aplicando = Object.values(esperando).some((e) => e?.etapa === "aplicar");
   const lapiz: EstadoLapiz | null = cambioHecho ? "hecho" : aplicando ? "escribiendo" : editor ? "quieto" : null;
-  const aplicandoAqui = !!espera && (espera.cambio || espera.etapa === "aplicar");
+  const aplicandoAqui = espera?.etapa === "aplicar";
 
   return (
     <div className={`silvana${editor ? " silvana-en-editor" : ""}${plegada ? " plegada" : ""}`}>
@@ -418,25 +398,6 @@ export function PaginaNora() {
           <p>Consulta y, con permiso, cambia capacidades con tu propia sesión: solo ve lo que tú puedes ver.</p>
         </div>
         <span className="espacio" />
-        {config?.v3 && (
-          <label className="silvana-interruptor" title="Usar la v3 de Nora (en pruebas)">
-            <span>
-              v3 <b className="solo-ancho">{conV3 ? "encendida" : "apagada"}</b>
-            </span>
-            <Interruptor
-              activo={conV3}
-              etiqueta="Usar la v3 de Nora"
-              onCambio={(x) => {
-                setUsarV3(x);
-                try {
-                  localStorage.setItem(CLAVE_V3, x ? "1" : "0");
-                } catch {
-                  /* sin almacenamiento */
-                }
-              }}
-            />
-          </label>
-        )}
         <label className={`silvana-modo${editor ? " modo-editor" : ""}`} title={editor ? "Volver a solo consultar" : "Permitir que Nora edite"}>
           <span className="silvana-modo-icono">
             <Icono nombre={editor ? "lapiz" : "candado"} />
@@ -453,13 +414,6 @@ export function PaginaNora() {
           <span className="solo-ancho">Chat nuevo</span>
         </button>
       </div>
-
-      {errorConfig && (
-        <div className="aviso-linea error" role="alert">
-          <Icono nombre="info" estilo={{ width: 16 }} />
-          <span>{errorConfig}</span>
-        </div>
-      )}
 
       <div className="silvana-zona bloque">
         <aside className="silvana-lista" aria-label="Conversaciones">

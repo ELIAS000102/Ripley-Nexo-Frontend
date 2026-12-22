@@ -30,12 +30,12 @@ export interface MensajeUI {
 const NOMBRE_PAIS: Record<string, string> = { PE: "Perú", CL: "Chile" };
 const ESTADO_PASO: Record<string, string> = { ok: "Hecho", vacio: "Sin datos", error: "Con error", omitido: "Omitido", propuesto: "Propuesto", en_curso: "En curso", pendiente: "Pendiente" };
 
-/** El cuerpo de una respuesta de la v3: la frase, lo que arma el backend en Markdown, las notas y su pregunta */
-function htmlV3(d: Record<string, any>) {
+/** El cuerpo de una respuesta: la frase, lo que arma el backend en Markdown, las notas y su pregunta */
+function htmlDe(d: Record<string, any>) {
   const partes: string[] = [];
   const pregunta = d.tipo === "pregunta" && (d.dudas ?? [])[0]?.pregunta === d.frase;
   if (!pregunta && d.frase) partes.push(markdownAHtml(String(d.frase)));
-  // El Markdown de la v3 empieza por la frase: se quita para no repetirla
+  // El Markdown empieza por la frase: se quita para no repetirla
   const resto = String(d.markdown ?? "").split(/\n\s*\n/).slice(1).join("\n\n").trim();
   if (resto) partes.push(markdownAHtml(resto));
   const notas = (d.notas ?? []).filter((n: unknown) => String(n).trim());
@@ -63,7 +63,7 @@ export function Mensaje({
   const md = useRef<HTMLDivElement>(null);
   const [copiado, setCopiado] = useState(false);
   const hora = m.cuando.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const html = m.rol === "agente" ? (m.datos && (m.datos.markdown || m.datos.frase) ? htmlV3(m.datos) : markdownAHtml(m.texto)) : "";
+  const html = m.rol === "agente" ? (m.datos && (m.datos.markdown || m.datos.frase) ? htmlDe(m.datos) : markdownAHtml(m.texto)) : "";
 
   // Al generarse, cada bloque entra a su turno y las filas de los cuadros detrás
   useLayoutEffect(() => {
@@ -149,7 +149,7 @@ export function Mensaje({
     });
   };
   const segundos = m.meta?.tarda ?? m.meta?.ms;
-  const aplicado = !m.error && esCambioAplicado(m.datos, m.texto);
+  const aplicado = !m.error && esCambioAplicado(m.datos);
 
   return (
     <div className={`msg agente${m.error ? " error" : ""}${m.nuevo ? " nuevo" : ""}${aplicado ? " aplicado" : ""}`}>
@@ -239,105 +239,45 @@ function Extras({ meta }: { meta: MetaAgente }) {
 }
 
 /*
- * Las opciones de una pregunta, como botones bajo su mensaje:
- * - «confirmar»: las de «¿Procedo con el cambio?»;
- * - «pregunta»: las de cada duda; contestadas todas, se manda;
- * - «eleccion»: se marcan una o varias y se manda «solo por esta vez» o «para consultas futuras».
- * Lo que se escriba en el chat también la contesta.
+ * Las opciones de una pregunta, como botones bajo su mensaje: contestadas todas
+ * las dudas, se manda. Lo que se escriba en el chat también la contesta.
  */
 function Opciones({ p, onContestar, bloqueado }: { p: Pendiente; onContestar: (datos: Record<string, unknown>, loQueSeVe: string) => void; bloqueado?: boolean }) {
-  const [elegidas, setElegidas] = useState<Record<string, string | string[]>>({});
+  const [elegidas, setElegidas] = useState<Record<string, string>>({});
   const [vistas, setVistas] = useState<Record<string, string>>({});
   const [recordar, setRecordar] = useState(false);
 
-  if (p.tipo === "confirmar")
-    return (
-      <div className="msg-opciones">
-        {(p.confirmacion?.opciones ?? []).map((o) => (
-          <button key={o.id} className="btn secundario chico" disabled={bloqueado} onClick={() => onContestar({ confirmar: o.id }, o.texto)}>
-            {o.texto}
-          </button>
-        ))}
-      </div>
-    );
-
-  if (p.tipo === "pregunta")
-    return (
-      <div className="msg-opciones">
-        {p.dudas.map((d) => (
-          <div key={d.id} className="msg-duda">
-            {(d.opciones ?? []).map((o) => (
-              <button
-                key={o.id}
-                className={`btn secundario chico${elegidas[d.id] === o.id ? " elegida" : ""}`}
-                disabled={bloqueado}
-                onClick={() => {
-                  const e = { ...elegidas, [d.id]: o.id };
-                  const v = { ...vistas, [d.id]: o.texto };
-                  setElegidas(e);
-                  setVistas(v);
-                  if (p.dudas.every((x) => e[x.id] !== undefined)) onContestar({ respuestas: e, ...(recordar ? { recordar } : {}) }, Object.values(v).join(" · ") + (recordar ? " — recordar para la próxima vez" : ""));
-                }}
-              >
-                {o.texto}
-              </button>
-            ))}
-          </div>
-        ))}
-        <button className="btn fantasma chico" disabled={bloqueado} onClick={() => onContestar({ cancelar: true }, "Cancelar")}>
-          Cancelar
-        </button>
-        {p.recordar && (
-          <label className="msg-recordar">
-            <button className="casilla" role="checkbox" aria-checked={recordar} onClick={() => setRecordar(!recordar)} />
-            Recordar mi elección para la próxima vez
-          </label>
-        )}
-      </div>
-    );
-
-  // Elección: varias a la vez
-  const marcadas = (id: string) => (elegidas[id] as string[] | undefined) ?? [];
   return (
     <div className="msg-opciones">
       {p.dudas.map((d) => (
         <div key={d.id} className="msg-duda">
-          {(d.opciones ?? []).map((o) => {
-            const on = marcadas(d.id).includes(o.id);
-            return (
-              <button
-                key={o.id}
-                className={`btn secundario chico${on ? " elegida" : ""}`}
-                disabled={bloqueado}
-                onClick={() => {
-                  const lista = on ? marcadas(d.id).filter((x) => x !== o.id) : [...marcadas(d.id), o.id];
-                  setElegidas({ ...elegidas, [d.id]: lista });
-                  setVistas({ ...vistas, [o.id]: o.texto });
-                }}
-              >
-                {on && <Icono nombre="check" />}
-                {o.texto}
-              </button>
-            );
-          })}
+          {(d.opciones ?? []).map((o) => (
+            <button
+              key={o.id}
+              className={`btn secundario chico${elegidas[d.id] === o.id ? " elegida" : ""}`}
+              disabled={bloqueado}
+              onClick={() => {
+                const e = { ...elegidas, [d.id]: o.id };
+                const v = { ...vistas, [d.id]: o.texto };
+                setElegidas(e);
+                setVistas(v);
+                if (p.dudas.every((x) => e[x.id] !== undefined)) onContestar({ respuestas: e, ...(recordar ? { recordar } : {}) }, Object.values(v).join(" · ") + (recordar ? " — recordar para la próxima vez" : ""));
+              }}
+            >
+              {o.texto}
+            </button>
+          ))}
         </div>
-      ))}
-      {(["solo", "siempre"] as const).map((cual) => (
-        <button
-          key={cual}
-          className="btn primario chico"
-          disabled={bloqueado || !Object.values(elegidas).some((x) => (x as string[]).length)}
-          onClick={() => {
-            const vistasTexto = Object.values(elegidas).flat().map((id) => vistas[id as string]).filter(Boolean);
-            onContestar({ elecciones: elegidas, recordar: cual === "siempre" }, `${vistasTexto.join(" · ")} — ${cual === "siempre" ? "para consultas futuras" : "solo por esta vez"}`);
-          }}
-        >
-          {cual === "siempre" ? "Para consultas futuras" : "Solo por esta vez"}
-        </button>
       ))}
       <button className="btn fantasma chico" disabled={bloqueado} onClick={() => onContestar({ cancelar: true }, "Cancelar")}>
         Cancelar
       </button>
+      {p.recordar && (
+        <label className="msg-recordar">
+          <button className="casilla" role="checkbox" aria-checked={recordar} onClick={() => setRecordar(!recordar)} />
+          Recordar mi elección para la próxima vez
+        </label>
+      )}
     </div>
   );
 }
