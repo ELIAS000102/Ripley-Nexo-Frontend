@@ -590,7 +590,12 @@ function Editor({
             <SeccionSimulacion {...parte} irA={setSeccion} />
           )}
           {(seccion === "pickingRt" || seccion === "pickingDt") && (
-            <SeccionPicking tabla={seccion} {...parte} onElegir={elegir} />
+            <SeccionPicking
+              key={seccion}
+              tabla={seccion}
+              {...parte}
+              onElegir={elegir}
+            />
           )}
           {seccion === "ids" && <Ids pais={pais} l={l} recargar={recargar} />}
           {seccion === "bloqueos" && (
@@ -1936,6 +1941,69 @@ function SinTiendas({ irA }: { irA: (s: Seccion) => void }) {
 }
 
 /* ───────── Picking RT y DT: aparte de las tiendas del ST, como en Picking ───────── */
+
+/**
+ * Cada tienda de un picking guarda el nombre de su grupo: los grupos salen de
+ * ahí, en el orden en que aparecen, igual que en el reporte. `filas` es dónde
+ * está cada tienda en la lista entera.
+ */
+function gruposDePicking(lista: TiendaPickingSt[]) {
+  const grupos = new Map<string, { nombre: string; filas: number[] }>();
+  lista.forEach((t, i) => {
+    const g = grupos.get(t.grupo);
+    if (g) g.filas.push(i);
+    else grupos.set(t.grupo, { nombre: t.grupo, filas: [i] });
+  });
+  return [...grupos.values()];
+}
+
+/** El nombre de un grupo de picking. Uno vacío o repetido no se aplica: juntaría dos grupos al escribir */
+function NombreGrupoPicking({
+  nombre,
+  numero,
+  otros,
+  onCambio,
+}: {
+  nombre: string;
+  numero: number;
+  otros: string[];
+  onCambio: (v: string) => void;
+}) {
+  // Lo que se escribe, y a qué nombre corresponde: si el grupo cambia de sitio, no vale
+  const [borrador, setBorrador] = useState<{
+    texto: string;
+    de: string;
+  } | null>(null);
+  const texto = borrador?.de === nombre ? borrador.texto : null;
+  const repetido = (v: string) =>
+    otros.some((o) => plano(o || "Sin grupo") === plano(v));
+  const mal = texto !== null && repetido(texto);
+  return (
+    <>
+      <input
+        className="st-grupo-nombre"
+        value={texto ?? nombre}
+        placeholder="Sin grupo"
+        maxLength={80}
+        aria-label={`Nombre del grupo ${numero}`}
+        aria-invalid={mal || undefined}
+        onChange={(e) => {
+          const v = e.target.value;
+          const vale = !!v.trim() && !repetido(v);
+          setBorrador({ texto: v, de: vale ? v.trim() : nombre });
+          if (vale) onCambio(v.trim());
+        }}
+        onBlur={() => setBorrador(null)}
+      />
+      {mal && (
+        <span className="st-grupo-mal" role="status">
+          Ya hay un grupo con ese nombre
+        </span>
+      )}
+    </>
+  );
+}
+
 function SeccionPicking({
   tabla,
   b,
@@ -1954,24 +2022,43 @@ function SeccionPicking({
   const lista = b[tabla] ?? [];
   const nombre = NOMBRE_PICKING[tabla];
   const servicio = tabla === "pickingRt" ? "RT" : "DT";
-  // Los grupos que se sugieren: los del ST y los que ya usa este picking
-  const nombresGrupos = [
-    ...new Set(
-      [...b.grupos.map((g) => g.nombre), ...lista.map((t) => t.grupo)].filter(
-        Boolean,
-      ),
-    ),
-  ];
-  const columnas: Col<TiendaPickingSt>[] = [
-    {
-      clave: "grupo",
-      et: "Grupo",
-      ancho: 160,
-      ayuda: "Las tiendas del mismo grupo van juntas y con su total",
-      catalogo: {
-        cargar: async () => nombresGrupos.map((g) => ({ valor: g })),
-      },
-    },
+  const preguntar = usePreguntar();
+  const grupos = gruposDePicking(lista);
+  const llena = lista.length >= 100;
+  /** Los grupos en otro orden: la lista se rehace con las tiendas de cada uno seguidas */
+  const moverGrupo = (gi: number, d: number) =>
+    cambiar((c) => {
+      const orden = gruposDePicking(c[tabla]);
+      intercambiar(orden, gi, d);
+      c[tabla] = orden.flatMap((g) => g.filas.map((i) => c[tabla][i]));
+    });
+  const quitarGrupo = async (g: (typeof grupos)[number]) => {
+    if (
+      g.filas.some((i) => lista[i].codigo) &&
+      !(await preguntar(
+        `Quitar el grupo ${g.nombre || "Sin grupo"}`,
+        [
+          `Sale con ${g.filas.length === 1 ? "su tienda" : `sus ${g.filas.length} tiendas`}, solo de ${nombre}. No se guarda hasta que pulses «Guardar».`,
+        ],
+        { si: "Quitar", no: "Dejarlo", peligro: true },
+      ))
+    )
+      return;
+    cambiar((c) => (c[tabla] = c[tabla].filter((t) => t.grupo !== g.nombre)));
+  };
+  const anadirGrupo = () =>
+    cambiar((c) => {
+      const usados = new Set(c[tabla].map((t) => plano(t.grupo)));
+      let k = gruposDePicking(c[tabla]).length + 1;
+      while (usados.has(plano(`Grupo ${k}`))) k++;
+      c[tabla].push({
+        grupo: `Grupo ${k}`,
+        codigo: "",
+        nombre: "",
+        agenda: "",
+      });
+    });
+  const columnas = (filas: number[]): Col<TiendaPickingSt>[] => [
     {
       clave: "codigo",
       et: "Almacén",
@@ -1985,7 +2072,7 @@ function SeccionPicking({
           nombre={t.nombre}
           onElegir={(o) =>
             cambiar((c) => {
-              const x = c[tabla][i];
+              const x = c[tabla][filas[i]];
               if (x.codigo !== o.code) x.agenda = "";
               x.codigo = o.code;
               if (!x.nombre) x.nombre = o.nombre;
@@ -2015,12 +2102,34 @@ function SeccionPicking({
           solo={servicio}
           etiqueta={`Agenda ${servicio} de ${t.nombre || `la tienda ${i + 1}`}`}
           onElegir={(a) => {
-            cambiar((c) => (c[tabla][i].agenda = a.nombre));
+            cambiar((c) => (c[tabla][filas[i]].agenda = a.nombre));
             onElegir(t.codigo, tabla, a);
           }}
         />
       ),
     },
+    // Con un solo grupo no hay a dónde pasarla
+    ...(grupos.length > 1
+      ? [
+          {
+            clave: "grupo" as const,
+            et: "Grupo",
+            ancho: 150,
+            ayuda: "Pasa la tienda a otro grupo",
+            celda: (t: TiendaPickingSt, i: number) => (
+              <Desplegable
+                valor={t.grupo}
+                opciones={grupos.map((g) => ({
+                  valor: g.nombre,
+                  texto: g.nombre || "Sin grupo",
+                }))}
+                etiqueta={`Grupo de ${t.nombre || `la tienda ${i + 1}`}`}
+                onCambio={(v) => cambiar((c) => (c[tabla][filas[i]].grupo = v))}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
   const tiendasSt = b.grupos.flatMap((g) =>
     g.tiendas.map((t) => ({ grupo: g.nombre, t })),
@@ -2037,41 +2146,90 @@ function SeccionPicking({
           <p>
             La capacidad de picking de{" "}
             {tabla === "pickingRt" ? "retiro en tienda (RT)" : "despacho (DT)"}{" "}
-            de cada tienda, de hoy en adelante. Va aparte de las tiendas del ST:
-            puede llevar otras tiendas y otros grupos. El almacén y su agenda se
-            eligen como en Picking.
+            de cada tienda, de hoy en adelante. Tiene sus propios grupos y
+            tiendas, aparte de los del ST y de los de{" "}
+            {NOMBRE_PICKING[tabla === "pickingRt" ? "pickingDt" : "pickingRt"]}.
+            El almacén y su agenda se eligen como en Picking, y la agenda
+            elegida de la lista guarda sus ids.
           </p>
         </div>
         <div className="g12-comp-cuentas">
+          <span className="etiqueta neutra">
+            {n(grupos.length, "grupo", "grupos")}
+          </span>
           <span className="etiqueta neutra">
             {n(lista.length, "tienda", "tiendas")}
           </span>
         </div>
       </header>
-      <div className="g12-c-seccion">
-        <div className="g12-c-seccion-cab">
-          <h4>Tiendas</h4>
-          <span>La agenda elegida de la lista guarda sus ids.</span>
-        </div>
-        <TablaFilas
-          filas={lista}
-          columnas={columnas}
-          pais={pais}
-          onCampo={(i, k, v) => cambiar((c) => (c[tabla][i][k] = v))}
-          estado={est.picking(tabla)}
-          mover={(i, d) => cambiar((c) => intercambiar(c[tabla], i, d))}
-          quitar={(i) => cambiar((c) => c[tabla].splice(i, 1))}
-          vacio="Sin tiendas: añádelas o trae las del ST."
-        />
-        <div className="st-picking-acciones">
+      {grupos.map((g, gi) => (
+        <div className="g12-c-seccion" key={gi}>
+          <div className="g12-c-seccion-cab st-grupo-cab">
+            <span className="st-indice-n" aria-hidden="true">
+              {gi + 1}
+            </span>
+            <NombreGrupoPicking
+              nombre={g.nombre}
+              numero={gi + 1}
+              otros={grupos.filter((x) => x !== g).map((x) => x.nombre)}
+              onCambio={(v) =>
+                cambiar((c) => {
+                  for (const i of g.filas) c[tabla][i].grupo = v;
+                })
+              }
+            />
+            <span className="espacio" />
+            <button
+              type="button"
+              className="btn icono fantasma chico"
+              disabled={gi === 0}
+              aria-label="Subir el grupo"
+              style={{ transform: "rotate(180deg)" }}
+              onClick={() => moverGrupo(gi, -1)}
+            >
+              <Icono nombre="abajo" />
+            </button>
+            <button
+              type="button"
+              className="btn icono fantasma chico"
+              disabled={gi === grupos.length - 1}
+              aria-label="Bajar el grupo"
+              onClick={() => moverGrupo(gi, 1)}
+            >
+              <Icono nombre="abajo" />
+            </button>
+            <button
+              type="button"
+              className="btn fantasma chico quitar"
+              onClick={() => quitarGrupo(g)}
+            >
+              <Icono nombre="quitar" />
+              Quitar grupo
+            </button>
+          </div>
+          <TablaFilas
+            filas={g.filas.map((i) => lista[i])}
+            columnas={columnas(g.filas)}
+            pais={pais}
+            onCampo={(i, k, v) => cambiar((c) => (c[tabla][g.filas[i]][k] = v))}
+            estado={est.picking(tabla)}
+            mover={(i, d) =>
+              cambiar((c) => {
+                const [x, y] = [g.filas[i], g.filas[i + d]];
+                [c[tabla][x], c[tabla][y]] = [c[tabla][y], c[tabla][x]];
+              })
+            }
+            quitar={(i) => cambiar((c) => c[tabla].splice(g.filas[i], 1))}
+            vacio="Sin tiendas: añade la primera."
+          />
           <button
             type="button"
             className="btn fantasma chico g12-anadir"
-            disabled={lista.length >= 100}
+            disabled={llena}
             onClick={() =>
               cambiar((c) =>
-                c[tabla].push({
-                  grupo: c[tabla].at(-1)?.grupo ?? b.grupos[0]?.nombre ?? "",
+                c[tabla].splice(g.filas[g.filas.length - 1] + 1, 0, {
+                  grupo: g.nombre,
                   codigo: "",
                   nombre: "",
                   agenda: "",
@@ -2081,30 +2239,42 @@ function SeccionPicking({
           >
             + Añadir tienda
           </button>
-          {faltan.length > 0 && (
-            <button
-              type="button"
-              className="btn fantasma chico"
-              title="Añade las tiendas del ST que todavía no están, con su grupo. La agenda la eliges tú."
-              onClick={() =>
-                cambiar((c) =>
-                  c[tabla].push(
-                    ...faltan
-                      .slice(0, 100 - lista.length)
-                      .map(({ grupo, t }) => ({
-                        grupo,
-                        codigo: t.codigo,
-                        nombre: t.nombre,
-                        agenda: "",
-                      })),
-                  ),
-                )
-              }
-            >
-              Traer las tiendas del ST ({faltan.length})
-            </button>
-          )}
         </div>
+      ))}
+      <div className="st-picking-acciones">
+        <button
+          type="button"
+          className="btn secundario"
+          disabled={llena || grupos.length >= 20}
+          onClick={anadirGrupo}
+        >
+          <Icono nombre="mas" />
+          Añadir grupo
+        </button>
+        {faltan.length > 0 && (
+          <button
+            type="button"
+            className="btn fantasma"
+            disabled={llena}
+            title="Añade las tiendas del ST que todavía no están, con su grupo. La agenda la eliges tú."
+            onClick={() =>
+              cambiar((c) =>
+                c[tabla].push(
+                  ...faltan
+                    .slice(0, 100 - lista.length)
+                    .map(({ grupo, t }) => ({
+                      grupo,
+                      codigo: t.codigo,
+                      nombre: t.nombre,
+                      agenda: "",
+                    })),
+                ),
+              )
+            }
+          >
+            Traer las tiendas del ST ({faltan.length})
+          </button>
+        )}
       </div>
     </div>
   );

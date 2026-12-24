@@ -138,6 +138,7 @@ html[data-tema="oscuro"] .st-det thead .st-det-tienda { background: #0d1220; }
 .st-grupo-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .st-grupo-cab .st-grupo-nombre { margin-left: 0; width: min(100%, 320px); font-size: 15px; height: 32px; }
 .st-grupo-cab .espacio { flex: 1; }
+.st-grupo-mal { font-size: 12.5px; color: var(--mal); }
 .st-anadir-grupo { justify-self: start; }
 .st-picking-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
