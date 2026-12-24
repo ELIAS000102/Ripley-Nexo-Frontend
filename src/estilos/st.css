@@ -259,3 +259,26 @@ html[data-tema="oscuro"] .st-det thead th.st-fe { background: #0d1220; }
 .st-pm-general header { border-bottom: 0; background: color-mix(in srgb, var(--primario) 8%, var(--superficie-2)); }
 .st-pm-vacio { padding: 24px 8px; text-align: center; color: var(--apagado); font-size: 13px; }
 .st-pm tbody tr { -webkit-touch-callout: none; }
+
+/* ───────── Consultar fechas: una hoja donde se pega la lista del Excel ───────── */
+.st-cf-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px 0; }
+.st-cf-que { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13.5px; color: var(--tinta-2); }
+.st-cf-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-cf-guia { margin: 8px 14px 12px; font-size: 12.5px; color: var(--apagado); }
+.st-caja > .aviso-linea { margin: 0 14px 10px; }
+.st-cf-scroll { overflow: auto; max-height: calc(calc(100vh / var(--escala)) - 330px); min-height: 220px; border-block: 1px solid var(--linea); }
+.st-cf { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.st-cf th, .st-cf td { height: 32px; padding: 0 10px; border-right: 1px solid var(--linea-2); border-bottom: 1px solid var(--linea-2); text-align: left; white-space: nowrap; }
+.st-cf thead th { position: sticky; top: 0; z-index: 2; background: var(--superficie-2); font-size: 12px; font-weight: 600; color: var(--tinta-2); }
+.st-cf .cf-n { width: 40px; padding: 0 6px; text-align: center; font-size: 11px; color: var(--tenue); background: var(--superficie-2); }
+.st-cf td.cf-entrada { width: 170px; min-width: 130px; padding: 0; }
+.st-cf td.cf-entrada input { width: 100%; height: 31px; padding: 0 10px; border: 0; background: transparent; font: inherit; color: var(--tinta); outline: 0; }
+.st-cf td.cf-entrada input:hover { background: var(--superficie-2); }
+.st-cf td.cf-entrada input:focus { box-shadow: inset 0 0 0 2px var(--primario); }
+.st-cf td.cf-fecha { min-width: 150px; }
+.st-cf td.cf-fecha small { display: inline-block; width: 28px; font-size: 11.5px; color: var(--apagado); }
+.st-cf td.cf-fecha b { font-weight: 600; }
+.st-cf .cf-nota { width: 99%; min-width: 260px; border-right: 0; white-space: normal; font-size: 12.5px; color: var(--apagado); }
+.st-cf thead .cf-nota { font-size: 12px; color: var(--tinta-2); }
+.st-cf tr.cf-mal td.cf-nota { color: var(--mal); }
+.st-cf-pie { min-height: 36px; margin: 0; padding: 9px 14px; font-size: 12.5px; color: var(--apagado); }

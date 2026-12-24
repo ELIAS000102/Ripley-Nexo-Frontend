@@ -18,6 +18,7 @@ import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
 import { ConfiguracionStVista } from "@/componentes/st/configuracion";
+import { ConsultaFechas } from "@/componentes/st/fechas-malla";
 import { SolicitudesSt } from "@/componentes/st/solicitudes";
 import { useMenuPicking } from "@/componentes/st/editar-picking";
 import { VistaMovilSt } from "@/componentes/st/movil";
@@ -51,7 +52,8 @@ import { pngDe } from "@/lib/imagen";
  * cambió la versión, vuelve a pedir el reporte.
  *
  * Pestañas: ST (recepción y transferencia, y las fechas), RT y DT (los
- * pickings), Solicitudes (cada petición a Ripley) y Configuración. Las tres
+ * pickings), Consultar fechas (transferencia ↔ recepción según la malla, para
+ * una lista pegada de Excel), Solicitudes (cada petición a Ripley) y Configuración. Las tres
  * primeras se ven detalladas (día a día, como el panel de prueba) o resumidas
  * (como el Excel); en las dos, al pasar el ratón por un día se ve lo que lo une.
  *
@@ -60,7 +62,7 @@ import { pngDe } from "@/lib/imagen";
  * los pickings (la otra se queda como estaba).
  */
 
-type Pestana = "st" | "rt" | "dt" | "solicitudes" | "config";
+type Pestana = "st" | "rt" | "dt" | "fechas" | "solicitudes" | "config";
 type Forma = "detallada" | "resumida";
 const DEL_REPORTE = new Set<Pestana>(["st", "rt", "dt"]);
 const SEMANAS_MAXIMAS = 8;
@@ -244,6 +246,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
     ],
     ["rt", "RT", cuenta(deTabla("pickingRt"))],
     ["dt", "DT", cuenta(deTabla("pickingDt"))],
+    ["fechas", "Consultar fechas"],
     ["solicitudes", "Solicitudes", cuenta(conError)],
     ["config", "Configuración"],
   ];
@@ -279,7 +282,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
       </div>
       <Pestanas pestanas={pestanas} valor={pestana} onCambio={irA} />
 
-      {pestana !== "config" && (
+      {pestana !== "config" && pestana !== "fechas" && (
         <BarraEstado
           e={e}
           r={r}
@@ -397,6 +400,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
         </div>
       )}
 
+      <ConsultaFechas pais={pais} visible={pestana === "fechas"} />
       {pestana === "config" && (
         <ConfiguracionStVista
           pais={pais}

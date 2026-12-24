@@ -947,7 +947,31 @@ export interface LecturaConfigSt {
   ids: { tiendas: number; conIds: number; porConsultar: number; items?: number; guardados?: number; porTienda?: Record<string, IdsDeTiendaSt>; porPicking?: Record<TablaPickingSt, Record<string, boolean>> };
 }
 
+/* Consultar fechas por malla: la lista pegada de un Excel, y la respuesta en el mismo orden */
+export type BuscarFechaSt = "transferencia" | "recepcion";
+export interface FilaFechaSt {
+  codigo: string;
+  tienda: string | null;
+  /** La fecha que se dio, ya leída */
+  dada: string | null;
+  /** `otras`: las demás transferencias que llegan a esa recepción (se responde la última) */
+  resultado: { fecha: string; dias: number; malla: string; etiqueta: string; otras: string[] } | null;
+  /** La recepción cae en un inventario o un feriado de la tienda */
+  bloqueo: { tipo: "inventario" | "feriado"; desde: string; hasta: string; pasaA: string } | null;
+  error: string | null;
+}
+export interface ConsultaFechasSt {
+  buscar: BuscarFechaSt;
+  malla: { base: string; grupo: { id: string; nombre: string } | null; aviso?: string };
+  /** Cómo venían las fechas: día/mes/año o mes/día/año */
+  orden: "dma" | "mda";
+  filas: FilaFechaSt[];
+}
+
 export const reporteSt = {
+  /** Solo calcula con la malla vinculada: no llama a Ripley */
+  fechas: (pais: Pais, buscar: BuscarFechaSt, filas: { codigo: string; fecha: string }[]) =>
+    api.post<ConsultaFechasSt>("/reportes/st/fechas", { buscar, filas }, { params: { pais } }),
   ver: (pais: Pais) => api.get<{ reporte: ReporteSt | null }>("/reportes/st", { pais }),
   estado: (pais: Pais) => api.get<EstadoSt>("/reportes/st/estado", { pais }),
   /** alcance: todo, solo el ST o solo RT y DT; semanas del ST y días de los pickings, desde hoy */
