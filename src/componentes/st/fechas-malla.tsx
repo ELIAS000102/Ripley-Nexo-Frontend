@@ -373,7 +373,10 @@ export function ConsultaFechas({
                   </td>
                   <td>{r?.tienda}</td>
                   <td title={r?.resultado ? `Etiqueta ${r.resultado.etiqueta}, ${r.resultado.dias} días de la transferencia a la recepción` : undefined}>
-                    {r?.resultado?.malla}
+                    {r?.resultado &&
+                      (datos?.malla.grupos && r.leadtime
+                        ? `${r.leadtime} · ${r.resultado.malla}`
+                        : r.resultado.malla)}
                   </td>
                   <td className="cf-nota">
                     {r
@@ -394,7 +397,7 @@ export function ConsultaFechas({
         {consulta.isFetching
           ? "Calculando…"
           : datos
-            ? `${conFecha} con fecha${sinFecha ? `, ${sinFecha} sin fecha` : ""}. Malla: ${datos.malla.grupo?.nombre ?? datos.malla.base}.`
+            ? `${conFecha} con fecha${sinFecha ? `, ${sinFecha} sin fecha` : ""}. ${datos.malla.grupos ? `Mallas: ${datos.malla.grupos.map((g) => g.nombre).join(", ")}` : `Malla: ${datos.malla.grupo?.nombre ?? datos.malla.base}`}.`
             : ""}
       </p>
     </section>

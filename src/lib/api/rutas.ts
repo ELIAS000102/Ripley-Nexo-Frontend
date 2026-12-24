@@ -827,6 +827,8 @@ export interface ReporteSt {
     cargada: boolean;
     base: string;
     grupo: { id: string; nombre: string } | null;
+    /** Solo si los grupos de tiendas usan varios: cada uno, y de qué grupos es */
+    grupos?: { id: string; nombre: string; de: string[] }[];
     archivo?: string | null;
     cargadaEn?: string;
     aviso?: string;
@@ -911,6 +913,8 @@ export interface TiendaCfgSt {
 }
 export interface GrupoCfgSt {
   nombre: string;
+  /** Su propio grupo de Lead time (Lima y provincia, en Perú). Sin él, el general */
+  grupoLeadtimeId?: string | null;
   tiendas: TiendaCfgSt[];
 }
 /** Una tienda de un picking: van aparte de las del ST, agrupadas por su columna «grupo» */
@@ -954,6 +958,8 @@ export interface FilaFechaSt {
   tienda: string | null;
   /** La fecha que se dio, ya leída */
   dada: string | null;
+  /** Con qué grupo de Lead time se calculó */
+  leadtime?: string | null;
   /** `otras`: las demás transferencias que llegan a esa recepción (se responde la última) */
   resultado: { fecha: string; dias: number; malla: string; etiqueta: string; otras: string[] } | null;
   /** La recepción cae en un inventario o un feriado de la tienda */
@@ -962,7 +968,7 @@ export interface FilaFechaSt {
 }
 export interface ConsultaFechasSt {
   buscar: BuscarFechaSt;
-  malla: { base: string; grupo: { id: string; nombre: string } | null; aviso?: string };
+  malla: { base: string; grupo: { id: string; nombre: string } | null; grupos?: { id: string; nombre: string; de: string[] }[]; aviso?: string };
   /** Cómo venían las fechas: día/mes/año o mes/día/año */
   orden: "dma" | "mda";
   filas: FilaFechaSt[];

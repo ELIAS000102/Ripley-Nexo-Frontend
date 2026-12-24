@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Desplegable,
   Segmento,
@@ -39,6 +39,7 @@ import {
   reporteSt,
   type BloqueoSt,
   type ConfiguracionSt,
+  type GrupoCfgSt,
   type IdsElegidosSt,
   type LecturaConfigSt,
   type TablaPickingSt,
@@ -702,6 +703,11 @@ function Item({
 const distinto = (a: unknown, c: unknown) =>
   JSON.stringify(a ?? null) !== JSON.stringify(c ?? null);
 /** Lo que edita cada parte, para saber si tiene cambios */
+const deGeneral = (c: ConfiguracionSt) => [
+  c.grupoLeadtimeId ?? null,
+  c.horaCorte ?? null,
+  c.grupos.map((g) => g.grupoLeadtimeId ?? null),
+];
 const deRecepcion = (c: ConfiguracionSt) =>
   c.grupos.map((g) => [
     g.nombre,
@@ -734,9 +740,14 @@ function Indice({
   pais: Pais;
 }) {
   const g0 = l.configuracion;
-  const grupoLt = l.gruposLeadtime.find(
-    (g) => g.id === b.grupoLeadtimeId,
-  )?.nombre;
+  // Los grupos de Lead time que se usan: el general, o el de cada grupo de tiendas
+  const nombreLt = (id?: string | null) =>
+    l.gruposLeadtime.find((g) => g.id === id)?.nombre;
+  const usados = b.grupos.length
+    ? b.grupos.map((g) => g.grupoLeadtimeId || b.grupoLeadtimeId)
+    : [b.grupoLeadtimeId];
+  const sinLt = usados.filter((id) => !nombreLt(id)).length;
+  const grupoLt = [...new Set(usados.map(nombreLt).filter(Boolean))].join(", ");
   const ids = l.ids;
   const tiendas = b.grupos.flatMap((g) => g.tiendas);
   const conTra = tiendas.filter((t) => t.agendaTransferencia).length;
@@ -752,8 +763,14 @@ function Indice({
           {...item}
           id="general"
           titulo="General"
-          sub={grupoLt ?? "Sin grupo de Lead time"}
-          sucio={distinto(b.grupoLeadtimeId, g0.grupoLeadtimeId)}
+          sub={
+            !grupoLt
+              ? "Sin grupo de Lead time"
+              : sinLt
+                ? `${grupoLt} · ${sinLt} sin vincular`
+                : grupoLt
+          }
+          sucio={distinto(deGeneral(b), deGeneral(g0))}
         />
         <Item
           {...item}
@@ -883,6 +900,12 @@ function manana(iso: string) {
   return f.toISOString().slice(0, 10);
 }
 
+/** Pone o quita el grupo de Lead time propio de un grupo de tiendas */
+const vincular = (g: GrupoCfgSt, id: string | null) => {
+  if (id) g.grupoLeadtimeId = id;
+  else delete g.grupoLeadtimeId;
+};
+
 function General({
   b,
   l,
@@ -900,17 +923,46 @@ function General({
   const pasado = !!corte && hora >= corte;
   // Pasada la hora de corte, lo vendido cuenta como venta de mañana
   const venta = pasado ? manana(hoyPais) : hoyPais;
-  const grupoId = b.grupoLeadtimeId ?? l.gruposLeadtime[0]?.id ?? null;
+  // Con alguno propio, va por grupo; sin ninguno todavía, lo que se eligió aquí
+  const [elegidoPorGrupo, setElegidoPorGrupo] = useState(false);
+  const porGrupo =
+    b.grupos.some((g) => g.grupoLeadtimeId) ||
+    (elegidoPorGrupo && !b.grupoLeadtimeId);
+  /**
+   * De una malla para todas a una por grupo, y al revés: se parte de lo que ya
+   * había, y queda un solo sitio donde está el vínculo.
+   */
+  const cambiarVinculo = (modo: "general" | "grupo") => {
+    if ((modo === "grupo") === porGrupo) return;
+    setElegidoPorGrupo(modo === "grupo");
+    cambiar((c) => {
+      if (modo === "grupo") {
+        for (const g of c.grupos) vincular(g, c.grupoLeadtimeId);
+        c.grupoLeadtimeId = null;
+      } else {
+        c.grupoLeadtimeId ??=
+          c.grupos.find((g) => g.grupoLeadtimeId)?.grupoLeadtimeId ?? null;
+        for (const g of c.grupos) vincular(g, null);
+      }
+    });
+  };
+  const mallas = l.gruposLeadtime.map((g) => ({
+    valor: g.id,
+    texto: g.nombre,
+  }));
+  const vacioLt = mallas.length
+    ? "Elige el grupo de matrices"
+    : "No hay grupos de matrices en Lead time";
   return (
     <div className="g12-seccion">
       <header className="g12-seccion-cab">
         <div className="g12-seccion-titulo">
           <h2>General</h2>
           <p>
-            La malla y la fecha teórica salen del grupo de Lead time, para una
-            venta de hoy (o de mañana, pasada la hora de corte). Todo se lee
-            desde hoy: las semanas del ST y los días de RT y DT se eligen en el
-            panel, al actualizar.
+            La malla y la fecha teórica salen de Lead time, para una venta de
+            hoy (o de mañana, pasada la hora de corte). Todo se lee desde hoy:
+            las semanas del ST y los días de RT y DT se eligen en el panel, al
+            actualizar.
           </p>
         </div>
       </header>
@@ -921,24 +973,52 @@ function General({
             Las matrices con las que se une la transferencia a la recepción.
           </span>
         </div>
-        <div className="st-conf-general">
-          <div className="campo">
-            <label htmlFor="st-lt">Grupo de Lead time</label>
-            <Desplegable
-              id="st-lt"
-              valor={b.grupoLeadtimeId}
-              vacio={
-                l.gruposLeadtime.length
-                  ? "Elige el grupo de matrices"
-                  : "No hay grupos de matrices en Lead time"
-              }
-              opciones={l.gruposLeadtime.map((g) => ({
-                valor: g.id,
-                texto: g.nombre,
-              }))}
-              onCambio={(v) => cambiar((c) => (c.grupoLeadtimeId = v))}
+        {(b.grupos.length > 1 || porGrupo) && (
+          <div className="st-lt-modo">
+            <Segmento
+              etiqueta="Cómo se vincula el Lead time"
+              valor={porGrupo ? "grupo" : "general"}
+              opciones={[
+                { valor: "general", texto: "Uno para todas las tiendas" },
+                { valor: "grupo", texto: "Uno por grupo de tiendas" },
+              ]}
+              onCambio={cambiarVinculo}
             />
           </div>
+        )}
+        <div className="st-conf-general">
+          {porGrupo ? (
+            b.grupos.map((g, gi) => (
+              <div className="campo" key={gi}>
+                <label htmlFor={`st-lt-${gi}`}>
+                  {g.nombre || `Grupo ${gi + 1}`}{" "}
+                  <span className="tenue">
+                    {n(g.tiendas.length, "tienda", "tiendas")}
+                  </span>
+                </label>
+                <Desplegable
+                  id={`st-lt-${gi}`}
+                  valor={g.grupoLeadtimeId || b.grupoLeadtimeId}
+                  vacio={vacioLt}
+                  opciones={mallas}
+                  onCambio={(v) => cambiar((c) => vincular(c.grupos[gi], v))}
+                />
+              </div>
+            ))
+          ) : (
+            <div className="campo">
+              <label htmlFor="st-lt">Grupo de Lead time</label>
+              <Desplegable
+                id="st-lt"
+                valor={b.grupoLeadtimeId}
+                vacio={vacioLt}
+                opciones={mallas}
+                onCambio={(v) => cambiar((c) => (c.grupoLeadtimeId = v))}
+              />
+            </div>
+          )}
+        </div>
+        <div className="st-conf-general">
           <div className="campo">
             <label htmlFor="st-corte">Hora de corte del ST</label>
             <SelectorHora
@@ -963,7 +1043,7 @@ function General({
               : `Hasta las ${corte} de ${NOMBRE_PAIS[pais]} la venta es de hoy, ${fechaLt(venta)}; desde esa hora, de mañana.`}
         </p>
       </div>
-      <Recorrido b={b} grupoId={grupoId} venta={venta} />
+      <Recorrido b={b} l={l} venta={venta} />
     </div>
   );
 }
@@ -975,25 +1055,48 @@ function General({
  */
 function Recorrido({
   b,
-  grupoId,
+  l,
   venta,
 }: {
   b: ConfiguracionSt;
-  grupoId: string | null;
+  l: LecturaConfigSt;
   venta: string;
 }) {
-  const r = useQuery({
-    queryKey: ["lt-calculo", grupoId, venta],
-    queryFn: () => leadTime.leadTime(grupoId!, venta),
-    enabled: !!grupoId,
-    staleTime: 60_000,
+  // El de cada grupo de tiendas; si no tiene, el general o, sin vincular, el primero (como el reporte)
+  const idDe = (g?: GrupoCfgSt) =>
+    g?.grupoLeadtimeId || b.grupoLeadtimeId || l.gruposLeadtime[0]?.id || null;
+  const usados = [
+    ...new Set(
+      b.grupos
+        .filter((g) => g.tiendas.length)
+        .map(idDe)
+        .filter((id): id is string => !!id),
+    ),
+  ];
+  const calculos = useQueries({
+    queries: usados.map((id) => ({
+      queryKey: ["lt-calculo", id, venta],
+      queryFn: () => leadTime.leadTime(id, venta),
+      staleTime: 60_000,
+    })),
   });
-  const porCodigo = useMemo(
-    () => new Map((r.data?.filas ?? []).map((f) => [f.codigo, f])),
-    [r.data],
+  const porLeadtime = new Map(
+    usados.map((id, i) => [
+      id,
+      {
+        nombre: l.gruposLeadtime.find((g) => g.id === id)?.nombre ?? "",
+        cargando: calculos[i].isLoading,
+        error: calculos[i].error as Error | null,
+        filas: new Map(
+          (calculos[i].data?.filas ?? []).map((f) => [f.codigo, f]),
+        ),
+      },
+    ]),
   );
+  const varios = usados.length > 1;
+  const grupoId = usados[0] ?? idDe();
   const tiendas = b.grupos.flatMap((g) =>
-    g.tiendas.map((t) => ({ ...t, grupo: g.nombre })),
+    g.tiendas.map((t) => ({ ...t, lt: porLeadtime.get(idDe(g) ?? "") })),
   );
   return (
     <div className="g12-c-seccion">
@@ -1007,10 +1110,6 @@ function Recorrido({
         <p className="tenue st-recorrido-vacio">
           Elige el grupo de Lead time para ver el recorrido.
         </p>
-      ) : r.error ? (
-        <p className="g12-texto-error st-recorrido-vacio">
-          {(r.error as Error).message}
-        </p>
       ) : !tiendas.length ? (
         <p className="tenue st-recorrido-vacio">
           Todavía no hay tiendas: añádelas en «Recepción».
@@ -1022,6 +1121,7 @@ function Recorrido({
               <tr>
                 <th className="izq">Código</th>
                 <th className="izq">Tienda</th>
+                {varios && <th className="izq">Lead time</th>}
                 <th className="izq">Con</th>
                 <th>Transfiere</th>
                 <th>Recepciona</th>
@@ -1030,12 +1130,17 @@ function Recorrido({
             </thead>
             <tbody>
               {tiendas.map((t, i) => {
-                const f = porCodigo.get(t.codigo);
+                const f = t.lt?.filas.get(t.codigo);
                 return (
                   <tr key={`${t.codigo}-${i}`}>
                     <td className="izq mono">{t.codigo}</td>
                     <td className="izq">{t.nombre || f?.nombre || "—"}</td>
-                    {r.isLoading ? (
+                    {varios && <td className="izq">{t.lt?.nombre}</td>}
+                    {t.lt?.error ? (
+                      <td className="izq lt-error" colSpan={4}>
+                        {t.lt.error.message}
+                      </td>
+                    ) : t.lt?.cargando ? (
                       <td className="izq tenue" colSpan={4}>
                         Calculando…
                       </td>

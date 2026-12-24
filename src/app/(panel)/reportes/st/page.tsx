@@ -975,8 +975,18 @@ function Resumen({
       </div>
       <div>
         <small>Lead time</small>
-        <b title={r.malla.archivo ?? undefined}>
-          {r.malla.grupo?.nombre ?? "—"}
+        <b
+          title={
+            r.malla.grupos
+              ?.map((g) => `${g.nombre}: ${g.de.join(", ")}`)
+              .join("\n") ??
+            r.malla.archivo ??
+            undefined
+          }
+        >
+          {r.malla.grupos?.map((g) => g.nombre).join(", ") ??
+            r.malla.grupo?.nombre ??
+            "—"}
         </b>
       </div>
       <div>
