@@ -37,6 +37,7 @@ import { ApiError } from "@/lib/api/cliente";
 import {
   leadTime,
   reporteSt,
+  transferencia,
   type BloqueoSt,
   type ConfiguracionSt,
   type GrupoCfgSt,
@@ -113,6 +114,8 @@ const LUGAR: Partial<Record<keyof TiendaCfgSt, Catalogo>> = {
 
 interface Col<T> {
   clave: keyof T & string;
+  /** Si otra columna ya usa esa clave */
+  id?: string;
   et: string;
   req?: boolean;
   ancho: number;
@@ -1428,7 +1431,7 @@ function TablaFilas<T extends object>({
             <th className="nu">#</th>
             {columnas.map((c) => (
               <th
-                key={c.clave}
+                key={c.id ?? c.clave}
                 className={c.req ? "req" : ""}
                 title={c.ayuda}
                 style={{ minWidth: c.ancho }}
@@ -1449,7 +1452,7 @@ function TablaFilas<T extends object>({
                 <td className="nu tenue">{i + 1}</td>
                 {columnas.map((c) =>
                   c.fija ? (
-                    <td key={c.clave} className="st-fija">
+                    <td key={c.id ?? c.clave} className="st-fija">
                       {c.clave === "codigo" ? (
                         <span className="st-cod">{fila[c.clave] || "—"}</span>
                       ) : (
@@ -1459,9 +1462,9 @@ function TablaFilas<T extends object>({
                       )}
                     </td>
                   ) : c.celda ? (
-                    <td key={c.clave}>{c.celda(f, i)}</td>
+                    <td key={c.id ?? c.clave}>{c.celda(f, i)}</td>
                   ) : (
-                    <td key={c.clave}>
+                    <td key={c.id ?? c.clave}>
                       <CampoSugerido
                         valor={String(fila[c.clave] ?? "")}
                         onCambio={(v) => onCampo(i, c.clave, v)}
@@ -1733,6 +1736,18 @@ function SeccionRecepcion({
   );
 }
 
+/** El clúster de una tienda, como lo busca el backend: por su código o, si no, por el nombre */
+function clusterDe(
+  todos: { nombre: string; almacenes: { code: string }[] }[],
+  codigo: string,
+): string {
+  if (!codigo) return "";
+  const suyos = todos.filter((c) => c.almacenes.some((a) => a.code === codigo));
+  return (suyos.length ? suyos : todos.filter((c) => c.nombre.includes(codigo)))
+    .map((c) => c.nombre)
+    .join(", ");
+}
+
 /* ───────── Transferencia: de dónde sale y su agenda, por tienda, como en Transferencia ───────── */
 function SeccionTransferencia({
   b,
@@ -1754,8 +1769,54 @@ function SeccionTransferencia({
   const [origen, setOrigen] = useState<{ code: string; nombre: string } | null>(
     null,
   );
-  const columnas = (gi: number): Col<TiendaCfgSt>[] => [
-    ...TIENDA_FIJA,
+  const porDestino = por === "destino";
+  // Una sola petición: el clúster de cada tienda sale del catálogo entero
+  const clusters = useQuery({
+    queryKey: ["transferencia-clusters", pais],
+    queryFn: async () => (await transferencia.clusters("", pais)).clusters,
+    enabled: porDestino,
+    staleTime: 5 * 60_000,
+  });
+  const colDestino: Col<TiendaCfgSt> = {
+    clave: "codigo",
+    id: "cluster",
+    et: "Clúster de destino",
+    ancho: 220,
+    ayuda: "El clúster de la tienda, al que llega la transferencia",
+    celda: (t) => {
+      const suyo = clusterDe(clusters.data ?? [], t.codigo);
+      if (suyo) return <span className="st-cluster">{suyo}</span>;
+      return (
+        <span className="st-cluster tenue">
+          {clusters.isLoading
+            ? "Buscando…"
+            : clusters.isError
+              ? t.codigo
+              : "Sin clúster en Ripley"}
+        </span>
+      );
+    },
+  };
+  const colSaleDe: Col<TiendaCfgSt> = {
+    clave: "origen",
+    id: "saleDe",
+    et: "Sale de",
+    ancho: 80,
+    ayuda: "La sucursal de stock de la agenda elegida: se pone sola",
+    celda: (t) =>
+      t.agendaTransferencia && t.origen ? (
+        <span className="st-cod">{t.origen}</span>
+      ) : (
+        <span className="tenue">—</span>
+      ),
+  };
+  const columnas = (gi: number): Col<TiendaCfgSt>[] => {
+    const [origen, agenda] = colsOrigen(gi);
+    return porDestino
+      ? [...TIENDA_FIJA, colDestino, agenda, colSaleDe]
+      : [...TIENDA_FIJA, origen, agenda];
+  };
+  const colsOrigen = (gi: number): Col<TiendaCfgSt>[] => [
     {
       clave: "origen",
       et: "Sucursal de stock",
@@ -1780,7 +1841,9 @@ function SeccionTransferencia({
       clave: "agendaTransferencia",
       et: "Agenda de transferencia",
       ancho: 280,
-      ayuda: "Opcional: la agenda que llega a la tienda",
+      ayuda: porDestino
+        ? "Opcional: las que llegan a la tienda, desde cualquier sucursal"
+        : "Opcional: la agenda que llega a la tienda desde esa sucursal",
       celda: (t, i) => (
         <AgendaTransferenciaCampo
           pais={pais}
@@ -1843,37 +1906,46 @@ function SeccionTransferencia({
                   ]}
                 />
               </div>
-              <div className="campo st-trans-origen">
-                <label htmlFor="st-origen-todas">
-                  La misma sucursal para todas
-                </label>
-                <CampoSucursal
-                  id="st-origen-todas"
-                  pais={pais}
-                  codigo={origen?.code ?? ""}
-                  nombre={origen?.nombre}
-                  onElegir={setOrigen}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn secundario"
-                disabled={!origen}
-                title="Pone esta sucursal en todas las tiendas. Las que salen de otra se quedan sin agenda, para elegirla de nuevo"
-                onClick={() =>
-                  cambiar((c) =>
-                    c.grupos.forEach((g) =>
-                      g.tiendas.forEach((t) => {
-                        if (t.origen !== origen!.code)
-                          t.agendaTransferencia = "";
-                        t.origen = origen!.code;
-                      }),
-                    ),
-                  )
-                }
-              >
-                Poner en todas
-              </button>
+              {porDestino ? (
+                <p className="st-trans-nota">
+                  Se listan las agendas que llegan a cada tienda, desde
+                  cualquier sucursal. Al elegir una, su sucursal se pone sola.
+                </p>
+              ) : (
+                <>
+                  <div className="campo st-trans-origen">
+                    <label htmlFor="st-origen-todas">
+                      La misma sucursal para todas
+                    </label>
+                    <CampoSucursal
+                      id="st-origen-todas"
+                      pais={pais}
+                      codigo={origen?.code ?? ""}
+                      nombre={origen?.nombre}
+                      onElegir={setOrigen}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn secundario"
+                    disabled={!origen}
+                    title="Pone esta sucursal en todas las tiendas. Las que salen de otra se quedan sin agenda, para elegirla de nuevo"
+                    onClick={() =>
+                      cambiar((c) =>
+                        c.grupos.forEach((g) =>
+                          g.tiendas.forEach((t) => {
+                            if (t.origen !== origen!.code)
+                              t.agendaTransferencia = "";
+                            t.origen = origen!.code;
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Poner en todas
+                  </button>
+                </>
+              )}
             </div>
           </div>
           {b.grupos.map((g, gi) => (
