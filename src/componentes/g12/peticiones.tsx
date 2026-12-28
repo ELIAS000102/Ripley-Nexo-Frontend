@@ -13,7 +13,7 @@ import { CLAVES_G12, tituloG12 } from "./plantilla";
 
 /*
  * Cada petición a Ripley de una actualización: la del equipo (en curso o la
- * última) o una del historial (se guardan 60 días). Las cifras de arriba
+ * última) o una del historial (se guardan 60 días; sus peticiones, 30). Las cifras de arriba
  * filtran; se reintentan solo los cuadros con error y se exporta a Excel.
  */
 
@@ -79,6 +79,8 @@ export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado:
 
   const a = detalle.data?.actualizacion ?? (vista === "actual" ? actual : null);
   const todas = useMemo(() => detalle.data?.peticiones ?? [], [detalle.data]);
+  // Las hizo, pero ya se borraron: el detalle se guarda 30 días y la actualización, 60
+  const sinDetalle = !todas.length && !!a?.cuadros.some((c) => (c.peticiones ?? 0) > 0);
   const otras = (historial.data ?? []).filter((x) => x.id !== actual?.id);
 
   const opciones = [
@@ -139,7 +141,7 @@ export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado:
           <button
             className="btn secundario"
             style={{ height: 38 }}
-            disabled={!a?.id || exportando}
+            disabled={!a?.id || exportando || (detalle.isSuccess && sinDetalle)}
             title="Las peticiones de esta actualización en .xlsx, con su información de ejecución"
             onClick={async () => {
               setExportando(true);
@@ -212,7 +214,9 @@ export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado:
             {detalle.isFetching
               ? "Cargando las peticiones…"
               : vista !== "actual"
-                ? "Esa actualización no tiene peticiones (sus tablas salieron de lo ya generado)."
+                ? sinDetalle
+                  ? "El detalle de las peticiones se guarda 30 días: de esta actualización solo queda el resumen."
+                  : "Esa actualización no tiene peticiones (sus tablas salieron de lo ya generado)."
                 : actual?.estado === "en_curso"
                   ? "Actualizando: las peticiones aparecen aquí según termina cada tabla."
                   : actual
