@@ -17,8 +17,9 @@ import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados
  *    provincia, con sus días, última milla, volumen, servicio y estado. Un
  *    distrito que está en más de una zona sale en cada una, marcado con las
  *    otras («También en…»), y en el mapa va a rayas con sus colores.
- *  - OPL por rutas: los OPL de los grupos elegidos que llegan, y en un distrito, la
- *    ruta de cada uno. Nada lleva a otra pestaña con un clic: cada OPL (o
+ *  - OPL por rutas: los grupos elegidos que llegan; al abrir uno, solo sus OPL (y en
+ *    un distrito, la ruta de cada uno), con un botón para volver a los grupos. Ese
+ *    botón no mueve el mapa, y moverse por el mapa no cierra el grupo. Nada lleva a otra pestaña con un clic: cada OPL (o
  *    cada ruta, en un distrito) tiene su menú «⋯» con «Ver detalle», que abre
  *    en «Rutas por OPL» todas las rutas de ese OPL (de la zona de esa ruta, si
  *    es una ruta) y lleva el mapa a ellas.
@@ -72,15 +73,34 @@ export type ContenidoPanel =
       /** El color de cada zona en el mapa */
       colorZona: (mainZone: string) => string;
     }
-  | { tipo: "distrito"; foto: FotoMapaRutas; u: Ubicados; onVerOpl: VerOpl };
+  | {
+      tipo: "distrito";
+      /** Con un grupo abierto, solo lo de sus OPL */
+      foto: FotoMapaRutas;
+      u: Ubicados;
+      /** Los grupos que ve esta persona (null si no se pudieron leer: se listan los OPL sin agrupar) */
+      grupos: GrupoPanel[] | null;
+      abierto: GrupoPanel | null;
+      /** Abre un grupo, o vuelve a la lista de grupos (null) */
+      onGrupo: (id: string | null) => void;
+      onVerOpl: VerOpl;
+    };
+export interface GrupoPanel {
+  id: string;
+  nombre: string;
+  /** Los códigos de sus OPL */
+  codes: string[];
+}
 /** Pasa a «Rutas por OPL»: `zona` para ver solo esa; `todas` para que el mapa vaya a todas sus rutas (si no, se queda donde está) */
 export type VerOpl = (code: string, como: { zona?: string; todas: boolean }) => void;
 type ContenidoOpl = Extract<ContenidoPanel, { tipo: "opl" }>;
+type ContenidoDistrito = Extract<ContenidoPanel, { tipo: "distrito" }>;
 
 export function PanelRutas({ c, ambito, nav, migas }: { c: ContenidoPanel; ambito: Ambito; nav: Navegar; migas: Miga[] }) {
   if (c.tipo === "vacio") return <p className="mr-vacio">{c.texto}</p>;
   if (c.tipo === "opl") return <PanelOpl key={c.clave} c={c} ambito={ambito} nav={nav} migas={migas} />;
-  return <PanelDistrito foto={c.foto} u={c.u} ambito={ambito} migas={migas} onVerOpl={c.onVerOpl} />;
+  if (c.grupos && !c.abierto) return <PanelGrupos c={c} grupos={c.grupos} ambito={ambito} migas={migas} />;
+  return <PanelDistrito key={c.abierto?.id ?? ""} c={c} ambito={ambito} migas={migas} />;
 }
 
 const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
@@ -395,7 +415,55 @@ function NombreOpl({ o, color }: { o: OplFoto; color: string }) {
   );
 }
 
-function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRutas; u: Ubicados; ambito: Ambito; migas: Miga[]; onVerOpl: VerOpl }) {
+/** «OPL por rutas» sin un grupo abierto: los grupos que llegan a lo que se mira */
+function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupos: GrupoPanel[]; ambito: Ambito; migas: Miga[] }) {
+  const { foto, u, onGrupo } = c;
+  const enVista = useMemo(() => foto.rutas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito)), [foto, u, ambito]);
+  // En todo el país salen todos, aunque alguno no tenga rutas leídas; dentro de un lugar, los que llegan
+  const filas = grupos
+    .map((g) => ({ g, rutas: enVista.filter((r) => g.codes.includes(r.opl)) }))
+    .filter((x) => !ambito.dep || x.rutas.length);
+
+  return (
+    <div className="mr-panel">
+      <Migas migas={migas} />
+      <p className="mr-titulo">
+        {ambito.nombre ? `Grupos que llegan a ${ambito.nombre}` : "Tus grupos en el país"} · {filas.length}
+      </p>
+      <p className="mr-pista">
+        Abre un grupo para ver solo sus OPL{ambito.sub ? " y sus rutas en este distrito" : ""}.{!ambito.dep && " El color del mapa dice cuántos OPL llegan a cada zona."}
+      </p>
+      {!filas.length ? (
+        <p className="mr-vacio">Ninguno de tus grupos llega aquí.</p>
+      ) : (
+        <ul className="mr-lista">
+          {filas.map(({ g, rutas }) => (
+            <li key={g.id}>
+              <button type="button" className="mr-dist mr-abrir-grupo" disabled={!rutas.length} onClick={() => onGrupo(g.id)}>
+                <span>
+                  <b>{g.nombre}</b>
+                  <small>
+                    {rutas.length
+                      ? `${nDe(new Set(rutas.map((r) => r.opl)).size, "OPL", "OPL")}${ambito.sub ? "" : ` · ${nDe(new Set(rutas.map((r) => r.distrito)).size, "distrito", "distritos")} · ${nDe(activosDe(rutas), "activo", "activos")}`}`
+                      : g.codes.length
+                        ? "Sin rutas leídas todavía"
+                        : "Sin OPL"}
+                  </small>
+                </span>
+                {rutas.length > 0 && <Icono nombre="derecha" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!ambito.dep && <SinUbicar u={u} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
+    </div>
+  );
+}
+
+/** Los OPL del grupo abierto que llegan a lo que se mira y, en un distrito, sus rutas */
+function PanelDistrito({ c, ambito, migas }: { c: ContenidoDistrito; ambito: Ambito; migas: Miga[] }) {
+  const { foto, u, abierto, onGrupo, onVerOpl } = c;
   const enVista = useMemo(() => foto.rutas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito)), [foto, u, ambito]);
   const porOpl = new Map<string, RutaFoto[]>();
   for (const r of enVista) porOpl.set(r.opl, [...(porOpl.get(r.opl) ?? []), r]);
@@ -407,9 +475,18 @@ function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRut
 
   return (
     <div className="mr-panel">
+      {abierto && (
+        <div className="mr-cab mr-cab-grupo">
+          <button type="button" className="btn fantasma chico" title="Volver a la lista de grupos" onClick={() => onGrupo(null)}>
+            <Icono nombre="izquierda" />
+            Grupos
+          </button>
+          <b>{abierto.nombre}</b>
+        </div>
+      )}
       <Migas migas={migas} />
       <p className="mr-titulo">
-        {ambito.nombre ? `OPL que llegan a ${ambito.nombre}` : "OPL de tus grupos en el país"} · {opls.length}
+        {ambito.nombre ? `OPL que llegan a ${ambito.nombre}` : "OPL en el país"} · {opls.length}
       </p>
       {!ambito.sub && (
         <p className="mr-pista">
@@ -418,7 +495,7 @@ function PanelDistrito({ foto, u, ambito, migas, onVerOpl }: { foto: FotoMapaRut
       )}
       {lugar && <p className="mr-pista">Para Ripley: {[lugar.distrito, lugar.provincia, lugar.region].filter((x): x is string => !!x).map(bonito).join(", ")}</p>}
       {!opls.length ? (
-        <p className="mr-vacio">Ningún OPL de la configuración llega aquí.</p>
+        <p className="mr-vacio">{abierto ? "Ningún OPL de este grupo llega aquí." : "Ningún OPL de la configuración llega aquí."}</p>
       ) : (
         <ul className="mr-lista">
           {opls.map(({ o, i, filas }) => {

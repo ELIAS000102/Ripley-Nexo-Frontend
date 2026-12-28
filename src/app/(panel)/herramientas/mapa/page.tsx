@@ -415,7 +415,7 @@ export default function PaginaMapa() {
 type Vista = "mapa" | "opl" | "distrito" | "config";
 const DESCRIPCION: Record<Exclude<Vista, "mapa">, string> = {
   opl: "Dónde llegan las rutas de un OPL: búscalo con sus zonas y el mapa se acerca a sus distritos. Lo que buscas lo ves solo tú.",
-  distrito: "Qué OPL de tus grupos llegan a cada zona: abre un departamento y elige un distrito. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
+  distrito: "Qué grupos de OPL llegan a cada zona: abre un grupo para ver solo sus OPL, y elige un distrito para ver sus rutas. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
   config: "Los grupos de OPL cuyas rutas se guardan para el mapa: se agregan poco a poco y cada OPL lleva sus zonas y su color.",
 };
 const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
@@ -477,9 +477,13 @@ function Herramienta({ pais }: { pais: Pais }) {
   const cortes = useRef(new Map<string, AbortController>());
   /** «OPL por rutas»: los grupos que ve esta persona (null = todos), recordados en este navegador */
   const [gruposSel, setGruposSelSolo] = useState<string[] | null>(() => leerGrupos(pais));
+  /** «OPL por rutas»: el grupo abierto en el panel (null = la lista de grupos) */
+  const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null);
   const setGruposSel = useCallback(
     (v: string[] | null) => {
       setGruposSelSolo(v);
+      // Si el grupo abierto deja de estar entre los elegidos, se vuelve a la lista
+      setGrupoAbierto((g) => (g && v && !v.includes(g) ? null : g));
       guardarGrupos(pais, v);
     },
     [pais],
@@ -752,10 +756,16 @@ function Herramienta({ pais }: { pais: Pais }) {
       return sinFoto(`Todavía no se han leído las rutas de ${NOMBRE_PAIS[pais]}. Arma los grupos en «Configuración» y pulsa «Actualizar rutas».`);
     if (!foto.opls.length) return sinFoto("La foto no tiene OPL: agrégalos a un grupo en «Configuración» y vuelve a actualizar las rutas.");
     if (visibles && !visibles.size) return sinFoto(grupos.length ? "Elige al menos un grupo con OPL para ver sus rutas." : "Todavía no hay grupos: arma el primero en «Configuración».");
+    if (config.isLoading) return sinFoto("Cargando los grupos…");
     // Solo los de la configuración, y de ellos los de los grupos que ve esta persona
     const conf = new Set(foto.opls.filter((o) => !o.buscado && (!visibles || visibles.has(o.code))).map((o) => o.code));
     if (!conf.size) return sinFoto("Los OPL de los grupos elegidos todavía no tienen rutas leídas: pulsa «Actualizar rutas».");
-    const fotoConf = { ...foto, opls: foto.opls.filter((o) => conf.has(o.code)), rutas: foto.rutas.filter((r) => conf.has(r.opl)) };
+    // Con un grupo abierto, el panel y los colores del mapa son solo de sus OPL
+    const misGrupos = visibles ? grupos.filter((g) => gruposElegidos.includes(g.id)).map((g) => ({ id: g.id, nombre: g.nombre, codes: g.opls.map((o) => o.code) })) : null;
+    const abierto = misGrupos?.find((g) => g.id === grupoAbierto) ?? null;
+    const enCapa = (code: string) => conf.has(code) && (!abierto || abierto.codes.includes(code));
+    // El color se fija antes de filtrar: el de un OPL no cambia según el grupo que se mire
+    const fotoConf = { ...foto, opls: foto.opls.map((o, i) => ({ ...o, color: colorOpl(o.color, i) })).filter((o) => enCapa(o.code)), rutas: foto.rutas.filter((r) => enCapa(r.opl)) };
     const c = contar(fotoConf.rutas, u);
     const max = Math.max(1, ...[...c.sub.values(), ...c.prov.values(), ...c.dep.values()].map((x) => x.opls.size));
     const tintes = (m: Map<string, Conteo>) =>
@@ -779,6 +789,9 @@ function Herramienta({ pais }: { pais: Pais }) {
         tipo: "distrito",
         foto: fotoConf,
         u,
+        grupos: misGrupos,
+        abierto,
+        onGrupo: setGrupoAbierto,
         // Desde el menú «⋯»: el detalle (una zona, o todas) deja el mapa donde está; «todas sus rutas» lo lleva a ellas
         onVerOpl: (code, { zona, todas }) => {
           const nombre = foto.opls.find((x) => x.code === code)?.nombre ?? code;
@@ -793,7 +806,7 @@ function Herramienta({ pais }: { pais: Pais }) {
     };
     };
     return { opl: abiertas.has("opl") ? armar("opl") : undefined, distrito: abiertas.has("distrito") ? armar("distrito") : undefined };
-  }, [abiertas, e, estado.isError, lectura.isError, lectura.isLoading, foto, u, consulta, lecturas, fuenteOpl, leerOpl, visibles, grupos.length, setVista, pais, encuadrado]);
+  }, [abiertas, e, estado.isError, lectura.isError, lectura.isLoading, foto, u, consulta, lecturas, fuenteOpl, leerOpl, visibles, grupos, gruposElegidos, grupoAbierto, config.isLoading, setVista, pais, encuadrado]);
   // Mientras se leen (para esta persona) las rutas del OPL de la barra
   const leyendoBarra = lecturaBarra?.estado === "leyendo";
   const avisosVista = vista === "opl" ? (fuenteOpl?.propia ? fuenteOpl.foto.avisos : (foto?.avisos ?? []).filter((x) => !!consulta && x.startsWith(`${consulta.code} `))) : (foto?.avisos ?? []);

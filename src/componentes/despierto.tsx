@@ -13,7 +13,7 @@ import { ajustarEfectosAutomaticos } from "@/lib/efectos";
  * - cada 4 minutos toca el frontend y el backend para que no se duerman;
  * - al volver a la pestaña (o recuperar la red) los despierta enseguida y
  *   vuelve a precargar los apartados del menú, así el clic responde al instante.
- * Al backend basta con llegarle: no importa lo que conteste (no-cors).
+ * Al backend basta con llegarle, en /salud (pública): no importa lo que conteste (no-cors).
  *
  * Volver a la pestaña dispara «focus» y «visibilitychange» a la vez, y pasa a
  * menudo: se despierta y se precarga como mucho una vez por minuto, para no
@@ -24,7 +24,7 @@ const COMO_MUCHO_CADA_MS = 60_000;
 
 function tocar() {
   fetch("/", { method: "HEAD", cache: "no-store" }).catch(() => null);
-  fetch(API_URL, { mode: "no-cors", cache: "no-store" }).catch(() => null);
+  fetch(`${API_URL}/salud`, { mode: "no-cors", cache: "no-store" }).catch(() => null);
 }
 
 export function MantenerDespierto() {

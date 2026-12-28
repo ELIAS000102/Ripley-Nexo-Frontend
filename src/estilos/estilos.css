@@ -417,6 +417,15 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-ruta-fila + .mr-ruta-fila { padding-top: 6px; border-top: 1px dashed var(--linea); }
 /* Configuración por grupos: los OPL de cada grupo, un poco metidos en el índice */
 .g12-indice-item.mr-indice-opl { padding-left: 26px; }
+/* «OPL por rutas»: la lista de grupos y la cabecera del grupo abierto */
+.mapa-lista button.mr-abrir-grupo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; }
+.mr-abrir-grupo > span { display: grid; gap: 2px; min-width: 0; text-align: left; }
+.mr-abrir-grupo b { font-weight: 500; color: var(--tinta); overflow-wrap: anywhere; }
+.mr-abrir-grupo small { font-size: 12px; color: var(--apagado); }
+.mr-abrir-grupo > svg { flex: none; width: 14px; color: var(--apagado); }
+.mr-cab-grupo { display: flex; align-items: center; gap: 8px; }
+.mapa-lista .mr-cab-grupo > button { flex: none; width: auto; min-height: 30px; margin-left: -8px; padding: 0 8px; }
+.mr-cab-grupo b { min-width: 0; overflow-wrap: anywhere; }
 .mr-nombre-grupo { width: 320px; max-width: 100%; }
 .mr-nombre-grupo .g12-input { height: 38px; font-size: 14px; }
 .mr-grupo-opls { display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; }

@@ -41,6 +41,19 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.5.1",
+    fecha: "2026-12-28",
+    titulo: "«OPL por rutas» empieza por los grupos",
+    resumen: "Junto al mapa ves primero tus grupos y, al abrir uno, solo sus OPL.",
+    cambios: [
+      {
+        tipo: "mejora",
+        titulo: "De los grupos a sus OPL",
+        texto: "En «OPL por rutas» eliges un grupo y el panel y los colores del mapa quedan solo con sus OPL. Con el botón «Grupos» vuelves a la lista sin perder el lugar que estabas viendo en el mapa.",
+      },
+    ],
+  },
+  {
     version: "1.5.0",
     fecha: "2026-12-21",
     titulo: "Mapa de rutas por grupos, y cada uno lo suyo",
