@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Desplegable, SelectorFecha } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
+import { horaLarga, Kpi, NOMBRE_ESTADO_ACT, NOMBRE_RESULTADO, TONO_RESULTADO } from "@/componentes/solicitudes-comun";
 import {
   reporteSt,
   type ActualizacionSt,
@@ -27,25 +28,6 @@ export const NOMBRE_TIPO_ST: Record<PeticionSt["tipo"], string> = {
   pickingDt: "Picking DT",
   simulacion: "Simulación",
 };
-const NOMBRE_RESULTADO: Record<PeticionSt["estado"], string> = {
-  ok: "Correcta",
-  sin_datos: "Sin datos",
-  omitida: "Omitida",
-  error: "Error",
-};
-const TONO_RESULTADO: Record<PeticionSt["estado"], string> = {
-  ok: "bien",
-  sin_datos: "alerta",
-  omitida: "neutra",
-  error: "mal",
-};
-const NOMBRE_ESTADO_ACT: Record<string, [string, string]> = {
-  en_curso: ["En curso", "primaria"],
-  terminada: ["Terminada", "bien"],
-  cancelada: ["Cancelada", "alerta"],
-  abandonada: ["Interrumpida", "mal"],
-  fallida: ["Falló", "mal"],
-};
 const TITULO_IDS = {
   guardados: "Pidió con los ids guardados, sin buscarlos en Ripley",
   consultados:
@@ -66,46 +48,10 @@ const ETIQUETA_PEDIDO: Record<string, string> = {
   distrito: "Distrito",
 };
 
-const horaLarga = (iso: string) =>
-  new Date(iso).toLocaleTimeString("es-PE", { hour12: false });
-
 const etiquetaActualizacion = (a: ActualizacionSt) => {
   const r = a.resumen;
   return `${fechaHora(new Date(a.inicio))} → ${a.fin ? fechaHora(new Date(a.fin)).slice(-5) : "sin terminar"}${a.usuarioEmail ? ` · ${a.usuarioEmail}` : ""} · ${a.total} tiendas${r ? ` · ${r.total} peticiones${r.error ? ` · ${r.error} con error` : ""}` : ""}`;
 };
-
-/** Una cifra que filtra la tabla al pulsarla */
-function Kpi({
-  valor,
-  et,
-  tono = "",
-  estado: e,
-  titulo,
-  filtro,
-  onFiltro,
-}: {
-  valor: number;
-  et: string;
-  tono?: string;
-  estado?: string;
-  titulo?: string;
-  filtro: string;
-  onFiltro: (f: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`kpi g12-kpi-filtro${e !== undefined && filtro === e ? " activo" : ""}`}
-      style={tono ? { ["--k" as string]: `var(--${tono})` } : undefined}
-      disabled={e === undefined}
-      title={titulo}
-      onClick={() => e !== undefined && onFiltro(filtro === e ? "" : e)}
-    >
-      <span>{et}</span>
-      <b>{nf(valor)}</b>
-    </button>
-  );
-}
 
 export function SolicitudesSt({
   pais,

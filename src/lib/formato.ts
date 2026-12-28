@@ -23,11 +23,6 @@ export const hoy = () => {
   f.setHours(0, 0, 0, 0);
   return f;
 };
-export const masDias = (f: Date, n: number) => {
-  const x = new Date(f);
-  x.setDate(x.getDate() + n);
-  return x;
-};
 
 /** "Jue 26 nov 2026" */
 export const fechaLarga = (f: Date) =>

@@ -102,8 +102,6 @@ html[data-tema="oscuro"] .silvana-chat:hover { background: var(--linea-2); }
 .silvana-chat-titulo { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .silvana-chat-titulo b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .silvana-chat-titulo small { font-size: 12px; color: var(--tenue); }
-.silvana-estado { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--bien); background: var(--bien-suave); flex: none; }
-.silvana-estado i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .silvana-conversacion { flex: 1; overflow-y: auto; background: color-mix(in srgb, var(--superficie-2) 65%, var(--superficie)); }
 .silvana-hilo { max-width: 1160px; margin: 0 auto; padding: 26px 28px 34px; display: flex; flex-direction: column; gap: 24px; min-height: 100%; }
 .silvana-vacio { margin: auto; max-width: 620px; display: grid; justify-items: center; gap: 10px; text-align: center; color: var(--apagado); animation: entrar 0.35s ease-out; }
@@ -283,7 +281,6 @@ html[data-tema="oscuro"] .sv-barra { height: 4px; border-radius: 99px; backgroun
 
 @keyframes sv-orbita { to { --sv-angulo: 360deg; } }
 @keyframes sv-latido { 50% { opacity: 0.35; transform: scale(0.8); } }
-@keyframes sv-anillo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primario) 40%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
 @keyframes sv-indefinida { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
 @keyframes sv-texto { from { opacity: 0; transform: translateY(4px); } }
 @keyframes sv-pop { 0% { opacity: 0; transform: scale(0.4); } }
@@ -335,12 +332,6 @@ html[data-tema="oscuro"] .silvana-modo.modo-editor .silvana-modo-icono { color: 
 
 
 /* Las píldoras de estado de la cabecera del chat */
-.silvana-estado svg.i { width: 13px; height: 13px; }
-.silvana-estado { color: var(--apagado); background: var(--superficie-2); border: 1px solid var(--linea-2); }
-.silvana-estado.estado-trabajando { color: var(--primario); background: var(--primario-suave); border-color: var(--primario-borde); }
-.silvana-estado.estado-trabajando i { animation: sv-latido 1.2s ease-in-out infinite; }
-.silvana-estado.estado-aplicando { color: var(--alerta); background: var(--alerta-suave); border-color: color-mix(in srgb, var(--alerta) 35%, transparent); }
-.silvana-estado.estado-aplicando svg.i { animation: sv-escribe 0.9s ease-in-out infinite; }
 
 
 /* El lápiz en la esquina del logo */
@@ -368,12 +359,11 @@ html[data-tema="oscuro"] .sv-lapiz { color: #1a1408; }
 
 @keyframes sv-escribe { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 25% { transform: translate(-1.5px, 1px) rotate(-12deg); } 50% { transform: translate(1px, -0.5px) rotate(6deg); } 75% { transform: translate(-0.5px, 1px) rotate(-8deg); } }
 @keyframes sv-trazo { 0% { transform: scaleX(0); opacity: 1; } 60% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
-@keyframes sv-latido-ambar { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--alerta) 45%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @keyframes sv-latido-bien { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bien) 50%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 @keyframes sv-hecho { 0% { transform: scale(0.3) rotate(-30deg); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sv-lapiz, .sv-lapiz svg.i, .sv-trazo, .con-lapiz, .silvana-estado svg.i { animation: none !important; }
+  .sv-lapiz, .sv-lapiz svg.i, .sv-trazo, .con-lapiz { animation: none !important; }
 }
 
 /* ───────── Los cuadros del chat: que quepan y moverse a lo ancho ───────── */
@@ -539,41 +529,6 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 }
 @media (prefers-reduced-motion: reduce) { .aviso-mon, .aviso-mon-punto, .menu-alerta { animation: none !important; } }
 
-/* ───────── Notificaciones: avisos y novedades ───────── */
-.ntf-pestana { display: inline-flex; align-items: center; gap: 6px; }
-.ntf-cuenta { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--mal); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 18px; text-align: center; }
-.ntf { overflow: clip; }
-.ntf-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--linea-2); }
-.ntf-barra .espacio { flex: 1; }
-.ntf-cargando { display: grid; gap: 10px; padding: 16px 18px; }
-.ntf-dia + .ntf-dia { border-top: 1px solid var(--linea-2); }
-.ntf-dia-titulo { position: sticky; top: 60px; z-index: 1; padding: 10px 18px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tenue); background: var(--superficie); }
-.ntf-lista { list-style: none; margin: 0; padding: 0 0 6px; }
-.ntf-aviso { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 18px; transition: background-color 0.4s; }
-.ntf-aviso + .ntf-aviso { border-top: 1px dashed var(--linea-2); }
-.ntf-punto { width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; flex-shrink: 0; background: var(--primario); }
-.ntf-aviso.mal .ntf-punto { background: var(--mal); }
-.ntf-aviso.bien .ntf-punto { background: var(--bien); }
-.ntf-aviso:not(.sin-leer) .ntf-punto { background: transparent; box-shadow: inset 0 0 0 1.5px var(--linea); }
-.ntf-aviso.sin-leer::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primario); }
-.ntf-aviso.sin-leer.mal::before { background: var(--mal); }
-.ntf-aviso.sin-leer.bien::before { background: var(--bien); }
-.ntf-aviso-cuerpo { flex: 1; min-width: 0; }
-.ntf-aviso-cab { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.ntf-aviso-cab b { font-weight: 500; }
-.ntf-aviso.sin-leer .ntf-aviso-cab b { font-weight: 600; }
-.ntf-tipo { font-size: 11.5px; color: var(--tenue); }
-.ntf-mensaje { margin-top: 3px; font-size: 13.5px; color: var(--tinta-2); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.ntf-aviso:not(.sin-leer) .ntf-mensaje { color: var(--apagado); }
-.ntf-hora { display: block; margin-top: 4px; font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
-.ntf-vacio { display: grid; justify-items: center; gap: 6px; padding: 48px 18px; text-align: center; color: var(--apagado); }
-.ntf-vacio svg.i { width: 28px; height: 28px; color: var(--tenue); margin-bottom: 4px; }
-.ntf-vacio b { color: var(--tinta); font-weight: 600; }
-.ntf-vacio p { max-width: 380px; font-size: 13px; }
-.ntf-resaltado { animation: ntf-resalto 2.4s ease-out; }
-@keyframes ntf-resalto { 0%, 35% { background: var(--primario-suave); box-shadow: 0 0 0 2px var(--primario-borde); } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
-
-
 /* Ajustes › Avisos: cómo desbloquear los avisos en el navegador */
 .aj-guia { margin: 0 24px 16px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--alerta) 45%, var(--linea)); border-radius: var(--r-1); background: var(--alerta-suave); font-size: 13px; }
 .aj-guia b { font-weight: 600; }
@@ -657,8 +612,8 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 .nov-grupo li.con-imagen { grid-column: 1 / -1; }
 .nov-figura { margin: 10px 0 4px; max-width: 640px; border: 1px solid var(--linea); border-radius: var(--r-1); overflow: hidden; background: var(--superficie-2); box-shadow: var(--sombra-1); }
 .nov-figura img { display: block; width: 100%; height: auto; }
-.nov-version.ntf-resaltado { animation: none; }
-.nov-version.ntf-resaltado .nov-tarjeta { animation: nov-resalto 2.4s ease-out; }
+.nov-version.nov-resaltada { animation: none; }
+.nov-version.nov-resaltada .nov-tarjeta { animation: nov-resalto 2.4s ease-out; }
 @keyframes nov-resalto { 0%, 35% { box-shadow: 0 0 0 3px var(--primario-borde); } 100% { box-shadow: var(--sombra-1); } }
 @media (max-width: 960px) { .nov { grid-template-columns: 1fr; } .nov-indice { display: none; } }
 @media (max-width: 760px) {
@@ -699,12 +654,6 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
   .aj-acerca-datos > div + div { border-left: 0; border-top: 1px solid var(--linea-2); }
   .aj-acerca-nuevo ul { grid-template-columns: 1fr; }
   .aj-acerca-v { font-size: 18px; }
-}
-
-@media (max-width: 760px) {
-  .ntf-barra { padding: 10px 14px; }
-  .ntf-aviso { padding: 12px 14px; }
-  .ntf-dia-titulo { padding: 10px 14px 6px; }
 }
 
 /* ───────── La tarjeta que pide el permiso de los avisos ───────── */

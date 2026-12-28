@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icono } from "../icono";
@@ -12,6 +12,7 @@ import type { Pais } from "@/lib/api/sesion";
 import { fechaHora } from "@/lib/formato";
 import { LAYOUT_LT } from "./lead-time";
 import { cuadroG12 } from "./plantilla";
+import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración propia de Lead Time (2026-12-18): la hora de corte con la
@@ -91,8 +92,7 @@ export function ConfigLeadTime({ pais, version, yo, onVolver }: { pais: Pais; ve
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<{ texto: React.ReactNode; error?: boolean } | null>(null);
   const [seccion, setSeccion] = useState<ClaveG12 | null>(null);
-  const barra = useRef<HTMLElement>(null);
-  const [barraVisible, setBarraVisible] = useState(true);
+  const [barra, barraVisible] = useBarraVisible(borrador != null);
   const cuadros = useMemo(() => lectura.data?.cuadros ?? [], [lectura.data]);
 
   const cargar = (r: LecturaConfigLeadTimeG12) => {
@@ -103,24 +103,10 @@ export function ConfigLeadTime({ pais, version, yo, onVolver }: { pais: Pais; ve
   // La primera lectura entra en el editor (al renderizar, sin efecto: no pinta dos veces)
   if (lectura.data && !borrador) cargar(lectura.data);
 
-  // La barra de guardar sale abajo cuando la de arriba ya no se ve
-  useEffect(() => {
-    const el = barra.current;
-    if (!el) return;
-    const o = new IntersectionObserver(([e]) => setBarraVisible(e.isIntersecting));
-    o.observe(el);
-    return () => o.disconnect();
-  }, [borrador != null]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const texto = borrador ? JSON.stringify(aConfig(borrador, cuadros)) : null;
   const sucia = !!texto && !!guardada && texto !== guardada.texto;
 
-  useEffect(() => {
-    if (!sucia) return;
-    const antes = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", antes);
-    return () => removeEventListener("beforeunload", antes);
-  }, [sucia]);
+  useAvisarAlSalir(sucia);
 
   const cambiar = (clave: string, fn: (c: Borrador[string]) => void) =>
     setBorrador((b) => {

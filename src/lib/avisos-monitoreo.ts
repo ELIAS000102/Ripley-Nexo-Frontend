@@ -197,7 +197,6 @@ export function desbloquearAudio() {
     /* sin audio */
   }
 }
-export const audioListo = () => audio?.state === "running";
 
 /** Los sonidos grabados, ya decodificados: se bajan la primera vez que hacen falta */
 const grabados = new Map<string, Promise<AudioBuffer | null>>();

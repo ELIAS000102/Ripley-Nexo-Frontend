@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -32,6 +31,8 @@ import {
 } from "@/componentes/st/vistas";
 import { useSesion } from "@/hooks/use-sesion";
 import { useEnVivo } from "@/componentes/en-vivo";
+import { Pestanas } from "@/componentes/pestanas";
+import { Ahora, pasoActual, TarjetaProgreso, useUltima } from "@/componentes/progreso";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import {
   reporteSt,
@@ -786,117 +787,37 @@ function Progreso({
   onCancelar: () => void;
 }) {
   const a = e?.enCurso ?? null;
-  const ultimo = useRef(a);
-  if (a) ultimo.current = a;
-  const x = a ?? ultimo.current;
+  const x = useUltima(a);
   if (!x) return <div className="g12-progreso cerrado" />;
-  const pasos = x.pasos ?? [];
-  const mio = x.usuarioEmail === yo;
   // Un cambio de días de RT o DT (clic derecho) se sigue igual, contando días
   const cambio = x.tipo === "cambio";
-  const que = cambio
-    ? `cambiando días del picking ${x.tabla === "pickingDt" ? "DT" : "RT"}`
-    : "actualizando el Reporte ST";
-  const unidad = cambio ? "días" : "tiendas";
-  const actual =
-    pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ??
-    pasos.find((p) => p.hechas < p.total);
   return (
-    <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
-      <div className="g12-progreso-dentro">
-        <div className="g12-progreso-cab">
-          <span className="giro-chico g12-giro" aria-hidden="true" />
-          <div className="g12-progreso-titulo">
-            <div>
-              {mio ? (
-                <b>Estás {que}</b>
-              ) : (
-                <>
-                  <b>{x.usuarioEmail ?? "Alguien"}</b> está {que}
-                </>
-              )}{" "}
-              <span className="etiqueta neutra">{x.pais}</span>
-            </div>
-            <small>
-              Desde las {hora(new Date(x.inicio))} · lleva{" "}
-              {duracion(Date.now() - +new Date(x.inicio))}
-              {actual ? (
-                <>
-                  {" "}
-                  · ahora: <b>{actual.titulo}</b>
-                </>
-              ) : null}
-              {x.actual ? ` · última tienda: ${x.actual}` : ""}
-            </small>
-          </div>
-          <span
-            className="g12-progreso-cifra"
-            title={cambio ? "Días terminados" : "Tiendas terminadas"}
-          >
-            {x.hechas}
-            <small>/{x.total}</small>
-          </span>
-          {mio && a && (
-            <button
-              type="button"
-              className="btn secundario chico g12-cancelar"
-              onClick={onCancelar}
-            >
-              Cancelar
-            </button>
-          )}
-        </div>
-        <div
-          className="g12-progreso-barra"
-          role="progressbar"
-          aria-label={cambio ? "Días terminados" : "Tiendas terminadas"}
-          aria-valuemin={0}
-          aria-valuemax={x.total}
-          aria-valuenow={x.hechas}
-        >
-          <span
-            style={{
-              width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%`,
-            }}
-          />
-        </div>
-        {pasos.length > 0 && (
-          <ol className="g12-pasos">
-            {pasos.map((p) => {
-              const est =
-                p.hechas >= p.total
-                  ? p.errores
-                    ? "fallo"
-                    : "hecho"
-                  : p === actual
-                    ? "actual"
-                    : "pendiente";
-              return (
-                <li
-                  key={p.clave}
-                  className={est}
-                  title={`${p.hechas} de ${p.total} ${unidad}${p.errores ? (cambio ? ` · ${p.errores} sin cambiar` : ` · ${p.errores} peticiones con error`) : ""}`}
-                >
-                  <i aria-hidden="true">
-                    {est === "hecho" && <Icono nombre="check" />}
-                    {est === "fallo" && <Icono nombre="cerrar" />}
-                  </i>
-                  {p.titulo}{" "}
-                  <span className="st-paso-cifra">
-                    {p.hechas}/{p.total}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <p className="g12-progreso-pie">
-          {cambio
-            ? "Lo hace el servidor: puedes cerrar la pestaña. Mientras tanto nadie puede actualizar; al terminar, el reporte se corrige para todo el equipo."
-            : "Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina; las peticiones se ven en «Solicitudes» según avanza."}
-        </p>
-      </div>
-    </div>
+    <TarjetaProgreso
+      x={x}
+      abierta={!!a}
+      yo={yo}
+      que={
+        cambio
+          ? `cambiando días del picking ${x.tabla === "pickingDt" ? "DT" : "RT"}`
+          : "actualizando el Reporte ST"
+      }
+      lleva={duracion(Date.now() - +new Date(x.inicio))}
+      detalle={
+        <>
+          <Ahora paso={pasoActual(x.pasos ?? [])} />
+          {x.actual ? ` · última tienda: ${x.actual}` : ""}
+        </>
+      }
+      cifra={cambio ? "Días terminados" : "Tiendas terminadas"}
+      unidad={cambio ? "días" : "tiendas"}
+      conError={cambio ? "sin cambiar" : "peticiones con error"}
+      pie={
+        cambio
+          ? "Lo hace el servidor: puedes cerrar la pestaña. Mientras tanto nadie puede actualizar; al terminar, el reporte se corrige para todo el equipo."
+          : "Lo hace el servidor: puedes cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina; las peticiones se ven en «Solicitudes» según avanza."
+      }
+      onCancelar={onCancelar}
+    />
   );
 }
 
@@ -1096,50 +1017,6 @@ function porTipo(fallidas: { agenda: string }[]) {
 }
 
 /* Las pestañas, con la misma raya que se desliza del G12 */
-function Pestanas({
-  pestanas,
-  valor,
-  onCambio,
-}: {
-  pestanas: [Pestana, string, ReactNode?][];
-  valor: Pestana;
-  onCambio: (p: Pestana) => void;
-}) {
-  const nav = useRef<HTMLElement>(null);
-  const raya = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const mover = () => {
-      const b = nav.current?.querySelector<HTMLElement>(
-        '[aria-selected="true"]',
-      );
-      if (b && raya.current) {
-        raya.current.style.width = `${b.offsetWidth}px`;
-        raya.current.style.transform = `translateX(${b.offsetLeft}px)`;
-      }
-    };
-    mover();
-    const o = new ResizeObserver(mover);
-    if (nav.current) o.observe(nav.current);
-    return () => o.disconnect();
-  });
-  return (
-    <nav className="g12-pestanas" role="tablist" ref={nav}>
-      <span className="raya" ref={raya} aria-hidden="true" />
-      {pestanas.map(([p, nombre, cuenta]) => (
-        <button
-          key={p}
-          role="tab"
-          aria-selected={p === valor}
-          onClick={() => onCambio(p)}
-        >
-          {nombre}
-          {cuenta}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
 /** En pantalla las tablas se deslizan; en la imagen van enteras */
 function imagen() {
   const origen = document.querySelector<HTMLElement>("#st-imagen")!;

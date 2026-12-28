@@ -4,7 +4,7 @@
  */
 
 import { api, descargar, leerFlujo } from "./cliente";
-import type { Pais, Sesion, Usuario } from "./sesion";
+import type { Pais, Sesion } from "./sesion";
 
 /* ───────── Sesión ───────── */
 
@@ -21,7 +21,6 @@ export const auth = {
   /** Con la sesión ya iniciada, o { mensaje } si el proyecto exige confirmar el correo */
   registrar: (datos: DatosRegistro) => api.post<Sesion | { mensaje: string }>("/auth/registro", datos, { publica: true }),
   salir: () => api.post<unknown>("/auth/logout"),
-  yo: () => api.get<Usuario & { actualizadoEn?: string }>("/auth/me"),
 };
 
 /* ───────── Días de una agenda (picking, recepción y transferencia) ───────── */
@@ -285,8 +284,6 @@ export interface EstadoCds {
 }
 
 export const reporteCds = {
-  /** El reporte al momento, sin guardarlo (lo de antes; la agente usa el servicio) */
-  ver: (p: { pais: Pais; dias: number; desde: string }) => api.get<ReporteCds>("/reportes/cds", p),
   /** Como el ST: se actualiza en segundo plano, uno a la vez por país, y todos ven el último */
   estado: (pais: Pais) => api.get<EstadoCds>("/reportes/cds/estado", { pais }),
   guardado: (pais: Pais) => api.get<{ reporte: ReporteCdsGuardado | null }>("/reportes/cds/guardado", { pais }),
@@ -708,23 +705,6 @@ export const g12 = {
   /* El Excel de carga del Oracle de cada persona */
   excelOracle: (pais: Pais, reemplazar = false) => descargar("POST", "/reportes/g12/oracle/excel", { params: { pais, reemplazar: reemplazar ? "true" : undefined } }, "G12-carga-oracle.xlsx"),
   claveOracle: () => api.post<{ clave: string }>("/reportes/g12/oracle/clave"),
-};
-
-/* ───────── Notificaciones ───────── */
-
-export interface Aviso {
-  id: string;
-  tipo: string;
-  titulo: string;
-  mensaje: string;
-  leida: boolean;
-  creado_en: string;
-}
-
-export const notificaciones = {
-  listar: () => api.get<{ sinLeer: number; avisos: Aviso[] }>("/notificaciones"),
-  marcarTodas: () => api.post<unknown>("/notificaciones/leidas"),
-  marcarLeida: (id: string) => api.post<unknown>(`/notificaciones/${id}/leida`),
 };
 
 /* ───────── Reporte ST (como el G12: en segundo plano, igual para todos) ───────── */
@@ -1549,7 +1529,6 @@ export interface MensajeChat {
   texto: string;
   datos?: Record<string, unknown> | null;
   creado_en?: string;
-  ejecucion_id?: string | null;
 }
 
 export const chats = {

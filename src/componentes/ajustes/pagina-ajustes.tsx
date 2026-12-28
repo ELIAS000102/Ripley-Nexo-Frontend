@@ -685,7 +685,7 @@ function SeccionAcerca() {
               <span className="aj-acerca-etiqueta">Lo nuevo en la {VERSION}</span>
               <b>{ultima.titulo}</b>
             </div>
-            <Link href={`/notificaciones?ver=novedades&version=${VERSION}`} className="btn secundario chico">
+            <Link href={`/notificaciones?version=${VERSION}`} className="btn secundario chico">
               Ver todas las novedades
               <Icono nombre="derecha" />
             </Link>

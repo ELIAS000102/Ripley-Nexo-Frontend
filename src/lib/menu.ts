@@ -67,7 +67,7 @@ export const MENU_ABAJO: GrupoMenu[] = [{ titulo: "Cuenta", items: [{ ruta: "/aj
 export const MENU: GrupoMenu[] = [...MENU_ARRIBA, ...MENU_MAS, ...MENU_ABAJO];
 
 /** Páginas que no salen en el menú (se llega a ellas por otro sitio) pero sí en la miga de arriba */
-const FUERA_DEL_MENU: GrupoMenu[] = [{ titulo: "Cuenta", items: [{ ruta: "/notificaciones", titulo: "Notificaciones", icono: "campana", sinPais: true }] }];
+const FUERA_DEL_MENU: GrupoMenu[] = [{ titulo: "Cuenta", items: [{ ruta: "/notificaciones", titulo: "Novedades", icono: "campana", sinPais: true }] }];
 
 export const estaEnMas = (ruta: string) => MENU_MAS.some((g) => g.items.some((i) => i.ruta === ruta));
 

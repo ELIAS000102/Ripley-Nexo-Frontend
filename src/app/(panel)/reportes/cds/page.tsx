@@ -7,6 +7,7 @@ import { ConfiguracionCdsVista } from "@/componentes/cds/configuracion";
 import { SolicitudesCds } from "@/componentes/cds/solicitudes";
 import { celdaCds, useMenuPickingCds, type MenuPickingCds } from "@/componentes/cds/editar-picking";
 import { Pestanas } from "@/componentes/pestanas";
+import { Ahora, pasoActual, TarjetaProgreso, useUltima } from "@/componentes/progreso";
 import { Icono } from "@/componentes/icono";
 import { BotonImagen } from "@/componentes/boton-imagen";
 import { useNotificar } from "@/componentes/notas";
@@ -15,7 +16,7 @@ import { useEnVivo } from "@/componentes/en-vivo";
 import { useSesion } from "@/hooks/use-sesion";
 import { reporteCds, type ActualizacionCds, type CdReporte, type EstadoCds, type RegistroCd, type ReporteCds, type ReporteCdsGuardado } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { aIso, deIso, duracion, fechaHora, hora, hoy, nf } from "@/lib/formato";
+import { aIso, deIso, duracion, fechaHora, hoy, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
 import { escala } from "@/lib/escala";
 
@@ -358,88 +359,33 @@ function EstadoCdsLinea({ e, r, yo, pais }: { e: EstadoCds | undefined; r: Repor
 /* ───────── La actualización en curso, como en el ST: quién, desde cuándo, cada CD ───────── */
 function Progreso({ e, yo, onCancelar }: { e: EstadoCds | undefined; yo: string | null; onCancelar: () => void }) {
   const a = e?.enCurso ?? null;
-  // La última que se vio sigue en pantalla mientras la tarjeta se cierra
-  const [ultimo, setUltimo] = useState(a);
-  if (a && a !== ultimo) setUltimo(a);
-  const x = a ?? ultimo;
+  const x = useUltima(a);
   if (!x) return <div className="g12-progreso cerrado" />;
-  const pasos = x.pasos ?? [];
-  const mio = x.usuarioEmail === yo;
-  const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
   // Un cambio de días del picking (clic derecho) se sigue igual, contando días
   const cambio = x.tipo === "cambio";
-  const que = cambio ? "cambiando días del picking de los CDs" : "actualizando el Reporte de CDs";
-  const unidad = cambio ? "días" : "agendas";
   return (
-    <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
-      <div className="g12-progreso-dentro">
-        <div className="g12-progreso-cab">
-          <span className="giro-chico g12-giro" aria-hidden="true" />
-          <div className="g12-progreso-titulo">
-            <div>
-              {mio ? (
-                <b>Estás {que}</b>
-              ) : (
-                <>
-                  <b>{x.usuarioEmail ?? "Alguien"}</b> está {que}
-                </>
-              )}{" "}
-              <span className="etiqueta neutra">{x.pais}</span>
-            </div>
-            <small>
-              Desde las {hora(new Date(x.inicio))} · lleva {duracion(Date.now() - +new Date(x.inicio))}
-              {x.parametros ? ` · ${x.parametros.dias} ${x.parametros.dias === 1 ? "día" : "días"} desde el ${deIso(x.parametros.desde).toLocaleDateString("es-PE")}` : ""}
-              {x.total ? (
-                actual ? (
-                  <>
-                    {" "}
-                    · ahora: <b>{actual.titulo}</b>
-                  </>
-                ) : null
-              ) : x.actual ? (
-                ` · ${x.actual}…`
-              ) : null}
-            </small>
-          </div>
-          <span className="g12-progreso-cifra" title={cambio ? "Días terminados" : "Agendas consultadas"}>
-            {x.hechas}
-            <small>/{x.total || "…"}</small>
-          </span>
-          {mio && a && (
-            <button type="button" className="btn secundario chico g12-cancelar" onClick={onCancelar}>
-              Cancelar
-            </button>
-          )}
-        </div>
-        <div className="g12-progreso-barra" role="progressbar" aria-label={cambio ? "Días terminados" : "Agendas consultadas"} aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
-          <span style={{ width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%` }} />
-        </div>
-        {pasos.length > 0 && (
-          <ol className="g12-pasos">
-            {pasos.map((p) => {
-              const est = p.hechas >= p.total ? (p.errores ? "fallo" : "hecho") : p === actual ? "actual" : "pendiente";
-              return (
-                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total} ${unidad}${p.errores ? (cambio ? ` · ${p.errores} sin cambiar` : ` · ${p.errores} no respondieron`) : ""}`}>
-                  <i aria-hidden="true">
-                    {est === "hecho" && <Icono nombre="check" />}
-                    {est === "fallo" && <Icono nombre="cerrar" />}
-                  </i>
-                  {p.titulo}{" "}
-                  <span className="st-paso-cifra">
-                    {p.hechas}/{p.total}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <p className="g12-progreso-pie">
-          {cambio
-            ? "Lo hace el servidor en Ripley, una jornada con todos sus días cada vez: puedes cambiar de país o cerrar la pestaña. El reporte se corrige para todo el equipo cuando termina."
-            : "Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina."}
-        </p>
-      </div>
-    </div>
+    <TarjetaProgreso
+      x={x}
+      abierta={!!a}
+      yo={yo}
+      que={cambio ? "cambiando días del picking de los CDs" : "actualizando el Reporte de CDs"}
+      lleva={duracion(Date.now() - +new Date(x.inicio))}
+      detalle={
+        <>
+          {x.parametros ? ` · ${x.parametros.dias} ${x.parametros.dias === 1 ? "día" : "días"} desde el ${deIso(x.parametros.desde).toLocaleDateString("es-PE")}` : ""}
+          {x.total ? <Ahora paso={pasoActual(x.pasos ?? [])} /> : x.actual ? ` · ${x.actual}…` : null}
+        </>
+      }
+      cifra={cambio ? "Días terminados" : "Agendas consultadas"}
+      unidad={cambio ? "días" : "agendas"}
+      conError={cambio ? "sin cambiar" : "no respondieron"}
+      pie={
+        cambio
+          ? "Lo hace el servidor en Ripley, una jornada con todos sus días cada vez: puedes cambiar de país o cerrar la pestaña. El reporte se corrige para todo el equipo cuando termina."
+          : "Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El reporte cambia aquí para todo el equipo cuando termina."
+      }
+      onCancelar={onCancelar}
+    />
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flotante, navegarConFlechas, useFlotante } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
@@ -18,6 +18,7 @@ import { ConfiguracionG12Vista } from "@/componentes/g12/configuracion";
 import { LeadTime } from "@/componentes/g12/lead-time";
 import { ConfigLeadTime } from "@/componentes/g12/lead-time-config";
 import { useEnVivo } from "@/componentes/en-vivo";
+import { Pestanas } from "@/componentes/pestanas";
 import { usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
 import { g12, type ClaveG12, type EstadoG12, type ReporteG12 } from "@/lib/api/rutas";
@@ -240,36 +241,6 @@ function G12({ pais }: { pais: Pais }) {
 
       {detalle && r && <DetalleFila r={r} clave={detalle.clave} indice={detalle.indice} onCerrar={() => setDetalle(null)} />}
     </>
-  );
-}
-
-/* ───────── Pestañas: una raya que se desliza bajo la elegida ───────── */
-function Pestanas({ pestanas, valor, onCambio }: { pestanas: [Pestana, string, React.ReactNode?][]; valor: Pestana; onCambio: (p: Pestana) => void }) {
-  const nav = useRef<HTMLElement>(null);
-  const raya = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const mover = () => {
-      const b = nav.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (b && raya.current) {
-        raya.current.style.width = `${b.offsetWidth}px`;
-        raya.current.style.transform = `translateX(${b.offsetLeft}px)`;
-      }
-    };
-    mover();
-    const o = new ResizeObserver(mover);
-    if (nav.current) o.observe(nav.current);
-    return () => o.disconnect();
-  });
-  return (
-    <nav className="g12-pestanas" role="tablist" ref={nav}>
-      <span className="raya" ref={raya} aria-hidden="true" />
-      {pestanas.map(([p, nombre, cuenta]) => (
-        <button key={p} role="tab" aria-selected={p === valor} onClick={() => onCambio(p)}>
-          {nombre}
-          {cuenta}
-        </button>
-      ))}
-    </nav>
   );
 }
 

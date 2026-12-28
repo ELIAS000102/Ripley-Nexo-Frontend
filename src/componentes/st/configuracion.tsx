@@ -15,6 +15,7 @@ import {
   useFlotante,
 } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
+import { ItemIndice } from "@/componentes/indice-config";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { CampoSugerido } from "@/componentes/atajos/editor";
@@ -52,6 +53,7 @@ import type { Pais } from "@/lib/api/sesion";
 import { aIso, fechaHora, hoy, nf } from "@/lib/formato";
 import { ddmm } from "./vistas";
 import { esBase, fechaLt } from "@/componentes/leadtime/comun";
+import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del Reporte ST, con el diseño de la del G12: un índice a la
@@ -251,8 +253,7 @@ function Editor({
   const [seccion, setSeccion] = useState<Seccion>("recepcion");
   const archivo = useRef<HTMLInputElement>(null);
   const excel = useFlotante();
-  const barra = useRef<HTMLElement>(null);
-  const [barraVisible, setBarraVisible] = useState(true);
+  const [barra, barraVisible] = useBarraVisible();
   const guardadaTexto = useMemo(
     () => JSON.stringify(l.configuracion),
     [l.configuracion],
@@ -266,24 +267,7 @@ function Editor({
       return n;
     });
 
-  // La barra de guardar sale abajo cuando la de arriba ya no se ve
-  useEffect(() => {
-    const el = barra.current;
-    if (!el) return;
-    const o = new IntersectionObserver(([e]) =>
-      setBarraVisible(e.isIntersecting),
-    );
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
-
-  // Avisa antes de salir con cambios sin guardar
-  useEffect(() => {
-    if (!sucia) return;
-    const antes = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", antes);
-    return () => removeEventListener("beforeunload", antes);
-  }, [sucia]);
+  useAvisarAlSalir(sucia);
 
   const guardar = async (forzar = false): Promise<void> => {
     setGuardando(true);
@@ -660,49 +644,6 @@ function ListaErrores({
 }
 
 /* ───────── El índice: cada parte con sus cifras, lo que le falta y si tiene cambios ───────── */
-/** Una entrada del índice, como en el G12 */
-function Item({
-  id,
-  actual,
-  onElegir,
-  titulo,
-  sub,
-  alerta,
-  alertaTexto,
-  sucio,
-}: {
-  id: Seccion;
-  actual: Seccion;
-  onElegir: (s: Seccion) => void;
-  titulo: string;
-  sub: string;
-  alerta?: number;
-  alertaTexto?: string;
-  sucio?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className="g12-indice-item"
-      aria-current={actual === id ? "true" : undefined}
-      onClick={() => onElegir(id)}
-    >
-      <span className="g12-indice-texto">
-        <b>{titulo}</b>
-        <small>{sub}</small>
-      </span>
-      {alerta ? (
-        <span className="g12-indice-alerta" title={alertaTexto}>
-          {alerta}
-        </span>
-      ) : null}
-      {sucio && (
-        <span className="g12-indice-sucio" title="Cambios sin guardar" />
-      )}
-    </button>
-  );
-}
-
 const distinto = (a: unknown, c: unknown) =>
   JSON.stringify(a ?? null) !== JSON.stringify(c ?? null);
 /** Lo que edita cada parte, para saber si tiene cambios */
@@ -762,7 +703,7 @@ function Indice({
       aria-label="Secciones de la configuración"
     >
       <div className="g12-indice-grupo">
-        <Item
+        <ItemIndice
           {...item}
           id="general"
           titulo="General"
@@ -775,7 +716,7 @@ function Indice({
           }
           sucio={distinto(deGeneral(b), deGeneral(g0))}
         />
-        <Item
+        <ItemIndice
           {...item}
           id="ids"
           titulo="Ids de Ripley"
@@ -788,7 +729,7 @@ function Indice({
       </div>
       <div className="g12-indice-grupo">
         <p>Reporte ST</p>
-        <Item
+        <ItemIndice
           {...item}
           id="recepcion"
           titulo="Recepción"
@@ -800,7 +741,7 @@ function Indice({
           alertaTexto="Tiendas a las que les falta el código, el nombre o la agenda de recepción"
           sucio={distinto(deRecepcion(b), deRecepcion(g0))}
         />
-        <Item
+        <ItemIndice
           {...item}
           id="transferencia"
           titulo="Transferencia"
@@ -815,7 +756,7 @@ function Indice({
           alertaTexto="Con agenda de transferencia pero sin origen"
           sucio={distinto(deTransferencia(b), deTransferencia(g0))}
         />
-        <Item
+        <ItemIndice
           {...item}
           id="simulacion"
           titulo="Simulación"
@@ -833,7 +774,7 @@ function Indice({
           const lista = b[tabla] ?? [];
           const grupos = new Set(lista.map((t) => t.grupo || "Sin grupo"));
           return (
-            <Item
+            <ItemIndice
               {...item}
               key={tabla}
               id={tabla}
@@ -853,7 +794,7 @@ function Indice({
         })}
       </div>
       <div className="g12-indice-grupo">
-        <Item
+        <ItemIndice
           {...item}
           id="bloqueos"
           titulo="Inventarios y feriados"

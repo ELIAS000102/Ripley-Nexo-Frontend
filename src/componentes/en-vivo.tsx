@@ -62,8 +62,6 @@ function aplicar(cliente: QueryClient, evento: string, datos: unknown) {
     else if (reporte === "g12-monitoreo") cliente.setQueryData(["g12-monitoreo", pais], d);
   } else if (evento === "mio") {
     void cliente.invalidateQueries({ queryKey: ["g12-estado"] });
-  } else if (evento === "avisos") {
-    void cliente.invalidateQueries({ queryKey: ["notificaciones"] });
   }
 }
 

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Desplegable, SelectorFecha } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
+import { horaLarga, Kpi, NOMBRE_ESTADO_ACT, NOMBRE_RESULTADO, TONO_RESULTADO } from "@/componentes/solicitudes-comun";
 import { reporteCds, type ActualizacionCds, type EstadoCds, type PeticionCds } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { mensajeRipley } from "@/componentes/st/vistas";
@@ -19,25 +20,6 @@ const NOMBRE_TIPO: Record<PeticionCds["tipo"], string> = {
   agendas: "Agendas del CD",
   capacidad: "Días de la agenda",
 };
-const NOMBRE_RESULTADO: Record<PeticionCds["estado"], string> = {
-  ok: "Correcta",
-  sin_datos: "Sin datos",
-  omitida: "Omitida",
-  error: "Error",
-};
-const TONO_RESULTADO: Record<PeticionCds["estado"], string> = {
-  ok: "bien",
-  sin_datos: "alerta",
-  omitida: "neutra",
-  error: "mal",
-};
-const NOMBRE_ESTADO_ACT: Record<string, [string, string]> = {
-  en_curso: ["En curso", "primaria"],
-  terminada: ["Terminada", "bien"],
-  cancelada: ["Cancelada", "alerta"],
-  abandonada: ["Interrumpida", "mal"],
-  fallida: ["Falló", "mal"],
-};
 const TITULO_IDS = {
   guardados: "Pidió con los ids guardados, sin buscar el almacén ni sus agendas",
   consultados: "Primera vez o algo cambió: se buscaron en Ripley y quedaron guardados",
@@ -49,44 +31,10 @@ const ETIQUETA_PEDIDO: Record<string, string> = {
   desde: "Desde",
 };
 
-const horaLarga = (iso: string) => new Date(iso).toLocaleTimeString("es-PE", { hour12: false });
-
 const etiquetaActualizacion = (a: ActualizacionCds) => {
   const r = a.resumen;
   return `${fechaHora(new Date(a.inicio))} → ${a.fin ? fechaHora(new Date(a.fin)).slice(-5) : "sin terminar"}${a.usuarioEmail ? ` · ${a.usuarioEmail}` : ""} · ${a.total} agendas${r ? ` · ${r.total} peticiones${r.error ? ` · ${r.error} con error` : ""}` : ""}`;
 };
-
-function Kpi({
-  valor,
-  et,
-  tono = "",
-  estado: e,
-  titulo,
-  filtro,
-  onFiltro,
-}: {
-  valor: number;
-  et: string;
-  tono?: string;
-  estado?: string;
-  titulo?: string;
-  filtro: string;
-  onFiltro: (f: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`kpi g12-kpi-filtro${e !== undefined && filtro === e ? " activo" : ""}`}
-      style={tono ? { ["--k" as string]: `var(--${tono})` } : undefined}
-      disabled={e === undefined}
-      title={titulo}
-      onClick={() => e !== undefined && onFiltro(filtro === e ? "" : e)}
-    >
-      <span>{et}</span>
-      <b>{nf(valor)}</b>
-    </button>
-  );
-}
 
 export function SolicitudesCds({ pais, estado, filtroInicial = "" }: { pais: Pais; estado: EstadoCds | undefined; filtroInicial?: string }) {
   const actual = estado?.enCurso ?? estado?.ultima ?? null;

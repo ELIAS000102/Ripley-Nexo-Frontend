@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Buscador, Desplegable, type Sugerencia } from "@/componentes/controles";
@@ -13,6 +13,7 @@ import { mapaRutas, rutasDespacho, type ConfiguracionMapaRutas, type GrupoMapaRu
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora } from "@/lib/formato";
 import { colorOpl } from "@/lib/mapa-rutas";
+import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del mapa de rutas, con el diseño de la de los reportes: el
@@ -62,27 +63,14 @@ function Editor({ pais, l, seccion, setSeccion, ocupado }: { pais: Pais; l: Conf
   const [b, setB] = useState<GrupoMapaRutas[]>(() => structuredClone(l.grupos));
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<ReactNode>(null);
-  const barra = useRef<HTMLElement>(null);
+  const [barra, barraVisible] = useBarraVisible();
   const nuevos = useRef(0);
-  const [barraVisible, setBarraVisible] = useState(true);
   const guardadaTexto = useMemo(() => JSON.stringify(l.grupos.map(grupoParaGuardar)), [l.grupos]);
   const sucia = JSON.stringify(b.map(grupoParaGuardar)) !== guardadaTexto;
   /** Todos los OPL, en orden: su color de la paleta va por este orden */
   const todos = b.flatMap((g) => g.opls);
 
-  useEffect(() => {
-    const el = barra.current;
-    if (!el) return;
-    const o = new IntersectionObserver(([e]) => setBarraVisible(e.isIntersecting));
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!sucia) return;
-    const antes = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", antes);
-    return () => removeEventListener("beforeunload", antes);
-  }, [sucia]);
+  useAvisarAlSalir(sucia);
 
   const cambiarGrupo = (id: string, fn: (g: GrupoMapaRutas) => GrupoMapaRutas) => setB((x) => x.map((g) => (g.id === id ? fn(g) : g)));
   const cambiarOpl = (code: string, fn: (o: OplMapaRutas) => OplMapaRutas) => setB((x) => x.map((g) => ({ ...g, opls: g.opls.map((o) => (o.code === code ? fn(o) : o)) })));

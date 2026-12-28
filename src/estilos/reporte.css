@@ -85,18 +85,6 @@ html[data-tema="oscuro"] .pivot { --cab: #0d1220; --cab-2: #141b2c; --cab-linea:
 .reporte-scroll .pivot { animation: entrar 0.3s ease-out; }
 
 /* Configurar CDs: se despliega bajo los filtros */
-.config-cds { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, margin 0.3s; margin-bottom: 16px; }
-.config-cds.cerrado { grid-template-rows: 0fr; opacity: 0; margin-bottom: 0; }
-.config-cds-dentro { overflow: hidden; min-height: 0; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-2); box-shadow: var(--sombra-1); }
-.config-cds.cerrado .config-cds-dentro { border-color: transparent; }
-.config-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; background: var(--superficie-2); border-bottom: 1px solid var(--linea); }
-.config-cab h3 { font-size: 14px; font-weight: 600; }
-.config-lista { display: flex; flex-direction: column; }
-.config-cd { display: grid; grid-template-columns: 240px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--linea-2); transition: opacity 0.18s, transform 0.18s; }
-.config-cd.saliendo { opacity: 0; transform: translateX(12px); }
-.config-cd.nuevo { animation: destello 1.2s ease-out; }
-.config-nombre { display: flex; align-items: center; gap: 8px; }
-.config-nombre b { font-weight: 500; }
 .config-alias { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
 .alias { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 9px; border-radius: 999px; background: var(--superficie-2); border: 1px solid var(--linea); font-size: 12.5px; animation: entrar 0.2s ease-out; }
 .alias button { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: var(--apagado); }
@@ -107,7 +95,6 @@ html[data-tema="oscuro"] .pivot { --cab: #0d1220; --cab-2: #141b2c; --cab-linea:
 .jornada { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--linea); color: var(--apagado); transition: all 0.15s; }
 .jornada[aria-pressed="true"] { background: var(--primario-suave); border-color: var(--primario); color: var(--primario); font-weight: 500; }
 .jornada:hover { border-color: var(--primario); }
-.config-pie { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--superficie-2); }
 #r-configurar[aria-expanded="true"] { border-color: var(--primario); color: var(--primario); }
 
 /* El reporte en el celular: un día a la vez, una ficha por CD */

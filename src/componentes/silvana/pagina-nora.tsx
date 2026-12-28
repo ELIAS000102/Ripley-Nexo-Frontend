@@ -61,8 +61,6 @@ const horaCorta = (fecha: string) => {
   const d = new Date(fecha);
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false }) : d.toLocaleDateString("es-PE", { day: "2-digit", month: "short" });
 };
-/** El chat «Notificaciones» de las rutinas ya no se muestra aquí: los avisos tienen su propia página */
-const esNotificaciones = (c?: Chat | null) => c?.tipo === "notificaciones";
 let siguiente = 1;
 const claveNueva = () => `m${siguiente++}`;
 
@@ -114,8 +112,7 @@ export function PaginaNora() {
     agente.modo().then(setModo).catch(() => setModo({ modo: "consultor" }));
     apiChats
       .listar()
-      .then((l) => {
-        const chats = l.filter((c) => !esNotificaciones(c));
+      .then((chats) => {
         setLista(chats);
         const primero = chats[0];
         if (primero) abrir(primero.id);

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Buscador } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
+import { ItemIndice } from "@/componentes/indice-config";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, nf } from "@/lib/formato";
+import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del Reporte de CDs, con el diseño del G12: el índice a la
@@ -84,8 +86,7 @@ function Editor({ pais, l, seccion, setSeccion, aviso, setAviso }: EditorProps) 
   const cliente = useQueryClient();
   const [b, setB] = useState<CdReporte[]>(() => structuredClone(l.cds));
   const [guardando, setGuardando] = useState(false);
-  const barra = useRef<HTMLElement>(null);
-  const [barraVisible, setBarraVisible] = useState(true);
+  const [barra, barraVisible] = useBarraVisible();
   const guardadaTexto = useMemo(() => JSON.stringify(l.cds), [l.cds]);
   const sucia = JSON.stringify(b) !== guardadaTexto;
 
@@ -117,22 +118,7 @@ function Editor({ pais, l, seccion, setSeccion, aviso, setAviso }: EditorProps) 
   const cambiar = (code: string, fn: (cd: CdReporte) => CdReporte) =>
     setB((x) => x.map((cd) => (cd.code === code ? fn(cd) : cd)));
 
-  // La barra de guardar sale abajo cuando la de arriba ya no se ve
-  useEffect(() => {
-    const el = barra.current;
-    if (!el) return;
-    const o = new IntersectionObserver(([e]) => setBarraVisible(e.isIntersecting));
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
-
-  // Avisa antes de salir con cambios sin guardar
-  useEffect(() => {
-    if (!sucia) return;
-    const antes = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", antes);
-    return () => removeEventListener("beforeunload", antes);
-  }, [sucia]);
+  useAvisarAlSalir(sucia);
 
   const elegir = (s: Seccion) => {
     setSeccion(s);
@@ -293,41 +279,6 @@ function Editor({ pais, l, seccion, setSeccion, aviso, setAviso }: EditorProps) 
 }
 
 /* ───────── El índice, como en el G12 ───────── */
-function Item({
-  id,
-  actual,
-  onElegir,
-  titulo,
-  sub,
-  alerta,
-  alertaTexto,
-  sucio,
-}: {
-  id: Seccion;
-  actual: Seccion;
-  onElegir: (s: Seccion) => void;
-  titulo: string;
-  sub: string;
-  alerta?: number;
-  alertaTexto?: string;
-  sucio?: boolean;
-}) {
-  return (
-    <button type="button" className="g12-indice-item" aria-current={actual === id ? "true" : undefined} onClick={() => onElegir(id)}>
-      <span className="g12-indice-texto">
-        <b>{titulo}</b>
-        <small>{sub}</small>
-      </span>
-      {alerta ? (
-        <span className="g12-indice-alerta" title={alertaTexto}>
-          {alerta}
-        </span>
-      ) : null}
-      {sucio && <span className="g12-indice-sucio" title="Cambios sin guardar" />}
-    </button>
-  );
-}
-
 function Indice({
   seccion,
   onElegir,
@@ -347,7 +298,7 @@ function Indice({
   return (
     <nav className="bloque g12-indice" aria-label="Secciones de la configuración">
       <div className="g12-indice-grupo">
-        <Item
+        <ItemIndice
           {...item}
           id="resumen"
           titulo="Resumen"
@@ -357,7 +308,7 @@ function Indice({
             l.cds.map((cd) => cd.code),
           )}
         />
-        <Item
+        <ItemIndice
           {...item}
           id="ids"
           titulo="Ids de Ripley"
@@ -370,7 +321,7 @@ function Indice({
         <div className="g12-indice-grupo">
           <p>Centros de distribución</p>
           {b.map((cd) => (
-            <Item
+            <ItemIndice
               key={cd.code}
               {...item}
               id={`cd:${cd.code}`}

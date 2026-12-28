@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Buscador, Desplegable, Segmento, SelectorFecha, type Sugerencia } from "@/componentes/controles";
 import { PaginaCapacidad, SemanaMini } from "@/componentes/capacidad/pagina";
-import { aDias, cuentaDias, DIAS_CONSULTA, opcionAgenda, primeraVigente, vigencia } from "@/componentes/capacidad/comun";
+import { aDias, DIAS_CONSULTA, opcionAgenda, primeraVigente, vigencia } from "@/componentes/capacidad/comun";
 import { usePais } from "@/hooks/use-pais";
 import { transferencia } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";

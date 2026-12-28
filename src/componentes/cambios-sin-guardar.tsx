@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNotificar } from "@/componentes/notas";
 import { ApiError } from "@/lib/api/cliente";
+import { useAvisarAlSalir } from "@/hooks/use-editor";
 
 /*
  * Los cambios del picking (ST: RT y DT; CDs) se preparan uno a uno con el clic
@@ -120,13 +121,7 @@ export function useCambiosSinGuardar<C>({
     return () => clearTimeout(t);
   }, [ocupado, mandando, porGuardar.length, enCamino.length]);
 
-  // Salir de la página con cambios sin guardar: el navegador pregunta
-  useEffect(() => {
-    if (!lista.length) return;
-    const avisar = (ev: BeforeUnloadEvent) => ev.preventDefault();
-    addEventListener("beforeunload", avisar);
-    return () => removeEventListener("beforeunload", avisar);
-  }, [lista.length]);
+  useAvisarAlSalir(lista.length > 0);
 
   // Al cerrarse, la barra se va con el último número que tuvo (no con «0 cambios»)
   const [ultimoN, setUltimoN] = useState(0);

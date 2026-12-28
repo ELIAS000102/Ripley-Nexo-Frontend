@@ -29,5 +29,4 @@ export function primeraVigente<T>(agendas: T[], hasta: (a: T) => string | null |
 }
 
 export const vigencia = (desde?: string | null, hasta?: string | null) => (desde || hasta ? `${desde?.slice(0, 10) ?? "…"} a ${hasta?.slice(0, 10) ?? "…"}` : "—");
-export const unidadDe = (u?: string | null) => u || "—";
 export { nf };

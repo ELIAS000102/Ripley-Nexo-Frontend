@@ -9,11 +9,6 @@ export const NIVEL_MONITOR: Record<NivelMonitorG12, string> = { normal: "Normal"
 const RANGO: Record<NivelMonitorG12, number> = { normal: 0, vigilancia: 1, critico: 2, lleno: 3 };
 export const rangoNivel = (n: NivelMonitorG12) => RANGO[n];
 
-/** El nivel de cada módulo con una alerta abierta (los demás no llevan marca) */
-export function nivelesAbiertos(m: MonitoreoG12 | null | undefined): Map<string, NivelMonitorG12> {
-  return new Map((m?.alertas ?? []).filter((a) => !a.cerradaEn).map((a) => [a.fila, a.nivel]));
-}
-
 const ZONA: Record<string, string> = { PE: "America/Lima", CL: "America/Santiago" };
 /** "HH:MM" ahora en el país */
 function horaEnPais(pais: string) {

@@ -20,7 +20,6 @@
 .kpi small { font-size: 12px; color: var(--apagado); margin-left: 4px; }
 
 /* Dos columnas: los días y el editor */
-.rejilla-cap { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
 .dias-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--linea); flex-wrap: wrap; background: var(--superficie-2); border-radius: var(--r-2) var(--r-2) 0 0; }
 .dias-cab h3 { font-size: 14px; font-weight: 600; }
 .leyenda { display: flex; gap: 14px; font-size: 12px; color: var(--apagado); flex-wrap: wrap; align-items: center; }
@@ -28,39 +27,8 @@
 
 /* Calendario */
 .calendario { padding: 12px 14px 8px; user-select: none; }
-.cal-rejilla { display: grid; grid-template-columns: 48px repeat(7, minmax(0, 1fr)); gap: 6px; }
-.cal-semana-dia, .cal-num-semana { display: grid; place-items: center; height: 30px; border-radius: var(--r-1); font-size: 12px; font-weight: 500; color: var(--apagado); transition: background-color 0.15s, color 0.15s; }
-.cal-semana-dia:hover, .cal-num-semana:hover { background: var(--primario-suave); color: var(--primario); }
-.cal-num-semana { height: auto; font-size: 11.5px; color: var(--tenue); line-height: 1.25; text-align: center; }
-.cal-vacio { border-radius: var(--r-2); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--linea-2) 6px 7px); }
-.cal-dia { --nivel: var(--bien); --fondo-nivel: var(--bien-suave); position: relative; display: flex; flex-direction: column; gap: 3px; min-height: 92px; padding: 8px 9px 7px 11px; border-radius: var(--r-2); text-align: left; background: var(--superficie); border: 1px solid var(--linea); overflow: hidden; isolation: isolate; transition: border-color 0.15s, box-shadow 0.2s, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* El nivel de llenado sube desde abajo, como un líquido */
-.cal-dia::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--lleno, 0%); background: var(--fondo-nivel); z-index: -1; transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s; }
-.cal-dia::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--nivel); transition: background-color 0.3s; }
-.cal-dia:hover { border-color: var(--tenue); transform: translateY(-1px); }
-.cal-dia.alto { --nivel: var(--alerta); --fondo-nivel: var(--alerta-suave); }
-.cal-dia.lleno { --nivel: var(--mal); --fondo-nivel: var(--mal-suave); }
-.cal-dia.cerrado { --nivel: var(--tenue); background: repeating-linear-gradient(135deg, var(--superficie-2) 0 6px, var(--superficie) 6px 12px); }
-.cal-dia.cerrado::before { display: none; }
-.cal-dia[aria-pressed="true"] { border-color: var(--primario); box-shadow: 0 0 0 2px var(--primario), 0 8px 20px -10px var(--primario); transform: translateY(-1px); }
-.cal-dia[aria-pressed="true"] .cd-check { opacity: 1; transform: scale(1); }
-.cd-top { display: flex; align-items: baseline; gap: 5px; }
-.cd-top b { font-size: 16px; font-weight: 600; }
-.cd-top small { font-size: 11.5px; color: var(--apagado); }
-.cd-hoy { margin-left: auto; margin-right: 18px; font-size: 10.5px; font-weight: 600; color: var(--primario); background: var(--primario-suave); padding: 0 6px; border-radius: 999px; }
-.cd-check { position: absolute; top: 7px; right: 7px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--primario); color: #fff; opacity: 0; transform: scale(0.4); transition: opacity 0.15s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
-html[data-tema="oscuro"] .cd-check { color: #1d0a1f; }
-.cd-check svg.i { width: 12px; height: 12px; stroke-width: 2.4; }
-.cd-cifras { margin-top: auto; font-size: 13px; font-weight: 500; }
-.cd-cifras small { font-size: 11.5px; color: var(--apagado); font-weight: 400; }
-.cd-pie { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; }
-.cd-pct { font-weight: 600; color: var(--nivel); }
-.cd-estado { color: var(--apagado); display: inline-flex; align-items: center; gap: 4px; }
-.cd-estado svg.i { width: 12px; height: 12px; }
-.cal-dia.aplicando { animation: aplicar 0.7s ease-out; }
 @keyframes aplicar { 40% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primario) 35%, transparent); transform: scale(1.03); } 100% { box-shadow: 0 0 0 0 transparent; } }
-.cal-ayuda { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 14px; font-size: 12px; color: var(--apagado); }
-.cal-ayuda kbd { font: 500 11px var(--f); padding: 1px 6px; border-radius: 4px; background: var(--superficie-2); border: 1px solid var(--linea); }
 
 /* Editor lateral */
 .editor { position: sticky; top: 76px; display: flex; flex-direction: column; max-height: calc(calc(100vh / var(--escala)) - 96px); }
@@ -68,14 +36,6 @@ html[data-tema="oscuro"] .cd-check { color: #1d0a1f; }
 .editor-cab h3 { font-size: 15px; font-weight: 600; }
 .editor-cuerpo { padding: 16px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; animation: entrar 0.25s ease-out; }
 .editor-pie { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--linea); background: var(--superficie-2); border-radius: 0 0 var(--r-2) var(--r-2); }
-.editor-vacio { padding: 28px 22px; display: grid; gap: 12px; justify-items: center; text-align: center; }
-.editor-vacio .ilustra { display: grid; grid-template-columns: repeat(4, 24px); gap: 4px; margin-bottom: 4px; }
-.editor-vacio .ilustra i { height: 24px; border-radius: 5px; background: var(--superficie-2); border: 1px solid var(--linea); }
-.editor-vacio .ilustra i.s { background: var(--primario-suave); border-color: var(--primario); animation: latir 2.4s ease-in-out infinite; }
-.editor-vacio .ilustra i.s:nth-child(7) { animation-delay: 0.2s; }
-.editor-vacio .ilustra i.s:nth-child(8) { animation-delay: 0.4s; }
-@keyframes latir { 50% { transform: scale(0.86); } }
-.editor-vacio ul { list-style: none; text-align: left; display: grid; gap: 6px; font-size: 12.5px; color: var(--apagado); }
 .chips-dias { display: flex; flex-wrap: wrap; gap: 5px; max-height: 62px; overflow-y: auto; margin-top: 8px; }
 .chips-dias span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--primario-suave); color: var(--primario); animation: entrar 0.2s ease-out; }
 .editor h4 { font-size: 12.5px; font-weight: 600; color: var(--tinta-2); margin-bottom: 8px; }
@@ -111,10 +71,8 @@ html[data-tema="oscuro"] .cd-check { color: #1d0a1f; }
 .progreso-aplicar i { display: block; height: 100%; width: 0; background: var(--primario); transition: width 0.3s; }
 
 /* La tarjeta de la lista (vista alternativa) dentro de la columna */
-.lista-dias .tabla-barra { background: var(--superficie-2); }
 
 @media (max-width: 1250px) {
-  .rejilla-cap { grid-template-columns: 1fr; }
   .editor { position: static; max-height: none; }
   .agenda-cab { grid-template-columns: 1fr; }
 }

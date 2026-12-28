@@ -43,7 +43,7 @@ function repartir(total: number, pesos: number[]): number[] {
   const exactos = pesos.map((p) => (total * p) / suma);
   const partes = exactos.map(Math.floor);
   let falta = total - partes.reduce((t, p) => t + p, 0);
-  for (const i of exactos.map((x, i) => i).sort((a, b) => exactos[b] - Math.floor(exactos[b]) - (exactos[a] - Math.floor(exactos[a])))) {
+  for (const i of exactos.map((_, i) => i).sort((a, b) => exactos[b] - Math.floor(exactos[b]) - (exactos[a] - Math.floor(exactos[a])))) {
     if (falta <= 0) break;
     if (pesos[i] <= 0) continue;
     partes[i]++;

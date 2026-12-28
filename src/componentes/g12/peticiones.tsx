@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Desplegable, SelectorFecha } from "../controles";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
+import { horaLarga, Kpi, NOMBRE_ESTADO_ACT, NOMBRE_RESULTADO, TONO_RESULTADO } from "../solicitudes-comun";
 import { g12, type ActualizacionConResumen, type ClaveG12, type EstadoG12, type PeticionG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { duracion, fechaHora, nf } from "@/lib/formato";
@@ -17,17 +18,12 @@ import { CLAVES_G12, tituloG12 } from "./plantilla";
  */
 
 export const NOMBRE_TIPO_G12: Record<string, string> = { simulacion: "Simulación", picking: "Picking", recepcion: "Recepción", despacho: "Despacho", capacidad: "Cupo a mano" };
-const NOMBRE_RESULTADO: Record<string, string> = { ok: "Correcta", sin_fecha: "Sin fecha", omitida: "Omitida", error: "Error" };
-const TONO_RESULTADO: Record<string, string> = { ok: "bien", sin_fecha: "alerta", omitida: "neutra", error: "mal" };
 const NOMBRE_TIPO_ACT: Record<string, string> = { completa: "Completa", refrescar: "Actualizar todo", tabla: "Una tabla", reintento: "Reintento de errores", solicitudes: "Solicitudes" };
-const NOMBRE_ESTADO_ACT: Record<string, [string, string]> = { en_curso: ["En curso", "primaria"], terminada: ["Terminada", "bien"], cancelada: ["Cancelada", "alerta"], abandonada: ["Interrumpida", "mal"], fallida: ["Falló", "mal"] };
 const TITULO_IDS: Record<string, string> = {
   guardados: "Pidió con los ids guardados, sin buscarlos en Ripley",
   consultados: "Ítem nuevo o cambiado: sus ids se buscaron en Ripley y quedaron guardados",
   reconsultados: "Ripley ya no reconocía un id guardado: se volvieron a buscar los de este ítem",
 };
-
-const horaLarga = (iso: string) => new Date(iso).toLocaleTimeString("es-PE", { hour12: false });
 
 /** Lo que se pidió, en etiquetas: OPL, stock, destino… o código, servicio, zona, agenda */
 export function EtiquetasPedido({ p }: { p: Pick<PeticionG12, "pedido" | "tipo"> }) {
@@ -60,19 +56,6 @@ const etiquetaActualizacion = (a: ActualizacionConResumen) => {
   const errores = a.resumen?.error ?? a.cuadros.reduce((n, c) => n + (c.errores ?? 0), 0);
   return `${fechaHora(new Date(a.inicio))} → ${a.fin ? fechaHora(new Date(a.fin)).slice(-5) : "sin terminar"} · ${NOMBRE_TIPO_ACT[a.tipo] ?? a.tipo}${a.usuarioEmail ? ` · ${a.usuarioEmail}` : ""} · ${total} peticiones${errores ? ` · ${errores} con error` : ""}`;
 };
-
-type PropsKpi = { valor: number; et: string; tono?: string; estado?: string; sub?: string; titulo?: string; filtro: string; onFiltro: (f: string) => void };
-
-/** Una cifra del resumen; con «estado», al pulsarla filtra la lista por ese estado */
-function Kpi({ valor, et, tono = "", estado: e, sub, titulo, filtro, onFiltro }: PropsKpi) {
-  return (
-    <button type="button" className={`kpi g12-kpi-filtro${e !== undefined && filtro === e ? " activo" : ""}`} style={tono ? { ["--k" as string]: `var(--${tono})` } : undefined} disabled={e === undefined} title={titulo} onClick={() => e !== undefined && onFiltro(filtro === e ? "" : e)}>
-      <span>{et}</span>
-      <b>{nf(valor)}</b>
-      {sub && <small>{sub}</small>}
-    </button>
-  );
-}
 
 export function Peticiones({ pais, estado, onReintentar }: { pais: Pais; estado: EstadoG12 | undefined; onReintentar: (claves: ClaveG12[]) => void }) {
   const notificar = useNotificar();

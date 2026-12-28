@@ -490,7 +490,7 @@ export function CajaCuadro({
       filas.map((n) => (
         <tr key={n}>
           <td className="g12-nombre">{n}</td>
-          {cuadro.cols.map((c, k) => (
+          {cuadro.cols.map((_, k) => (
             <td key={k} className="g12-pendiente">
               ·
             </td>

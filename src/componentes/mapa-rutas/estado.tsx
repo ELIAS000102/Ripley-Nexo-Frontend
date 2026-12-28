@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Icono } from "@/componentes/icono";
+import type { ReactNode } from "react";
+import { Ahora, pasoActual, TarjetaProgreso, useUltima } from "@/componentes/progreso";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
 import type { EstadoMapaRutas, FotoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { duracion, fechaHora, hora } from "@/lib/formato";
+import { duracion, fechaHora } from "@/lib/formato";
 
 /*
  * Quién actualizó las rutas del mapa y cuándo, y el avance de la que está en
@@ -81,84 +81,30 @@ export function EstadoRutasLinea({ e, foto, yo, pais }: { e: EstadoMapaRutas | u
 /** La actualización en curso: quién, desde cuándo y cada OPL con sus zonas */
 export function ProgresoRutas({ e, yo, ahora, onCancelar }: { e: EstadoMapaRutas | undefined; yo: string | null; ahora: number; onCancelar: () => void }) {
   const a = e?.enCurso ?? null;
-  // La última que se vio sigue en pantalla mientras la tarjeta se cierra
-  const [ultimo, setUltimo] = useState(a);
-  if (a && a !== ultimo) setUltimo(a);
-  const x = a ?? ultimo;
+  const x = useUltima(a);
   if (!x) return <div className="g12-progreso cerrado" />;
-  const pasos = x.pasos ?? [];
-  const mio = x.usuarioEmail === yo;
-  const actual = pasos.find((p) => p.hechas > 0 && p.hechas < p.total) ?? pasos.find((p) => p.hechas < p.total);
+  const actual = pasoActual(x.pasos ?? []);
   const grupos = x.parametros?.grupos ?? [];
-  const que = x.parametros?.opl
-    ? `actualizando las rutas del OPL ${x.parametros.opl}`
-    : grupos.length
-      ? `actualizando las rutas ${grupos.length === 1 ? "del grupo" : "de los grupos"} ${grupos.map((g) => g.nombre).join(", ")}`
-      : "actualizando las rutas del mapa";
   return (
-    <div className={`g12-progreso${a ? "" : " cerrado"}`} aria-live="polite">
-      <div className="g12-progreso-dentro">
-        <div className="g12-progreso-cab">
-          <span className="giro-chico g12-giro" aria-hidden="true" />
-          <div className="g12-progreso-titulo">
-            <div>
-              {mio ? (
-                <b>Estás {que}</b>
-              ) : (
-                <>
-                  <b>{x.usuarioEmail ?? "Alguien"}</b> está {que}
-                </>
-              )}{" "}
-              <span className="etiqueta neutra">{x.pais}</span>
-            </div>
-            <small>
-              Desde las {hora(new Date(x.inicio))} · lleva {ahora ? duracion(Math.max(0, ahora - +new Date(x.inicio))) : "…"}
-              {actual ? (
-                <>
-                  {" "}
-                  · ahora: <b>{actual.titulo}</b>
-                </>
-              ) : x.actual ? (
-                ` · ${x.actual}…`
-              ) : null}
-            </small>
-          </div>
-          <span className="g12-progreso-cifra" title="Zonas leídas">
-            {x.hechas}
-            <small>/{x.total || "…"}</small>
-          </span>
-          {mio && a && (
-            <button type="button" className="btn secundario chico g12-cancelar" onClick={onCancelar}>
-              Cancelar
-            </button>
-          )}
-        </div>
-        <div className="g12-progreso-barra" role="progressbar" aria-label="Zonas leídas" aria-valuemin={0} aria-valuemax={x.total} aria-valuenow={x.hechas}>
-          <span style={{ width: `${Math.max(3, Math.round((x.hechas / Math.max(x.total, 1)) * 100))}%` }} />
-        </div>
-        {pasos.length > 0 && (
-          <ol className="g12-pasos">
-            {pasos.map((p) => {
-              const est = p.total && p.hechas >= p.total ? (p.errores ? "fallo" : "hecho") : p === actual ? "actual" : "pendiente";
-              return (
-                <li key={p.clave} className={est} title={`${p.hechas} de ${p.total || "?"} zonas${p.errores ? ` · ${p.errores} no respondieron` : ""}`}>
-                  <i aria-hidden="true">
-                    {est === "hecho" && <Icono nombre="check" />}
-                    {est === "fallo" && <Icono nombre="cerrar" />}
-                  </i>
-                  {p.titulo}{" "}
-                  <span className="st-paso-cifra">
-                    {p.hechas}/{p.total || "…"}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <p className="g12-progreso-pie">
-          Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El mapa cambia aquí para todo el equipo cuando termina.
-        </p>
-      </div>
-    </div>
+    <TarjetaProgreso
+      x={x}
+      abierta={!!a}
+      yo={yo}
+      que={
+        x.parametros?.opl
+          ? `actualizando las rutas del OPL ${x.parametros.opl}`
+          : grupos.length
+            ? `actualizando las rutas ${grupos.length === 1 ? "del grupo" : "de los grupos"} ${grupos.map((g) => g.nombre).join(", ")}`
+            : "actualizando las rutas del mapa"
+      }
+      lleva={ahora ? duracion(Math.max(0, ahora - +new Date(x.inicio))) : "…"}
+      detalle={actual ? <Ahora paso={actual} /> : x.actual ? ` · ${x.actual}…` : null}
+      cifra="Zonas leídas"
+      unidad="zonas"
+      conError="no respondieron"
+      totalPorSaber
+      pie="Lo hace el servidor: puedes cambiar de país o cerrar la pestaña. El mapa cambia aquí para todo el equipo cuando termina."
+      onCancelar={onCancelar}
+    />
   );
 }

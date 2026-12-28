@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Buscador, Desplegable, DesplegableVarios, type Sugerencia } from "@/componentes/controles";
@@ -10,6 +10,7 @@ import { usePais } from "@/hooks/use-pais";
 import { rutasDespacho, type CambioRuta, type RutaDistrito, type TamanoBulto } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { DIAS_CORTOS } from "@/lib/formato";
+import { useAvisarAlSalir } from "@/hooks/use-editor";
 
 /*
  * Rutas de despacho: operador logístico (o sucursal de despacho) → zona(s) →
@@ -232,13 +233,7 @@ function TablaRutas({
       return nuevo ? { ...resto, [k]: nuevo } : resto;
     });
 
-  // Salir de la página con cambios sin guardar: el navegador pregunta
-  useEffect(() => {
-    if (!pendientes) return;
-    const avisar = (ev: BeforeUnloadEvent) => ev.preventDefault();
-    addEventListener("beforeunload", avisar);
-    return () => removeEventListener("beforeunload", avisar);
-  }, [pendientes]);
+  useAvisarAlSalir(pendientes > 0);
 
   const guardar = async () => {
     // Ripley guarda la zona entera: una llamada por zona, una tras otra

@@ -18,6 +18,7 @@ import { NOMBRE_TIPO_G12 } from "./peticiones";
 import { CATALOGOS } from "../atajos/campos";
 import { CampoSugerido } from "../atajos/editor";
 import { AgendaDespachoCampo, AgendaPickingCampo, AgendaRecepcionCampo, CampoAlmacen, CampoOficina, CampoOperador, ZonaDespachoCampo } from "../agendas/campos-agenda";
+import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del G12 de un país: las filas de cada cuadro y los bloques
@@ -410,8 +411,7 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
   const [aviso, setAviso] = useState<{ texto: React.ReactNode; error?: boolean } | null>(null);
   const archivo = useRef<HTMLInputElement>(null);
   const mas = useFlotante();
-  const barra = useRef<HTMLElement>(null);
-  const [barraVisible, setBarraVisible] = useState(true);
+  const [barra, barraVisible] = useBarraVisible(borrador != null);
   const [seccion, setSeccion] = useState<Seccion>("conexiones");
   const guardadaObj = useMemo(() => (guardada ? (JSON.parse(guardada.texto) as ConfiguracionG12) : null), [guardada]);
 
@@ -423,15 +423,6 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
     if (lectura.data && !borrador) cargar(lectura.data);
   }, [lectura.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // La barra de guardar sale abajo cuando la de arriba ya no se ve
-  useEffect(() => {
-    const el = barra.current;
-    if (!el) return;
-    const o = new IntersectionObserver(([e]) => setBarraVisible(e.isIntersecting));
-    o.observe(el);
-    return () => o.disconnect();
-  }, [borrador != null]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const sucia = !!borrador && !!guardada && JSON.stringify(borrador) !== guardada.texto;
   const cambiar: Cambiar = (fn) =>
     setBorrador((b) => {
@@ -441,13 +432,7 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
       return n;
     });
 
-  // Avisa antes de salir con cambios sin guardar
-  useEffect(() => {
-    if (!sucia) return;
-    const antes = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", antes);
-    return () => removeEventListener("beforeunload", antes);
-  }, [sucia]);
+  useAvisarAlSalir(sucia);
 
   const guardar = async (forzar = false): Promise<void> => {
     if (!borrador) return;

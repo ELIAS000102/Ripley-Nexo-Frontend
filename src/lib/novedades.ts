@@ -264,6 +264,9 @@ export function marcarNovedadesVistas() {
   dispatchEvent(new Event(CAMBIO));
 }
 
+/** El id de una versión en la página de novedades, para llevar a ella desde la campana */
+export const anclaNovedad = (version: string) => `v${version}`;
+
 const formatoFecha = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 /** "1 de diciembre de 2026" */
 export const fechaNovedad = (iso: string) => formatoFecha.format(new Date(`${iso}T00:00:00Z`));
