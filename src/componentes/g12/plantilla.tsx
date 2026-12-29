@@ -5,13 +5,14 @@ import { createPortal } from "react-dom";
 import { Icono } from "../icono";
 import { Flotante, navegarConFlechas } from "../flotante";
 import { BotonImagen } from "../boton-imagen";
+import { Segmento } from "../controles";
 import { TrazaEntrega } from "./traza";
+import { CapacidadFila, tieneCapacidad } from "./capacidad-fila";
 import type { ClaveG12, ComponenteG12, FilaG12, ReporteG12, SimulacionG12, TotalG12 } from "@/lib/api/rutas";
 import { fechaHora, nf } from "@/lib/formato";
 import { pngDe } from "@/lib/imagen";
-import { diasDeFila, fechaCorta, fechasEnRiesgo, gruposConsumoDe, nivelMayor, textoRiesgo, UMBRAL_ALTO } from "./consumo-fechas";
+import { fechasEnRiesgo, gruposConsumoDe, nivelMayor, textoRiesgo } from "./consumo-fechas";
 
-const UMBRAL_ALTO_TXT = `${UMBRAL_ALTO} %`;
 
 /* ───────── La plantilla, columna a columna (la del Excel) ───────── */
 export type Col = "lt" | "flujo" | "fecha" | "u" | "c" | "p";
@@ -851,9 +852,8 @@ function tablaComoPng(clave: ClaveG12 | "resumen", e: EstadoPlantilla, marca: st
 
 /* ───────── El detalle de una fila: panel que entra por la derecha ───────── */
 const NOMBRE_ESTADO: Record<string, [string, string]> = { ok: ["Con fecha", "bien"], off: ["Sin fecha", "neutra"], apagado: ["Apagado", "neutra"], error: ["Error", "mal"], sin_configurar: ["Sin ítems", "neutra"] };
-const TIPO_CORTO: Record<string, string> = { picking: "PCK", recepcion: "REC", despacho: "DES" };
 
-function etiquetasPedido(x: Record<string, string | number | null> = {}, tipo = "simulacion") {
+export function etiquetasPedido(x: Record<string, string | number | null> = {}, tipo = "simulacion") {
   const destino = [x.distrito, x.provincia, x.region].filter(Boolean).join(", ");
   const partes: [string, unknown][] =
     tipo === "simulacion"
@@ -870,7 +870,7 @@ const Medidor = ({ pct }: { pct: number | null | undefined }) =>
   );
 
 /** Una simulación del detalle: qué se pidió, qué dio y, si la trae, de la venta a la entrega */
-function TarjetaSimulacion({ s, usada, contexto }: { s: SimulacionG12; usada: boolean; contexto: { pais: string; cuadro: string; fila: string; generado: string | null } }) {
+function TarjetaSimulacion({ s, usada, contexto }: { s: SimulacionG12; usada: boolean; contexto: Omit<ContextoImagen, "que"> }) {
   const tarjeta = useRef<HTMLElement>(null);
   const msg = s.error ?? s.mensaje ?? (s.omitida ? "No se pidió: la muestra del bloque no dio fecha." : "");
   const donde = [s.agenda, s.zona].filter(Boolean).join(" · ");
@@ -902,7 +902,7 @@ function TarjetaSimulacion({ s, usada, contexto }: { s: SimulacionG12; usada: bo
               clase="g12-mini"
               titulo="Copiar esta simulación como imagen"
               aviso="Simulación copiada como imagen"
-              generar={() => simulacionComoPng(tarjeta.current!, { ...contexto, servicio: s.servicio })}
+              generar={() => tarjetaComoPng(tarjeta.current!, { ...contexto, que: `simulación ${s.servicio}` })}
             />
           </span>
         </div>
@@ -917,8 +917,18 @@ function TarjetaSimulacion({ s, usada, contexto }: { s: SimulacionG12; usada: bo
   );
 }
 
-/** La simulación sola como imagen: su tarjeta con «De la venta a la entrega» abierto y una cabecera de qué es */
-function simulacionComoPng(el: HTMLElement, c: { pais: string; cuadro: string; fila: string; generado: string | null; servicio: string }) {
+/** De qué es la imagen de una tarjeta del detalle: va en su cabecera */
+export interface ContextoImagen {
+  pais: string;
+  cuadro: string;
+  fila: string;
+  generado: string | null;
+  /** "simulación RT", "consumo por fecha"… */
+  que: string;
+}
+
+/** Una tarjeta del detalle (simulación o capacidad) sola como imagen: desplegada y con una cabecera de qué es */
+export function tarjetaComoPng(el: HTMLElement, c: ContextoImagen) {
   const pais = c.pais === "CL" ? "Chile" : "Perú";
   const clon = el.cloneNode(true) as HTMLElement;
   clon.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
@@ -927,48 +937,51 @@ function simulacionComoPng(el: HTMLElement, c: { pais: string; cuadro: string; f
   const cab = document.createElement("div");
   cab.className = "g12-encabezado g12-encabezado-tabla";
   cab.innerHTML = `<b>REPORTE DE CONSUMO ${pais.toUpperCase()}</b><span></span><small></small>`;
-  cab.querySelector("span")!.textContent = `${c.cuadro} · ${c.fila} · simulación ${c.servicio}`;
+  cab.querySelector("span")!.textContent = `${c.cuadro} · ${c.fila} · ${c.que}`;
   cab.querySelector("small")!.textContent = c.generado ? `${fechaHora(new Date(c.generado))} (hora de ${pais})` : "";
   copia.append(cab, clon);
   return pngDe(copia);
 }
 
+type VistaDetalle = "simulacion" | "capacidad";
+/** La última vista elegida en el detalle: la siguiente fila se abre en la misma */
+let ultimaVista: VistaDetalle = "simulacion";
+
 export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; clave: ClaveG12; indice: number; onCerrar: () => void }) {
-  const [abierto, setAbierto] = useState(false);
+  const [cerrando, setCerrando] = useState(false);
+  const [elegida, setElegida] = useState<VistaDetalle>(ultimaVista);
   const cerrarBoton = useRef<HTMLButtonElement>(null);
   const comp = componenteDe(r, clave);
   const f = comp?.filas[indice];
   const color = cuadroG12(clave)?.color ?? "azul";
 
   const cerrar = useCallback(() => {
-    setAbierto(false);
-    setTimeout(onCerrar, 250);
+    setCerrando(true);
+    setTimeout(onCerrar, 230); // lo que dura la salida (g12-cajon-sale)
   }, [onCerrar]);
 
   useEffect(() => {
-    const raf = requestAnimationFrame(() => setAbierto(true));
-    const t = setTimeout(() => cerrarBoton.current?.focus(), 60);
     const alTeclado = (ev: KeyboardEvent) => ev.key === "Escape" && cerrar();
     addEventListener("keydown", alTeclado);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(t);
-      removeEventListener("keydown", alTeclado);
-    };
+    return () => removeEventListener("keydown", alTeclado);
   }, [cerrar]);
+
+  // Solo al abrir: que un refresco del reporte no quite el foco de donde esté
+  useEffect(() => cerrarBoton.current?.focus({ preventScroll: true }), []);
 
   if (!comp || !f || typeof document === "undefined") return null;
   const [nombreEstado, tono] = NOMBRE_ESTADO[f.estado] ?? [f.estado, "neutra"];
   const sims = f.detalle.simulaciones;
-  const ags = f.detalle.agendas;
-  const porFecha = diasDeFila(r, f);
+  const conCapacidad = tieneCapacidad(f);
+  const vista: VistaDetalle = !conCapacidad ? "simulacion" : !sims.length ? "capacidad" : elegida;
+  const contexto = { pais: r.parametros.pais, cuadro: comp.titulo, fila: f.nombre, generado: r.cuadros.find((c) => c.clave === clave)?.generado ?? null };
 
   return createPortal(
     <>
-      <div className={`g12-velo${abierto ? " abierto" : ""}`} onClick={cerrar} />
-      <aside className={`g12-cajon g12-${color}${abierto ? " abierto" : ""}`} role="dialog" aria-label={`Detalle de ${f.nombre}`}>
+      <div className={`g12-velo${cerrando ? " cerrando" : ""}`} onClick={cerrar} />
+      <aside className={`g12-cajon g12-${color}${cerrando ? " cerrando" : ""}`} role="dialog" aria-label={`Detalle de ${f.nombre}`}>
         <header className="g12-d-cab">
-          <div>
+          <div className="g12-d-titulo">
             <span className="g12-d-ceja">{comp.titulo}</span>
             <h3>{f.nombre}</h3>
             <div className="g12-d-meta">
@@ -977,11 +990,25 @@ export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; cla
               {f.esTotal && <span className="etiqueta neutra">Fila de total</span>}
             </div>
           </div>
+          {sims.length > 0 && conCapacidad && (
+            <Segmento
+              etiqueta="Qué ver de la fila"
+              valor={vista}
+              onCambio={(v) => {
+                ultimaVista = v;
+                setElegida(v);
+              }}
+              opciones={[
+                { valor: "simulacion", texto: "Simulación" },
+                { valor: "capacidad", texto: "Capacidad" },
+              ]}
+            />
+          )}
           <button ref={cerrarBoton} className="btn icono fantasma" aria-label="Cerrar" onClick={cerrar}>
             <Icono nombre="cerrar" />
           </button>
         </header>
-        <div className="g12-d-cuerpo">
+        <div className="g12-d-cuerpo" key={`${clave}-${indice}`}>
           <div className="g12-d-kpis">
             <div className="g12-d-kpi">
               <span>Fecha</span>
@@ -1006,100 +1033,23 @@ export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; cla
           </div>
           {f.esTotal && <p className="g12-nota">Es una fila de total: suma las filas que la forman, con su fecha más repetida.</p>}
 
-          {sims.length > 0 && (
-            <section className="g12-d-seccion">
-              <h4>
-                Simulaciones <span className="etiqueta neutra">{sims.length}</span>
-              </h4>
-              {sims.map((s, k) => (
-                <TarjetaSimulacion
-                  key={k}
-                  s={s}
-                  usada={!!s.fecha && s.servicio === f.flujo && s.fecha === f.fecha}
-                  contexto={{ pais: r.parametros.pais, cuadro: comp.titulo, fila: f.nombre, generado: r.cuadros.find((c) => c.clave === clave)?.generado ?? null }}
-                />
-              ))}
-            </section>
-          )}
-
-          {ags.length > 0 && (
-            <section className="g12-d-seccion">
-              <h4>
-                Agendas <span className="etiqueta neutra">{ags.length}</span>
-              </h4>
-              {ags.map((a, k) => {
-                const pct = a.ocupado !== null && a.asignado ? Math.round((a.ocupado / a.asignado) * 100) : null;
-                return (
-                  <div key={k} className={`g12-d-item${a.agenda ? "" : " fallo"}`}>
-                    <span className="g12-servicio apagado">{TIPO_CORTO[a.tipo] ?? a.tipo}</span>
-                    <div>
-                      <b>{a.agenda ?? "No se encontró"}</b>
-                      <div className="g12-etqs">
-                        {etiquetasPedido(a.pedido, a.tipo).map(([k2, v]) => (
-                          <span key={k2} className="g12-etq">
-                            <b>{k2}</b>
-                            {String(v)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="g12-d-lado">
-                      <span className="g12-d-fecha">
-                        {a.dia ? fechaG12(a.dia) : "—"}
-                        {a.activo === false && (
-                          <span className="etiqueta neutra" style={{ marginLeft: 6 }}>
-                            Cerrado
-                          </span>
-                        )}
-                      </span>
-                      <small>{a.ocupado === null ? "Sin datos" : `${nf(a.ocupado)} de ${nf(a.asignado ?? 0)}${pct === null ? "" : ` · ${pct}%`}`}</small>
-                      <Medidor pct={pct} />
-                    </div>
-                    {a.aviso && <p className="g12-d-msg">{a.aviso}</p>}
-                  </div>
-                );
-              })}
-            </section>
-          )}
-
-          {f.detalle.capacidadFija !== null && (
-            <section className="g12-d-seccion">
-              <h4>Cupo a mano</h4>
-              <p className="g12-nota">
-                <b>{nf(f.detalle.capacidadFija)}</b> de capacidad para ese día de la semana, escrito en la configuración (no hay agenda en Ripley).
-              </p>
-            </section>
-          )}
-          {porFecha.length > 0 && (
-            <section className="g12-d-seccion">
-              <h4>Consumo por fecha</h4>
-              <p className="g12-nota" style={{ marginBottom: 8 }}>
-                Lo que el Oracle ya tiene para cada día contra su cupo. El monitoreo solo avisa por la fecha de la fila; las demás se marcan desde el {UMBRAL_ALTO_TXT}.
-              </p>
-              <table className="g12-lista g12-d-fechas">
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th>Consumo</th>
-                    <th>Cupo</th>
-                    <th>%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {porFecha.map((d) => (
-                    <tr key={d.fecha} className={`${d.nivel}${d.fecha === f.fecha ? " suya" : ""}`}>
-                      <td>
-                        {fechaCorta(d.fecha)}
-                        {d.fecha === f.fecha && <span className="etiqueta neutra">Fecha de la fila</span>}
-                      </td>
-                      <td>{d.unidades ? nf(d.unidades) : "—"}</td>
-                      <td>{d.cupo === null ? "—" : nf(d.cupo)}</td>
-                      <td>{d.porcentaje === null ? (d.nivel === "lleno" ? "Sin cupo" : "—") : `${d.porcentaje}%`}</td>
-                    </tr>
+          {vista === "capacidad" ? (
+            <div className="g12-d-vista derecha" key="capacidad">
+              <CapacidadFila r={r} clave={clave} f={f} contexto={contexto} />
+            </div>
+          ) : (
+            sims.length > 0 && (
+              <div className="g12-d-vista" key="simulacion">
+                <section className="g12-d-seccion">
+                  <h4>
+                    Simulaciones <span className="etiqueta neutra">{sims.length}</span>
+                  </h4>
+                  {sims.map((s, k) => (
+                    <TarjetaSimulacion key={k} s={s} usada={!!s.fecha && s.servicio === f.flujo && s.fecha === f.fecha} contexto={contexto} />
                   ))}
-                </tbody>
-              </table>
-            </section>
+                </section>
+              </div>
+            )
           )}
           {f.detalle.avisos.length > 0 && (
             <section className="g12-d-seccion">
@@ -1113,7 +1063,7 @@ export function DetalleFila({ r, clave, indice, onCerrar }: { r: ReporteG12; cla
               </div>
             </section>
           )}
-          {!sims.length && !ags.length && f.detalle.capacidadFija === null && !f.esTotal && <p className="g12-nota">Esta fila no tiene ítems: se configura en el panel de prueba.</p>}
+          {!sims.length && !conCapacidad && !f.esTotal && <p className="g12-nota">Esta fila no tiene ítems: se configura en el panel de prueba.</p>}
         </div>
       </aside>
     </>,

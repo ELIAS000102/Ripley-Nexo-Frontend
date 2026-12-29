@@ -128,7 +128,7 @@ html[data-tema="oscuro"] .g12-tabla thead tr + tr th { background: color-mix(in 
 html[data-tema="oscuro"] .g12-zoom-velo { background: radial-gradient(120% 90% at 20% 10%, rgba(255, 255, 255, 0.07), transparent 60%), rgba(10, 12, 18, 0.42); }
 .g12-zoom-velo.abierto { opacity: 1; }
 .g12-zoom-area { flex: 1; min-width: 0; display: grid; place-items: center; padding: 40px; transition: padding-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.g12-zoom-velo.con-detalle .g12-zoom-area { padding-right: calc(min(600px, calc(100vw / var(--escala))) + 32px); }
+.g12-zoom-velo.con-detalle .g12-zoom-area { padding-right: calc(var(--g12-ancho-cajon) + 32px); }
 .g12-zoom-caja { width: 470px; transform-origin: center; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .g12-caja.g12-caja-zoom { box-shadow: 0 24px 70px -20px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, #fff 40%, transparent); }
 .g12-caja.g12-caja-zoom .g12-acciones { opacity: 1; }
@@ -158,15 +158,31 @@ body:has(.g12-zoom-velo) .g12-velo { background: transparent; pointer-events: no
 .reporte-imagen .fuera-de-imagen { display: none !important; }
 
 /* ───────── El detalle de una fila: panel que entra por la derecha ───────── */
-.g12-velo { position: fixed; inset: 0; z-index: 60; background: rgba(13, 16, 22, 0.28); opacity: 0; transition: opacity 0.25s; }
-.g12-velo.abierto { opacity: 1; }
-.g12-cajon { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(600px, calc(100vw / var(--escala))); display: flex; flex-direction: column; background: var(--superficie); border-left: 1px solid var(--linea); box-shadow: -24px 0 60px -24px rgba(0, 0, 0, 0.35); transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.g12-cajon.abierto { transform: none; }
-.g12-d-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 16px 14px 22px; border-top: 4px solid var(--g12); border-bottom: 1px solid var(--linea); }
+:root { --g12-ancho-cajon: min(740px, calc(100vw / var(--escala))); }
+.g12-velo { position: fixed; inset: 0; z-index: 60; background: rgba(13, 16, 22, 0.32); animation: g12-velo-entra 0.32s ease-out both; }
+.g12-velo.cerrando { animation: g12-velo-entra 0.22s ease-in reverse both; }
+/* Entra largo y se asienta sin rebote; sale más rápido de lo que entra. Va con @keyframes: así también se ve en el primer dibujo */
+.g12-cajon { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: var(--g12-ancho-cajon); display: flex; flex-direction: column; background: var(--superficie); border-left: 1px solid var(--linea); box-shadow: -24px 0 60px -24px rgba(0, 0, 0, 0.35); animation: g12-cajon-entra 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.g12-cajon.cerrando { animation: g12-cajon-sale 0.23s cubic-bezier(0.5, 0, 0.9, 0.4) both; pointer-events: none; }
+@keyframes g12-velo-entra { from { opacity: 0; } }
+@keyframes g12-cajon-entra { from { transform: translateX(100%); } }
+@keyframes g12-cajon-sale { to { transform: translateX(102%); } }
+/* Su contenido llega un instante después, por partes; al cambiar de vista, desde el lado de su botón */
+.g12-d-cuerpo > * { animation: g12-d-sube 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.1s backwards; }
+.g12-d-cuerpo > :nth-child(2) { animation-delay: 0.15s; }
+.g12-d-cuerpo > :nth-child(n + 3) { animation-delay: 0.2s; }
+.g12-d-cuerpo > .g12-d-vista { animation-name: g12-d-vista; animation-duration: 0.34s; animation-delay: 0s; --desde: -18px; }
+.g12-d-cuerpo > .g12-d-vista.derecha { --desde: 18px; }
+@keyframes g12-d-sube { from { opacity: 0; transform: translateY(10px); } }
+@keyframes g12-d-vista { from { opacity: 0; transform: translateX(var(--desde)); } }
+@media (prefers-reduced-motion: reduce) { .g12-velo, .g12-cajon, .g12-d-cuerpo > *, .g12-d-cuerpo > .g12-d-vista, .g12-cap-uso i { animation-duration: 0.01s; animation-delay: 0s; } }
+.g12-d-cab { display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 14px 22px; border-top: 4px solid var(--g12); border-bottom: 1px solid var(--linea); }
+.g12-d-titulo { flex: 1; min-width: 0; }
+.g12-d-cab .segmento { flex: none; margin-top: 2px; }
 .g12-d-ceja { font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: color-mix(in srgb, var(--g12) 80%, var(--tinta)); }
 .g12-d-cab h3 { margin-top: 2px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
 .g12-d-meta { display: flex; gap: 6px; margin-top: 8px; }
-.g12-d-cuerpo { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: 18px; padding: 16px 22px 28px; }
+.g12-d-cuerpo { flex: 1; overflow: hidden auto; grid-template-columns: minmax(0, 1fr); display: grid; align-content: start; gap: 18px; padding: 16px 22px 28px; }
 .g12-d-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .g12-d-kpi { display: grid; align-content: start; gap: 1px; padding: 9px 10px; border-radius: var(--r-1); background: var(--superficie-2); border: 1px solid var(--linea-2); }
 .g12-d-kpi span { font-size: 11.5px; color: var(--apagado); }
@@ -179,21 +195,11 @@ body:has(.g12-zoom-velo) .g12-velo { background: transparent; pointer-events: no
 .g12-medidor.r4 i { background: var(--mal); }
 .g12-d-seccion { display: grid; gap: 8px; }
 .g12-d-seccion h4 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-.g12-d-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding: 12px; border: 1px solid var(--linea); border-radius: var(--r-2); }
-.g12-d-item.usado { border-color: var(--primario-borde); background: color-mix(in srgb, var(--primario) 4%, var(--superficie)); }
-.g12-d-item.fallo { border-color: color-mix(in srgb, var(--mal) 40%, var(--linea)); }
-.g12-d-item > div > b { font-size: 13.5px; font-weight: 500; }
 .g12-servicio { display: grid; place-items: center; min-width: 36px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: var(--primario-suave); color: var(--primario); }
 .g12-servicio.apagado { background: var(--superficie-2); color: var(--apagado); }
 .g12-etqs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .g12-etq { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 11.5px; background: var(--superficie-2); color: var(--tinta-2); }
 .g12-etq b { font-weight: 500; color: var(--apagado); }
-.g12-d-fecha { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.g12-d-fecha.apagado { font-weight: 500; color: var(--tenue); }
-.g12-d-lado { display: grid; justify-items: end; gap: 2px; }
-.g12-d-lado small { font-size: 11.5px; color: var(--apagado); }
-.g12-d-lado .g12-medidor { width: 96px; }
-.g12-d-msg { grid-column: 1 / -1; padding: 8px 10px; border-radius: var(--r-1); font-size: 12.5px; color: var(--mal); background: var(--mal-suave); }
 .g12-nota { padding: 10px 12px; border-radius: var(--r-1); font-size: 12.5px; color: var(--apagado); background: var(--superficie-2); }
 /* ───────── Una simulación del detalle ───────── */
 .g12-sim { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--linea); border-radius: var(--r-2); background: var(--superficie); }
@@ -220,7 +226,7 @@ body:has(.g12-zoom-velo) .g12-velo { background: transparent; pointer-events: no
 .g12-traza > summary:hover { background: var(--superficie-2); }
 .g12-traza > summary svg.i { width: 15px; height: 15px; color: var(--apagado); transition: transform 0.2s; }
 .g12-traza[open] > summary svg.i { transform: rotate(90deg); }
-.g12-traza-total { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--primario); background: var(--primario-suave); }
+.g12-traza-total { white-space: nowrap; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--primario); background: var(--primario-suave); }
 .g12-t-cuerpo { display: grid; gap: 14px; margin-top: 10px; }
 
 .g12-t-extremos { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
@@ -467,14 +473,38 @@ html[data-tema="oscuro"] .g12-mon-tabla tr.lleno .g12-mon-nivel { color: #1a0d0e
 .g12-tabla td.g12-nombre, .g12-tabla tr.g12-total td:first-child { position: relative; }
 .g12-futuro { position: absolute; top: 0; right: 0; width: 11px; height: 11px; background: var(--alerta); clip-path: polygon(0 0, 100% 0, 100% 100%); cursor: help; }
 .g12-futuro.lleno { background: var(--mal); }
-.g12-d-fechas { width: 100%; font-size: 12.5px; }
-.g12-d-fechas th, .g12-d-fechas td { text-align: right; padding: 4px 8px; }
-/* En el cajón no hay desplazamiento propio: la cabecera no se queda fija */
-.g12-d-fechas th { position: static; }
-.g12-d-fechas th:first-child, .g12-d-fechas td:first-child { text-align: left; }
-.g12-d-fechas td .etiqueta { margin-left: 6px; font-size: 10.5px; }
-.g12-d-fechas tr.suya td { box-shadow: inset 0 2px 0 -1px var(--primario), inset 0 -2px 0 -1px var(--primario); font-weight: 600; }
-.g12-d-fechas tr.alto td { background: color-mix(in srgb, var(--alerta) 16%, var(--superficie)); }
-.g12-d-fechas tr.lleno td { background: color-mix(in srgb, var(--mal) 12%, var(--superficie)); color: var(--mal); font-weight: 600; }
+
+/* ───────── La capacidad de una fila, fecha por fecha (2026-12-28) ───────── */
+.g12-cap-cuerpo { display: grid; gap: 10px; padding-top: 10px; }
+.g12-cap-marco { border: 1px solid var(--linea); border-radius: var(--r-2); overflow: hidden; }
+.g12-cap-tabla { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.g12-cap-tabla th { padding: 7px 10px; font-size: 11.5px; font-weight: 500; text-align: right; color: var(--apagado); background: var(--superficie-2); border-bottom: 1px solid var(--linea); }
+.g12-cap-tabla td { height: 32px; padding: 4px 10px; text-align: right; white-space: nowrap; color: var(--tinta-2); border-bottom: 1px solid var(--linea-2); }
+.g12-cap-tabla tr:last-child td { border-bottom: 0; }
+.g12-cap-tabla th:first-child, .g12-cap-tabla td:first-child { padding-left: 14px; text-align: left; }
+.g12-cap-tabla th:last-child, .g12-cap-tabla td:last-child { padding-right: 14px; }
+.g12-cap-tabla td:first-child small { display: inline-block; width: 30px; font-size: 11.5px; color: var(--apagado); }
+.g12-cap-tabla td:first-child b { font-weight: 500; color: var(--tinta); }
+.g12-cap-tabla td:last-child { font-weight: 600; }
+.g12-cap-tabla td .etiqueta { margin-left: 7px; font-size: 10.5px; }
+.g12-cap-tabla td:nth-child(2) { width: 22%; }
+.g12-cap-uso { display: block; height: 6px; border-radius: 999px; overflow: hidden; background: var(--linea-2); }
+.g12-cap-uso i { display: block; height: 100%; border-radius: inherit; background: var(--bien); transform-origin: left; animation: g12-cap-crece 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.1s backwards; }
+@keyframes g12-cap-crece { from { transform: scaleX(0); } }
+.g12-cap-tabla tr.alto td { background: color-mix(in srgb, var(--alerta) 10%, var(--superficie)); }
+.g12-cap-tabla tr.alto td:last-child { color: var(--alerta); }
+.g12-cap-tabla tr.alto .g12-cap-uso i { background: var(--alerta); }
+.g12-cap-tabla tr.lleno td { background: color-mix(in srgb, var(--mal) 9%, var(--superficie)); }
+.g12-cap-tabla tr.lleno td:nth-child(n + 3) { font-weight: 600; color: var(--mal); }
+.g12-cap-tabla tr.lleno .g12-cap-uso i { background: var(--mal); }
+.g12-cap-tabla tr.suya td { font-weight: 600; color: var(--tinta); }
+.g12-cap-tabla tr.suya td:first-child { box-shadow: inset 3px 0 0 var(--primario); }
+.g12-cap-tabla tr.suya td:first-child b { font-weight: 600; }
+.g12-cap-tabla tr.suya:not(.alto, .lleno) td { background: color-mix(in srgb, var(--primario) 9%, var(--superficie)); }
+.g12-cap-tabla tr.cerrado:not(.suya) td, .g12-cap-tabla tr.cerrado:not(.suya) td b { font-weight: 400; color: var(--tenue); background: var(--superficie); }
+.g12-cap-tabla tr.cerrado:not(.suya) .g12-cap-uso i { background: var(--tenue); }
+.g12-cap-nota { font-size: 12px; color: var(--apagado); }
+.g12-cap-cargando { display: grid; gap: 8px; }
+.g12-cap-cargando .esqueleto { height: 24px; }
 
 /* "Por CD" usa las cuatro columnas de la plantilla (y sus dos y una) */

@@ -43,6 +43,12 @@
   .g12-herramientas > .btn.primario { flex: 1 1 auto; }
   .g12-d-kpis, .g12-r-hitos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g12-pestanas button { padding: 0 11px; font-size: 13.5px; }
+  /* El interruptor del detalle, debajo del título; la tabla de capacidad, sin la barra ni «Libre» */
+  .g12-d-cab { flex-wrap: wrap; }
+  .g12-d-titulo { flex-basis: calc(100% - 60px); }
+  .g12-d-cab .segmento { order: 3; }
+  .g12-d-cuerpo .g12-cap-tabla :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }
+  .g12-d-cuerpo .g12-cap-tabla :is(th, td) { padding-inline: 8px; }
 }
 
 /* Silvana: en el celular la lista de chats es una capa sobre la conversación */
