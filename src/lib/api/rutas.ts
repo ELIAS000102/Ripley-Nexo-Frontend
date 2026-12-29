@@ -1575,12 +1575,14 @@ export interface EstadoTokenRipley {
   pais: Pais;
   configurado: boolean;
   actualizadoEn: string | null;
+  /** Cuándo vence, si el propio token lo dice; si no, null */
+  venceEn?: string | null;
 }
 
 export const tokenRipley = {
   estado: () => api.get<EstadoTokenRipley[]>("/configuracion/token-ripley/estado"),
   /** El token va en el cuerpo, nunca en la URL */
-  guardar: (pais: Pais, token: string) => api.post<unknown>("/configuracion/token-ripley", { pais, token }),
+  guardar: (pais: Pais, token: string) => api.post<EstadoTokenRipley>("/configuracion/token-ripley", { pais, token }),
   eliminar: (pais: Pais) => api.delete<{ mensaje: string }>("/configuracion/token-ripley", { pais }),
 };
 

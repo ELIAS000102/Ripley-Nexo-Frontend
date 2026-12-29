@@ -16,6 +16,7 @@ import { elegirNavidad, enTemporada, useNavidad } from "@/lib/navidad";
 import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
+import { fechaHora } from "@/lib/formato";
 import { useAlCambiar } from "@/hooks/use-al-cambiar";
 import { fechaNovedad, NOVEDADES, VERSION } from "@/lib/novedades";
 import { avisoSistema, pedirPermiso, SONIDOS, sonar, usePermisoSistema, usePreferenciasAvisos, type IdSonido, type PermisoSistema, type PreferenciasAvisos, type Volumen } from "@/lib/avisos-monitoreo";
@@ -36,6 +37,7 @@ import type { NivelMonitorG12 } from "@/lib/api/rutas";
  */
 
 const PAISES: Pais[] = ["PE", "CL"];
+const HORA = 3_600_000;
 const SECCIONES: { id: string; titulo: string; icono: NombreIcono }[] = [
   { id: "perfil", titulo: "Perfil", icono: "grupo" },
   { id: "apariencia", titulo: "Apariencia", icono: "sol" },
@@ -505,6 +507,23 @@ function SeccionCredenciales() {
   );
 }
 
+/**
+ * Cómo está un token según el vencimiento que trae escrito. "Por vencer" es la
+ * última quinta parte de su vida, entre una hora y un día: así avisa a tiempo
+ * tanto uno de unas horas como uno de semanas.
+ */
+function vigenciaDe(estado: EstadoTokenRipley | null, ahora: number) {
+  if (!estado?.configurado) return { clase: "alerta", etiqueta: "Falta", texto: "Sin token: no se puede consultar este país" };
+  const guardado = estado.actualizadoEn ? `Guardado el ${fecha(estado.actualizadoEn)}` : "Guardado";
+  if (!estado.venceEn) return { clase: "bien", etiqueta: "Activo", texto: guardado };
+  const vence = Date.parse(estado.venceEn);
+  const cuando = fechaHora(new Date(vence));
+  if (vence <= ahora) return { clase: "mal", etiqueta: "Vencido", texto: `Venció el ${cuando}: reemplázalo para volver a consultar` };
+  const vida = estado.actualizadoEn ? vence - Date.parse(estado.actualizadoEn) : 0;
+  const pronto = vence - ahora <= Math.max(HORA, Math.min(24 * HORA, vida / 5));
+  return { clase: pronto ? "alerta" : "bien", etiqueta: pronto ? "Por vencer" : "Activo", texto: `${guardado} · vence el ${cuando}` };
+}
+
 function FilaToken({ pais, estado, cargando }: { pais: Pais; estado: EstadoTokenRipley | null; cargando: boolean }) {
   const notificar = useNotificar();
   const preguntar = usePreguntar();
@@ -514,6 +533,14 @@ function FilaToken({ pais, estado, cargando }: { pais: Pais; estado: EstadoToken
   const [ver, setVer] = useState(false);
   const [trabajando, setTrabajando] = useState(false);
   const configurado = !!estado?.configurado;
+  // Con Ajustes abierto, que "Por vencer" y "Vencido" lleguen solos
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    if (!estado?.venceEn) return;
+    const reloj = setInterval(() => setAhora(Date.now()), 60_000);
+    return () => clearInterval(reloj);
+  }, [estado?.venceEn]);
+  const vigencia = vigenciaDe(estado, ahora);
 
   const cerrar = () => {
     setAbierta(false);
@@ -527,11 +554,13 @@ function FilaToken({ pais, estado, cargando }: { pais: Pais; estado: EstadoToken
     if (token.length < 10) return notificar("El token parece demasiado corto", "Pega el token corporativo completo.", "mal");
     setTrabajando(true);
     try {
-      await tokenRipley.guardar(pais, token);
+      const r = await tokenRipley.guardar(pais, token);
+      setAhora(Date.now());
       // Fuera de la memoria del navegador en cuanto se guarda
       cerrar();
       await cliente.invalidateQueries({ queryKey: ["token-ripley"] });
-      notificar(`Token de ${NOMBRE_PAIS[pais]} guardado`, "Las consultas de este país ya lo usan.", "bien");
+      if (r?.venceEn && Date.parse(r.venceEn) <= Date.now()) notificar("Ese token ya venció", `Venció el ${fechaHora(new Date(r.venceEn))}. Copia uno nuevo de Ripley.`, "mal");
+      else notificar(`Token de ${NOMBRE_PAIS[pais]} guardado`, r?.venceEn ? `Vence el ${fechaHora(new Date(r.venceEn))}.` : "Las consultas de este país ya lo usan.", "bien");
     } catch (err) {
       notificar("No se pudo guardar el token", (err as Error).message, "mal");
     } finally {
@@ -559,9 +588,7 @@ function FilaToken({ pais, estado, cargando }: { pais: Pais; estado: EstadoToken
         <span className="aj-pais">{pais}</span>
         <div>
           <b>{NOMBRE_PAIS[pais]}</b>
-          <p>
-            {cargando ? "Leyendo…" : configurado ? (estado?.actualizadoEn ? `Guardado el ${fecha(estado.actualizadoEn)}` : "Guardado") : "Sin token: no se puede consultar este país"}
-          </p>
+          <p>{cargando ? "Leyendo…" : vigencia.texto}</p>
         </div>
       </div>
       <div className="aj-fila-control">
@@ -592,7 +619,7 @@ function FilaToken({ pais, estado, cargando }: { pais: Pais; estado: EstadoToken
           </form>
         ) : (
           <div className="aj-token-acciones">
-            {!cargando && <span className={`etiqueta ${configurado ? "bien" : "alerta"}`}>{configurado ? "Activo" : "Falta"}</span>}
+            {!cargando && <span className={`etiqueta ${vigencia.clase}`}>{vigencia.etiqueta}</span>}
             <button className="btn secundario chico" onClick={() => setAbierta(true)} disabled={trabajando || cargando}>
               {configurado ? "Reemplazar" : "Agregar token"}
             </button>
