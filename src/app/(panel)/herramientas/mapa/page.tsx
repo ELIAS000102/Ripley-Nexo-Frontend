@@ -18,6 +18,7 @@ import type { Pais } from "@/lib/api/sesion";
 import { claveDep, claveProv, claveSub, colorOpl, colorZona, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
 import type { Comuna } from "@/lib/mapa-chile-comunas";
+import { numeroRegion, regionCompleta, regionEnFrase, rotuloRegion } from "@/lib/regiones-chile";
 import { DISTRITOS_LIMA_CALLAO } from "@/lib/mapa-lima-distritos";
 import { DEPARTAMENTOS, VISTA, type Departamento } from "@/lib/mapa-peru";
 import { CARGAR_DISTRITOS, CARGAR_PROVINCIAS, type TrazoDistrito, type TrazoProvincia } from "@/lib/mapa-peru-detalle";
@@ -160,8 +161,6 @@ const CENTRO_REGION: Record<string, string[]> = {
   Metropolitana: ["Santiago", "Cerrillos", "Cerro Navia", "Conchalí", "El Bosque", "Estación Central", "Huechuraba", "Independencia", "La Cisterna", "La Florida", "La Granja", "La Pintana", "La Reina", "Las Condes", "Lo Espejo", "Lo Prado", "Macul", "Maipú", "Ñuñoa", "Pedro Aguirre Cerda", "Peñalolén", "Providencia", "Quilicura", "Quinta Normal", "Recoleta", "Renca", "San Joaquín", "San Miguel", "San Ramón", "Vitacura", "Puente Alto"],
 };
 
-const nombreRegion = (region: string) => (region === "Metropolitana" ? "Región Metropolitana" : `Región de ${region}`);
-
 const MAPAS: Record<Pais, Mapa> = {
   PE: {
     titulo: "Mapa del Perú",
@@ -174,7 +173,7 @@ const MAPAS: Record<Pais, Mapa> = {
   },
   CL: {
     titulo: "Mapa de Chile",
-    descripcion: "Las 16 regiones, de norte a sur. Pasa el ratón por una para marcar su contorno; haz clic para ver sus comunas.",
+    descripcion: "Las 16 regiones, de norte a sur, con su número. Pasa el ratón por una para marcar su contorno; haz clic para ver sus comunas.",
     lista: "Regiones",
     vista: VISTA_CHILE,
     zonas: REGIONES,
@@ -309,7 +308,7 @@ const CapaPais = memo(function CapaPais({ zonas, marcada, cerca, ocultas, onEnci
         onMouseEnter={() => !cerca && onEncima(z.nombre)}
         onClick={() => onElegir(z.nombre)}
       >
-        <title>{t ? `${z.nombre} · ${t.texto}` : z.nombre}</title>
+        <title>{t ? `${rotuloRegion(z.nombre)} · ${t.texto}` : rotuloRegion(z.nombre)}</title>
       </path>
     );
   });
@@ -350,7 +349,7 @@ const CapaVecinas = memo(function CapaVecinas({ trazos, abiertas, nombreDep, onE
         const t = tinte?.(p);
         return (
           <path key={`${p.grupo}/${p.nombre}`} className={`md-vecina${abiertas.has(`${p.grupo}/${p.nombre}`) ? " abierta" : ""}${t ? " tinto" : ""}`} style={estiloTinte(t)} d={p.d} onClick={() => !movido.current && onElegir(nombreDep(p.grupo))}>
-            <title>{`${p.nombre} (${nombreDep(p.grupo)})${t ? ` · ${t.texto}` : ""}: clic para ver ${nombreDep(p.grupo)}`}</title>
+            <title>{`${p.nombre} (${rotuloRegion(nombreDep(p.grupo))})${t ? ` · ${t.texto}` : ""}: clic para ver ${regionEnFrase(nombreDep(p.grupo))}`}</title>
           </path>
         );
       })}
@@ -1002,11 +1001,11 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
     }
     if (mapa.comunas && zonaFija && comunas) {
       return {
-        titulo: zonaFija.nombre,
+        titulo: rotuloRegion(zonaFija.nombre),
         unidad: "comunas",
         zonas: comunas.filter((c) => c.region === zonaFija.nombre).map(({ region, ...c }) => ({ ...c, grupo: region, clave: claveSub(region, null, c.nombre) })),
         centro: CENTRO_REGION[zonaFija.nombre],
-        deQue: () => `Comuna de la ${nombreRegion(zonaFija.nombre)}`,
+        deQue: () => `Comuna de la ${regionCompleta(zonaFija.nombre)}`,
       };
     }
     return null;
@@ -1342,7 +1341,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
   /* ── Rutas: ir a una zona desde el panel, y lo que se mira ── */
   const claveZona = useCallback((nombre: string) => (mapa.provincias ? claveDep(nombre) : nombre), [mapa.provincias]);
   const nav: Navegar = {
-    nombreDep,
+    nombreDep: (clave) => regionEnFrase(nombreDep(clave)),
     todo: soltar,
     ir: ({ dep, prov, sub, subs }) => {
       const nombre = nombreDep(dep);
@@ -1386,7 +1385,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
       return { dep, prov: prov || null, sub: zElegida.clave, nombre: zElegida.nombre };
     }
     if (esLimaCallao) return zonaFija.nombre === LIMA.directo ? { dep: "CALLAO", prov: null, sub: null, nombre: "Callao" } : { dep: "LIMA", prov: "Lima", sub: null, nombre: "Lima y Callao", conCallao: true };
-    return { dep: claveZona(zonaFija.nombre), prov: mapa.provincias ? provAbierta : null, sub: null, nombre: (mapa.provincias && provAbierta) || zonaFija.nombre };
+    return { dep: claveZona(zonaFija.nombre), prov: mapa.provincias ? provAbierta : null, sub: null, nombre: (mapa.provincias && provAbierta) || regionEnFrase(zonaFija.nombre) };
   }, [zonaFija, zElegida, esLimaCallao, claveZona, mapa.provincias, provAbierta]);
   /** El camino hasta lo que se mira, para volver desde el panel: país › departamento › provincia › distrito */
   const soltarSub = () => {
@@ -1405,7 +1404,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
                 { texto: zonaFija.nombre, ir: provAbierta ? cerrarProvincia : undefined },
                 ...(provAbierta ? [{ texto: esLimaCallao ? LIMA_CALLAO.titulo : provAbierta, ir: zElegida ? soltarSub : undefined }] : []),
               ]
-            : [{ texto: zonaFija.nombre, ir: zElegida ? soltarSub : undefined }]),
+            : [{ texto: rotuloRegion(zonaFija.nombre), ir: zElegida ? soltarSub : undefined }]),
           ...(zElegida ? [{ texto: zElegida.nombre }] : []),
         ]
       : [];
@@ -1428,7 +1427,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
   // Desde una provincia se vuelve a las provincias del departamento; desde el Callao o una región, a la lista del país
   const volverAProvincias = !!detalle && !!provAbierta;
 
-  const nombreLista = detalle ? `${detalle.unidad === "comunas" ? "Comunas" : "Distritos"} de ${detalle.titulo}` : zonaFija && metaProvincias.length ? `Provincias de ${zonaFija.nombre}` : mapa.lista;
+  const nombreLista = detalle ? detalle.unidad === "comunas" && zonaFija ? `Comunas de ${regionEnFrase(zonaFija.nombre)}` : `Distritos de ${detalle.titulo}` : zonaFija && metaProvincias.length ? `Provincias de ${zonaFija.nombre}` : mapa.lista;
   return (
     <>
       <div className={`mapa-pagina${rutas ? " con-rutas" : ""}`} ref={pagina} style={activa ? undefined : { display: "none" }}>
@@ -1441,12 +1440,12 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
               </>
             ) : cargando && zonaFija ? (
               <>
-                <b>{(mapa.provincias && provAbierta) || zonaFija.nombre}</b>
+                <b>{(mapa.provincias && provAbierta) || rotuloRegion(zonaFija.nombre)}</b>
                 <span>{fallo ? `No se pudieron cargar sus ${unidadCarga}` : `Cargando sus ${unidadCarga}…`}</span>
               </>
             ) : marcada ? (
               <>
-                <b>{marcada.nombre}</b>
+                <b>{rotuloRegion(marcada.nombre)}</b>
                 {rutas && <span className="md-rotulo-ruta">{(provMarcada && depFijo ? rutas.prov.get(claveProv(depFijo, provMarcada.nombre)) : rutas.dep.get(claveZona(marcada.nombre)))?.texto ?? "Sin rutas"}</span>}
                 {mapa.provincias ? (
                   <span>
@@ -1579,7 +1578,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
                   {mapa.zonas.map((z) =>
                     mapa.sinRotulo?.includes(z.nombre) && z.nombre !== marcada?.nombre ? null : (
                       <text key={z.nombre} className={`md-nombre${mapa.rotulosFuera ? " fuera" : ""}${z.nombre === marcada?.nombre ? " activo" : ""}`} x={z.x} y={z.y}>
-                        {z.nombre}
+                        {rotuloRegion(z.nombre)}
                       </text>
                     ),
                   )}
@@ -1695,6 +1694,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
                       onBlur={() => setEncima(null)}
                       onClick={() => fijar(z.nombre)}
                     >
+                      {numeroRegion(z.nombre) && <span className="md-numero">{numeroRegion(z.nombre)}</span>}
                       {z.nombre}
                     </button>
                   </li>

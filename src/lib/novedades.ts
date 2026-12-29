@@ -41,6 +41,19 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.5.2",
+    fecha: "2026-12-28",
+    titulo: "El mapa de Chile, con el número de cada región",
+    resumen: "Cada región se ve con su nombre y su número: V · Valparaíso, VII · Maule.",
+    cambios: [
+      {
+        tipo: "mejora",
+        titulo: "Número y nombre en todo el mapa",
+        texto: "El número acompaña al nombre en el mapa, en la lista de regiones y en las vistas de rutas. La Metropolitana sale como RM.",
+      },
+    ],
+  },
+  {
     version: "1.5.1",
     fecha: "2026-12-28",
     titulo: "«OPL por rutas» empieza por los grupos",

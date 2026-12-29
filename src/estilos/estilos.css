@@ -459,6 +459,9 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mapa-lista li { animation: mp-aparecer 0.4s ease-out both; }
 .mapa-lista button { width: 100%; min-height: 32px; padding: 6px 10px; border-radius: var(--r-1); text-align: left; font-size: 13.5px; color: var(--tinta-2); transition: background-color 0.15s, color 0.15s; }
 .mapa-lista ul button:hover, .mapa-lista ul button.activo { background: var(--primario-suave); color: var(--primario); }
+/* Chile: el número de la región, en su columna */
+.md-numero { display: inline-block; min-width: 36px; font-weight: 600; color: var(--apagado); }
+.mapa-lista ul button:hover .md-numero, .mapa-lista ul button.activo .md-numero { color: inherit; }
 .mapa-lista ul button:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
 .md-lista-cab .btn { width: auto; }
 @media (max-width: 1023px) { .mapa-lista ul { display: flex; flex-wrap: wrap; gap: 4px; } .mapa-lista ul button { width: auto; } }
