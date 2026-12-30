@@ -14,6 +14,7 @@ import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { Bandera } from "@/componentes/bandera";
 import { auth } from "@/lib/api/rutas";
 import { olvidarSesion } from "@/lib/api/sesion";
+import { escala } from "@/lib/escala";
 import { buscarEnMenu, estaEnMas, MENU_ABAJO, MENU_ARRIBA, MENU_MAS, type GrupoMenu } from "@/lib/menu";
 import { Marca } from "@/componentes/marca";
 import { Campana } from "@/componentes/campana";
@@ -35,6 +36,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const ruta = usePathname();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [plegado, setPlegado] = useState(menuPlegado);
   /*
    * Nora y Ajustes se montan la primera vez que se abren y ya no se desmontan:
    * al irse a otro apartado quedan ocultas con lo escrito, el chat abierto y la
@@ -74,15 +76,28 @@ export function Panel({ children }: { children: React.ReactNode }) {
   const nombre = [u.nombre, u.apellido].filter(Boolean).join(" ") || u.email.split("@")[0];
   const iniciales = (u.nombre?.[0] ?? u.email[0]).toUpperCase() + (u.apellido?.[0] ?? "").toUpperCase();
   const donde = buscarEnMenu(ruta);
+  const alternarPlegado = () => {
+    const nuevo = !plegado;
+    setPlegado(nuevo);
+    try {
+      localStorage.setItem(CLAVE_PLEGADO, nuevo ? "si" : "no");
+    } catch {
+      /* sin localStorage solo no se recuerda */
+    }
+  };
 
   return (
     <EnVivoProvider>
     <VigiaG12Provider>
-    <div className={`panel${menuAbierto ? " menu-abierto" : ""}`}>
+    <div className={`panel${menuAbierto ? " menu-abierto" : ""}${plegado ? " plegado" : ""}`}>
       <div className="velo-menu" aria-hidden="true" onClick={() => setMenuAbierto(false)} />
-      <aside className="lateral" aria-label="Menú">
+      <Lateral>
         <div className="logo">
           <Marca alto={30} />
+          <Marca variante="simbolo" alto={26} clase="marca-plegada" />
+          <button type="button" className="plegar-menu" aria-label={plegado ? "Desplegar el menú" : "Plegar el menú"} aria-expanded={!plegado} data-etiqueta="Desplegar el menú" title={plegado ? undefined : "Plegar el menú"} onClick={alternarPlegado}>
+            <Icono nombre="izquierda" />
+          </button>
           <button className="btn icono fantasma chico cerrar-menu" aria-label="Cerrar el menú" onClick={() => setMenuAbierto(false)}>
             <Icono nombre="cerrar" />
           </button>
@@ -97,16 +112,17 @@ export function Panel({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="lateral-pie">
-          <span className="avatar">{iniciales}</span>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <b style={{ fontWeight: 500, fontSize: 13 }}>{nombre}</b>
-            <div className="tenue" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis" }}>
-              {u.email}
-            </div>
+          <span className="avatar" data-etiqueta={nombre}>
+            {iniciales}
+          </span>
+          <div className="lateral-quien">
+            <b>{nombre}</b>
+            <div className="tenue">{u.email}</div>
           </div>
+          <BotonTema chico />
           <BotonSalir />
         </div>
-      </aside>
+      </Lateral>
 
       <div className="principal">
         <header className="barra">
@@ -129,7 +145,6 @@ export function Panel({ children }: { children: React.ReactNode }) {
           <span className="espacio" />
           <AvisoMonitoreo />
           {!donde?.item.sinPais && <SelectorPais />}
-          <BotonTema />
           <Campana />
         </header>
         <div className="contenido">
@@ -151,6 +166,45 @@ export function Panel({ children }: { children: React.ReactNode }) {
   );
 }
 
+const CLAVE_PLEGADO = "nexo:menu-plegado";
+
+/** ¿Se dejó el menú plegado a solo iconos? (En tableta y celular no aplica: ahí es un cajón) */
+function menuPlegado() {
+  try {
+    return localStorage.getItem(CLAVE_PLEGADO) === "si";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * El menú lateral. Plegado quedan solo los iconos, y el nombre de cada uno sale
+ * al lado al pasar por encima o al llegar con el teclado (`data-etiqueta`).
+ */
+function Lateral({ children }: { children: React.ReactNode }) {
+  const caja = useRef<HTMLElement>(null);
+  const [pista, setPista] = useState<{ texto: string; y: number } | null>(null);
+
+  const mostrar = (destino: EventTarget) => {
+    const el = (destino as Element).closest<HTMLElement>("[data-etiqueta]");
+    if (!el || !caja.current) return setPista(null);
+    const r = el.getBoundingClientRect();
+    setPista({ texto: el.dataset.etiqueta ?? "", y: (r.top + r.height / 2 - caja.current.getBoundingClientRect().top) / escala() });
+  };
+  const quitar = () => setPista(null);
+
+  return (
+    <aside ref={caja} className="lateral" aria-label="Menú" onPointerOver={(e) => mostrar(e.target)} onPointerLeave={quitar} onFocus={(e) => mostrar(e.target)} onBlur={quitar} onClick={quitar} onScrollCapture={quitar}>
+      {children}
+      {pista && (
+        <span className="menu-pista" aria-hidden="true" style={{ top: pista.y }}>
+          {pista.texto}
+        </span>
+      )}
+    </aside>
+  );
+}
+
 function GrupoDelMenu({ grupo, ruta }: { grupo: GrupoMenu; ruta: string }) {
   return (
     <div className="menu-grupo">
@@ -159,9 +213,9 @@ function GrupoDelMenu({ grupo, ruta }: { grupo: GrupoMenu; ruta: string }) {
         {grupo.pendiente && <span className="p">pendiente</span>}
       </p>
       {grupo.items.map((i) => (
-        <Link key={i.ruta} href={i.ruta} className={grupo.pendiente || i.pendiente ? "pendiente" : ""} aria-current={i.ruta === ruta ? "page" : undefined} title={i.pendiente ? "Pendiente" : undefined}>
+        <Link key={i.ruta} href={i.ruta} className={grupo.pendiente || i.pendiente ? "pendiente" : ""} aria-current={i.ruta === ruta ? "page" : undefined} title={i.pendiente ? "Pendiente" : undefined} data-etiqueta={i.titulo}>
           <Icono nombre={i.icono} />
-          {i.titulo}
+          <span className="menu-texto">{i.titulo}</span>
           {i.ruta === "/reportes/g12" && <MarcaMenuG12 />}
         </Link>
       ))}
@@ -202,8 +256,8 @@ function GrupoMas({ ruta }: { ruta: string }) {
 
   return (
     <div className={`menu-mas${abierto ? " abierto" : ""}`}>
-      <button type="button" className="menu-mas-boton" aria-expanded={abierto} aria-controls="menu-mas-grupos" onClick={alternar}>
-        Más
+      <button type="button" className="menu-mas-boton" aria-expanded={abierto} aria-controls="menu-mas-grupos" data-etiqueta={abierto ? "Ver menos" : "Más"} onClick={alternar}>
+        <span className="menu-texto">Más</span>
         <Icono nombre="abajo" clase="menu-mas-flecha" />
       </button>
       {abierto && (
@@ -274,6 +328,7 @@ function BotonSalir() {
     <button
       className="btn icono fantasma chico"
       aria-label="Cerrar sesión"
+      data-etiqueta="Cerrar sesión"
       onClick={async () => {
         await auth.salir().catch(() => null);
         olvidarSesion();

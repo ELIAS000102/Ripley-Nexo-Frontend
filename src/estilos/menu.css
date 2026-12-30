@@ -1,0 +1,80 @@
+/* ───────── El menú lateral se pliega a solo iconos (pantallas de más de 1000 px) ───────── */
+:root { --ancho-lateral: 248px; }
+.plegar-menu, .marca-plegada, .menu-pista { display: none; }
+.lateral .logo { position: relative; }
+.menu-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lateral-quien { min-width: 0; flex: 1; }
+.lateral-quien b, .lateral-quien div { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lateral-quien b { font-weight: 500; font-size: 13px; }
+.lateral-quien div { font-size: 12px; }
+.lateral-pie .btn { flex: none; color: var(--lateral-texto); }
+.lateral-pie .btn:hover { background: var(--lateral-2); color: #fff; }
+.lateral-pie .btn + .btn { margin-left: -6px; }
+.lateral :is(a, button):focus-visible { outline: 2px solid #b98ae0; outline-offset: -2px; }
+
+@media (min-width: 1001px) {
+  :root:has(.panel.plegado) { --ancho-lateral: 68px; }
+  .panel { grid-template-columns: var(--ancho-lateral) minmax(0, 1fr); }
+  /* El contenido toma su sitio de una vez y solo el menú se desliza: así las tablas grandes no se recalculan en cada cuadro */
+  .lateral { z-index: 25; width: var(--ancho-lateral); transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .lateral .menu { overflow-x: hidden; }
+
+  .plegar-menu { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-right: -8px; border-radius: var(--r-1); color: var(--lateral-tenue); transition: background-color 0.15s, color 0.15s; }
+  .plegar-menu:hover { background: var(--lateral-2); color: #fff; }
+  .plegar-menu svg.i { transition: transform 0.24s; }
+  .plegado .plegar-menu svg.i { transform: rotate(180deg); }
+
+  .plegado .lateral .logo { justify-content: center; height: 61px; padding-inline: 0; }
+  .plegado .logo .marca-completa { display: none; }
+  .plegado .marca-plegada { display: inline-block; }
+  .plegado .plegar-menu { position: absolute; top: 68px; left: 50%; width: 48px; margin: 0 0 0 -24px; }
+  .plegado .menu { margin-top: 40px; padding: 6px 10px 14px; gap: 9px; scrollbar-width: none; }
+
+  /* Los nombres siguen ahí para el lector de pantalla; a la vista los da la pista */
+  .plegado :is(.menu-texto, .lateral-quien) { position: absolute; width: 1px; height: 1px; flex: none; overflow: hidden; clip-path: inset(50%); }
+  .plegado .menu a { justify-content: center; padding: 0; }
+  .plegado .menu a .menu-alerta { position: absolute; top: 6px; right: 8px; margin: 0; }
+  .plegado .menu-grupo > p { height: 1px; margin: 0 8px 9px; padding: 0; overflow: hidden; font-size: 0; background: var(--lateral-linea); }
+  .plegado .menu-mas-boton { justify-content: center; height: 32px; padding: 0; }
+  .plegado .menu-mas { border-top: 1px solid var(--lateral-linea); padding-top: 8px; }
+  .plegado .menu-mas-flecha { margin: 0; width: 16px; height: 16px; }
+  .plegado .menu-mas-grupos { gap: 9px; margin: 8px 0 0; padding: 0; border: 0; }
+  .plegado .lateral-pie { flex-direction: column; gap: 6px; padding-inline: 0; }
+  .plegado .lateral-pie .btn + .btn { margin: 0; }
+
+  /* La pista: el nombre al lado del icono, al pasar o al llegar con el teclado */
+  .plegado .menu-pista {
+    display: block; position: absolute; left: 100%; margin-left: 8px; z-index: 1; padding: 5px 10px; border: 1px solid var(--lateral-linea); border-radius: var(--r-1);
+    background: var(--lateral); color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; transform: translateY(-50%); box-shadow: var(--sombra-2); animation: pista-entra 0.14s ease-out;
+  }
+}
+@keyframes pista-entra { from { opacity: 0; transform: translate(-4px, -50%); } }
+
+/* ───────── El tema cambia como si un foco iluminara desde el botón (lib/foco-tema.ts) ───────── */
+@property --foco-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@keyframes foco-abre { from { --foco-r: 0px; } to { --foco-r: var(--foco-fin); } }
+@keyframes foco-apaga { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+.foco-luz { position: fixed; inset: 0; pointer-events: none; view-transition-name: foco; }
+/* Los colores no hacen su propia transición por debajo: la hace el foco */
+html[data-foco] *, html[data-foco] *::before, html[data-foco] *::after { transition: none !important; }
+html[data-foco]::view-transition-group(root) { animation: none; }
+html[data-foco]::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html[data-foco]::view-transition-new(root) {
+  mix-blend-mode: normal; animation: foco-abre 0.85s cubic-bezier(0.45, 0.05, 0.35, 1) both;
+  -webkit-mask-image: radial-gradient(circle at var(--foco-x) var(--foco-y), #000 calc(var(--foco-r) - 170px), transparent var(--foco-r));
+  mask-image: radial-gradient(circle at var(--foco-x) var(--foco-y), #000 calc(var(--foco-r) - 170px), transparent var(--foco-r));
+}
+/* El borde encendido de la luz, y el resplandor junto al botón */
+html[data-foco]::view-transition-group(foco) {
+  animation: foco-abre 0.85s cubic-bezier(0.45, 0.05, 0.35, 1) both, foco-apaga 0.85s linear both;
+  background:
+    radial-gradient(circle at var(--foco-x) var(--foco-y), transparent calc(var(--foco-r) - 300px), rgba(255, 226, 150, 0.42) calc(var(--foco-r) - 110px), transparent var(--foco-r)),
+    radial-gradient(circle at var(--foco-x) var(--foco-y), rgba(255, 236, 180, 0.6), transparent 150px);
+}
+html[data-foco]::view-transition-old(foco), html[data-foco]::view-transition-new(foco) { display: none; }
+
+/* ───────── Navidad: los adornos dejan sitio al botón de plegar ───────── */
+@media (min-width: 1001px) {
+  html[data-navidad="si"] .lateral .logo::after { right: 48px; }
+  html[data-navidad="si"] .plegado .lateral .logo::after { display: none; }
+}

@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.6.0",
+    fecha: "2026-12-30",
+    titulo: "El menú se pliega y el tema cambia con un foco",
+    resumen: "Pliega el menú lateral y gana espacio para tus reportes y tablas.",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "Menú lateral plegable",
+        texto: "Con la flecha junto al logo dejas el menú solo con iconos. Pasa por encima de uno y verás su nombre al lado. Nexo recuerda cómo lo dejaste en este navegador. En celular y tableta el menú se abre como siempre.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "El botón de tema, al pie del menú",
+        texto: "El sol y la luna ya no están en la barra de arriba: los encuentras abajo en el menú, junto a «Cerrar sesión».",
+      },
+      {
+        tipo: "mejora",
+        titulo: "De claro a oscuro, como un foco",
+        texto: "Al pulsar el botón, la luz sale de ahí y descubre el tema nuevo. Si prefieres que cambie al instante, elige los efectos ligeros en Ajustes.",
+      },
+    ],
+  },
+  {
     version: "1.5.2",
     fecha: "2026-12-28",
     titulo: "El mapa de Chile, con el número de cada región",

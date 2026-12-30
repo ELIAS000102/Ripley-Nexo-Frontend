@@ -141,7 +141,7 @@ tr:hover .valor-editable svg.i, .valor-editable:focus-visible svg.i, .valor-edit
 .giro-chico { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: girar 0.7s linear infinite; display: inline-block; }
 
 /* ───────── Barra de grupo y su editor ───────── */
-.barra-grupo { position: fixed; z-index: 45; left: calc(50% + 124px); bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--lateral); color: #eef0f5; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.55); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.barra-grupo { position: fixed; z-index: 45; left: calc(50% + var(--ancho-lateral) / 2); bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--lateral); color: #eef0f5; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.55); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
 .barra-grupo.cerrado { opacity: 0; transform: translate(-50%, 18px); pointer-events: none; }
 .barra-grupo .bg-cuenta { margin-right: 8px; font-size: 13.5px; white-space: nowrap; }
 .barra-grupo .bg-cuenta b { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 6px; background: #b98ae0; color: #1d0a1f; font-weight: 600; }

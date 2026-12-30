@@ -616,7 +616,7 @@ table.dias { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pag:disabled { color: var(--tenue); cursor: default; }
 
 /* Cambios sin guardar (varios días) */
-.pendientes { position: fixed; z-index: 40; left: calc(50% + 124px); bottom: 20px; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--r-2); background: var(--tinta); color: var(--lienzo); box-shadow: var(--sombra-2); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.pendientes { position: fixed; z-index: 40; left: calc(50% + var(--ancho-lateral) / 2); bottom: 20px; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--r-2); background: var(--tinta); color: var(--lienzo); box-shadow: var(--sombra-2); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
 .pendientes.cerrado { transform: translate(-50%, 16px); opacity: 0; pointer-events: none; }
 /* Un día del picking (ST y CDs) con un cambio sin guardar: una esquina, como la nota de una celda de Excel. Enseña ya el valor nuevo */
 td.cambio-pendiente, tr.cambio-pendiente > td:first-child { position: relative; }

@@ -17,6 +17,7 @@ import "@/estilos/leadtime.css";
 import "@/estilos/st.css";
 import "@/estilos/tareas.css";
 import "@/estilos/responsivo.css";
+import "@/estilos/menu.css";
 
 /*
  * Una sola familia, IBM Plex, en tres cortes según lo que se lee:
