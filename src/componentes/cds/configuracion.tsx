@@ -17,7 +17,7 @@ import {
 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, nf } from "@/lib/formato";
-import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
+import { entraEnEditor, LECTURA_EDITOR, trasGuardar, useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del Reporte de CDs, con el diseño del G12: el índice a la
@@ -34,17 +34,15 @@ const n = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : va
 const distinto = (a: unknown, c: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(c ?? null);
 type Aviso = { texto: ReactNode; error?: boolean };
 
-export function ConfiguracionCdsVista({ pais }: { pais: Pais }) {
-  // Aquí y no en el editor: al guardar, el editor se vuelve a montar con lo
-  // guardado, y el apartado abierto y el aviso de los ids deben seguir.
+export function ConfiguracionCdsVista({ pais, yo }: { pais: Pais; yo: string | null }) {
   const [seccion, setSeccion] = useState<Seccion>("resumen");
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const lectura = useQuery({
     queryKey: ["cds-config", pais],
     queryFn: () => reporteCds.configuracion(pais),
-    staleTime: 0,
+    ...LECTURA_EDITOR,
   });
-  if (lectura.isError)
+  if (lectura.isError && !lectura.data)
     return (
       <div className="aviso-linea error" role="alert">
         <Icono nombre="info" estilo={{ width: 16 }} />
@@ -61,9 +59,10 @@ export function ConfiguracionCdsVista({ pais }: { pais: Pais }) {
     );
   return (
     <Editor
-      key={lectura.data.actualizadoEn ?? "nueva"}
+      key={pais}
       pais={pais}
-      l={lectura.data}
+      yo={yo}
+      leida={lectura.data}
       seccion={seccion}
       setSeccion={setSeccion}
       aviso={aviso}
@@ -74,21 +73,28 @@ export function ConfiguracionCdsVista({ pais }: { pais: Pais }) {
 
 type EditorProps = {
   pais: Pais;
-  l: ConfiguracionCdsLeida;
+  yo: string | null;
+  leida: ConfiguracionCdsLeida;
   seccion: Seccion;
   setSeccion: (s: Seccion) => void;
   aviso: Aviso | null;
   setAviso: (a: Aviso | null) => void;
 };
 
-function Editor({ pais, l, seccion, setSeccion, aviso, setAviso }: EditorProps) {
+function Editor({ pais, yo, leida, seccion, setSeccion, aviso, setAviso }: EditorProps) {
   const notificar = useNotificar();
   const cliente = useQueryClient();
+  // La lectura que tiene el editor: cambia al guardar y cuando llega una más nueva sin nada pendiente
+  const [l, setL] = useState(leida);
   const [b, setB] = useState<CdReporte[]>(() => structuredClone(l.cds));
   const [guardando, setGuardando] = useState(false);
   const [barra, barraVisible] = useBarraVisible();
   const guardadaTexto = useMemo(() => JSON.stringify(l.cds), [l.cds]);
   const sucia = JSON.stringify(b) !== guardadaTexto;
+  if (entraEnEditor(leida, l, sucia)) {
+    setL(leida);
+    setB(structuredClone(leida.cds));
+  }
 
   const ids = useQuery({ queryKey: ["cds-ids", pais], queryFn: () => reporteCds.ids(pais), staleTime: 0 });
   const idsDe = useMemo(() => new Map((ids.data?.cds ?? []).map((x) => [x.code, x])), [ids.data]);
@@ -135,6 +141,9 @@ function Editor({ pais, l, seccion, setSeccion, aviso, setAviso }: EditorProps) 
     setGuardando(true);
     try {
       const r = await reporteCds.guardar(pais, b);
+      const nueva: ConfiguracionCdsLeida = { ...l, cds: b, actualizadoEn: r.actualizadoEn, actualizadoPor: yo };
+      setL(nueva);
+      await trasGuardar(cliente, ["cds-config", pais], nueva);
       const errores = r.ids.errores;
       setAviso(
         errores.length
@@ -158,10 +167,7 @@ function Editor({ pais, l, seccion, setSeccion, aviso, setAviso }: EditorProps) 
         `CDs de ${NOMBRE_PAIS[pais]} guardados`,
         `${n(r.cds, "CD", "CDs")}${r.ids.buscados ? `; se buscaron los ids de ${n(r.ids.buscados, "CD", "CDs")}` : ""}. La próxima actualización ya la usa.`,
       );
-      await Promise.all([
-        cliente.invalidateQueries({ queryKey: ["cds-ids", pais] }),
-        cliente.invalidateQueries({ queryKey: ["cds-config", pais] }),
-      ]);
+      void cliente.invalidateQueries({ queryKey: ["cds-ids", pais] });
     } catch (e) {
       notificar("No se guardaron los CDs", (e as Error).message, "mal");
     } finally {

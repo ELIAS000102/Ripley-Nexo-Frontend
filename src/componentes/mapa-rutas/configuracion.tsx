@@ -8,12 +8,11 @@ import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
-import { ApiError } from "@/lib/api/cliente";
 import { mapaRutas, rutasDespacho, type ConfiguracionMapaRutas, type GrupoMapaRutas, type GrupoParaGuardar, type OplMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora } from "@/lib/formato";
 import { colorOpl } from "@/lib/mapa-rutas";
-import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
+import { choqueDeVersion, entraEnEditor, LECTURA_EDITOR, trasGuardar, useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del mapa de rutas, con el diseño de la de los reportes: el
@@ -35,10 +34,10 @@ const paraGuardar = (o: OplMapaRutas) => ({ code: o.code, zonas: o.elegidas, col
 const grupoParaGuardar = (g: GrupoMapaRutas): GrupoParaGuardar => ({ ...(g.id.startsWith(NUEVO) ? {} : { id: g.id }), nombre: g.nombre.trim(), opls: g.opls.map(paraGuardar) });
 const zonasTexto = (o: OplMapaRutas) => (o.elegidas ? `${o.elegidas.length} de ${n(o.zonas.length, "zona", "zonas")}` : `Todas sus zonas (${o.zonas.length})`);
 
-export function ConfiguracionMapaRutasVista({ pais, ocupado }: { pais: Pais; ocupado: boolean }) {
+export function ConfiguracionMapaRutasVista({ pais, yo, ocupado }: { pais: Pais; yo: string | null; ocupado: boolean }) {
   const [seccion, setSeccion] = useState<Seccion>("resumen");
-  const lectura = useQuery({ queryKey: ["mapa-rutas-config", pais], queryFn: () => mapaRutas.configuracion(pais), staleTime: 0 });
-  if (lectura.isError)
+  const lectura = useQuery({ queryKey: ["mapa-rutas-config", pais], queryFn: () => mapaRutas.configuracion(pais), ...LECTURA_EDITOR });
+  if (lectura.isError && !lectura.data)
     return (
       <div className="aviso-linea error" role="alert">
         <Icono nombre="info" estilo={{ width: 16 }} />
@@ -53,13 +52,15 @@ export function ConfiguracionMapaRutasVista({ pais, ocupado }: { pais: Pais; ocu
         ))}
       </section>
     );
-  return <Editor key={lectura.data.actualizadoEn ?? "nueva"} pais={pais} l={lectura.data} seccion={seccion} setSeccion={setSeccion} ocupado={ocupado} />;
+  return <Editor key={pais} pais={pais} yo={yo} leida={lectura.data} recargar={() => lectura.refetch().then((r) => (r.isError ? null : (r.data ?? null)))} seccion={seccion} setSeccion={setSeccion} ocupado={ocupado} />;
 }
 
-function Editor({ pais, l, seccion, setSeccion, ocupado }: { pais: Pais; l: ConfiguracionMapaRutas; seccion: Seccion; setSeccion: (s: Seccion) => void; ocupado: boolean }) {
+function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { pais: Pais; yo: string | null; leida: ConfiguracionMapaRutas; recargar: () => Promise<ConfiguracionMapaRutas | null>; seccion: Seccion; setSeccion: (s: Seccion) => void; ocupado: boolean }) {
   const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
+  // La lectura que tiene el editor: cambia al guardar y cuando llega una más nueva sin nada pendiente
+  const [l, setL] = useState(leida);
   const [b, setB] = useState<GrupoMapaRutas[]>(() => structuredClone(l.grupos));
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<ReactNode>(null);
@@ -67,6 +68,11 @@ function Editor({ pais, l, seccion, setSeccion, ocupado }: { pais: Pais; l: Conf
   const nuevos = useRef(0);
   const guardadaTexto = useMemo(() => JSON.stringify(l.grupos.map(grupoParaGuardar)), [l.grupos]);
   const sucia = JSON.stringify(b.map(grupoParaGuardar)) !== guardadaTexto;
+  const cargar = (x: ConfiguracionMapaRutas) => {
+    setL(x);
+    setB(structuredClone(x.grupos));
+  };
+  if (entraEnEditor(leida, l, sucia)) cargar(leida);
   /** Todos los OPL, en orden: su color de la paleta va por este orden */
   const todos = b.flatMap((g) => g.opls);
 
@@ -89,25 +95,35 @@ function Editor({ pais, l, seccion, setSeccion, ocupado }: { pais: Pais; l: Conf
     setGuardando(true);
     try {
       const r = await mapaRutas.guardar(pais, b.map(grupoParaGuardar), l.actualizadoEn, forzar);
+      const nueva: ConfiguracionMapaRutas = { ...l, grupos: r.grupos, opls: r.opls, actualizadoEn: r.actualizadoEn, actualizadoPor: yo };
+      setL(nueva);
+      // Los grupos nuevos, ya con el id del backend; lo editado mientras se guardaba sigue
+      setB((x) => (x === b ? structuredClone(r.grupos) : x.map((g) => (g.id.startsWith(NUEVO) ? { ...g, id: r.grupos.find((y) => y.nombre === g.nombre.trim())?.id ?? g.id } : g))));
+      await trasGuardar(cliente, ["mapa-rutas-config", pais], nueva);
       setAviso(null);
       notificar(`Grupos del mapa de ${NOMBRE_PAIS[pais]} guardados`, `${n(r.grupos.length, "grupo", "grupos")} con ${n(r.opls.length, "OPL", "OPL")}. Pulsa «Actualizar rutas» en «OPL por rutas» para leer los nuevos.`);
       if (seccion.startsWith(`grupo:${NUEVO}`)) setSeccion("resumen");
-      await cliente.invalidateQueries({ queryKey: ["mapa-rutas-config", pais] });
     } catch (e) {
-      const datos = e instanceof ApiError ? (e.datos as { motivo?: string } | null) : null;
-      if (e instanceof ApiError && e.status === 409 && datos?.motivo === "version") {
+      const choque = choqueDeVersion(e);
+      if (choque) {
         setGuardando(false);
-        if (
-          await preguntar(
-            "Otra persona guardó la configuración",
-            [e.message, "Si guardas la tuya, sus cambios se pierden. Si no, puedes ver su versión (y se pierden los tuyos)."],
-            { si: "Guardar la mía encima", no: "Todavía no", peligro: true },
-          )
-        )
-          return guardar(true);
+        if (await preguntar(choque.titulo, choque.motivos, { si: "Guardar esta encima", no: "Todavía no", peligro: true })) return guardar(true);
         setAviso(
           <>
-            <b>No se guardó:</b> otra persona cambió la configuración. Pulsa «Descartar» y vuelve a abrir la pestaña para ver la suya.
+            <b>No se guardó:</b> {(e as Error).message} Tus cambios siguen aquí.{" "}
+            <button
+              type="button"
+              className="g12-enlace"
+              onClick={async () => {
+                const x = await recargar();
+                if (!x) return notificar("No se pudo leer la configuración guardada", "Vuelve a intentarlo.", "mal");
+                cargar(x);
+                setAviso(null);
+                setSeccion("resumen");
+              }}
+            >
+              Ver la guardada
+            </button>
           </>,
         );
         return;

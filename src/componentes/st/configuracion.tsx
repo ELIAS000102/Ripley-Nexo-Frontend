@@ -53,7 +53,7 @@ import type { Pais } from "@/lib/api/sesion";
 import { aIso, fechaHora, hoy, nf } from "@/lib/formato";
 import { ddmm } from "./vistas";
 import { esBase, fechaLt } from "@/componentes/leadtime/comun";
-import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
+import { choqueDeVersion, entraEnEditor, LECTURA_EDITOR, trasGuardar, useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del Reporte ST, con el diseño de la del G12: un índice a la
@@ -186,17 +186,19 @@ type Elegir = (codigo: string, tabla: TablaSt, a: AgendaElegida) => void;
 
 export function ConfiguracionStVista({
   pais,
+  yo,
   onGuardado,
 }: {
   pais: Pais;
+  yo: string | null;
   onGuardado: () => void;
 }) {
   const lectura = useQuery({
     queryKey: ["st-config", pais],
     queryFn: () => reporteSt.configuracion(pais),
-    staleTime: 0,
+    ...LECTURA_EDITOR,
   });
-  if (lectura.isError)
+  if (lectura.isError && !lectura.data)
     return (
       <div className="aviso-linea error" role="alert">
         <Icono nombre="info" estilo={{ width: 16 }} />
@@ -216,29 +218,34 @@ export function ConfiguracionStVista({
     );
   return (
     <Editor
-      key={lectura.data.actualizadoEn ?? "nueva"}
+      key={pais}
       pais={pais}
-      l={lectura.data}
+      yo={yo}
+      leida={lectura.data}
       onGuardado={onGuardado}
-      recargar={() => lectura.refetch()}
+      recargar={() => lectura.refetch().then((r) => (r.isError ? null : (r.data ?? null)))}
     />
   );
 }
 
 function Editor({
   pais,
-  l,
+  yo,
+  leida,
   onGuardado,
   recargar,
 }: {
   pais: Pais;
-  l: LecturaConfigSt;
+  yo: string | null;
+  leida: LecturaConfigSt;
   onGuardado: () => void;
-  recargar: () => void;
+  recargar: () => Promise<LecturaConfigSt | null>;
 }) {
   const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
+  // La lectura que tiene el editor: cambia al guardar y cuando llega una más nueva sin nada pendiente
+  const [l, setL] = useState(leida);
   const [b, setB] = useState<ConfiguracionSt>(() =>
     structuredClone(l.configuracion),
   );
@@ -259,6 +266,14 @@ function Editor({
     [l.configuracion],
   );
   const sucia = JSON.stringify(b) !== guardadaTexto || elegidos.size > 0;
+  const cargar = (x: LecturaConfigSt) => {
+    setL(x);
+    setB(structuredClone(x.configuracion));
+    setElegidos(new Map());
+  };
+  if (entraEnEditor(leida, l, sucia)) cargar(leida);
+  // La misma versión releída (sus ids cambiaron): al día sin tocar lo que se está editando
+  else if (leida !== l && leida.actualizadoEn === l.actualizadoEn) setL(leida);
 
   const cambiar: Cambiar = (fn) =>
     setB((x) => {
@@ -275,41 +290,46 @@ function Editor({
       const r = await reporteSt.guardar(pais, b, l.actualizadoEn, forzar, [
         ...elegidos.values(),
       ]);
+      const nueva: LecturaConfigSt = { ...l, configuracion: b, actualizadoEn: r.actualizadoEn, actualizadoPor: yo };
+      setL(nueva);
+      // Las agendas elegidas mientras se guardaba siguen pendientes
+      setElegidos((m) => new Map([...m].filter(([k, v]) => elegidos.get(k) !== v)));
+      await trasGuardar(cliente, ["st-config", pais], nueva);
       setAviso(null);
       notificar(
         "Configuración del Reporte ST guardada",
         `${r.grupos} ${r.grupos === 1 ? "grupo" : "grupos"} y ${r.tiendas} tiendas${r.idsGuardados ? `; ${r.idsGuardados} agendas elegidas ya tienen sus ids` : ""}. La próxima actualización ya la usa.`,
       );
       if (r.avisoIds) notificar("Los ids no se guardaron", r.avisoIds, "mal");
-      cliente.invalidateQueries({ queryKey: ["st-config", pais] });
       onGuardado();
     } catch (e) {
-      const datos =
-        e instanceof ApiError ? (e.datos as { motivo?: string } | null) : null;
-      if (
-        e instanceof ApiError &&
-        e.status === 409 &&
-        datos?.motivo === "version"
-      ) {
+      const choque = choqueDeVersion(e);
+      if (choque) {
         setGuardando(false);
         if (
-          await preguntar(
-            "Otra persona guardó la configuración",
-            [
-              e.message,
-              "Si guardas la tuya, sus cambios se pierden. Si no, puedes ver su versión (y se pierden los tuyos).",
-            ],
-            { si: "Guardar la mía encima", no: "Todavía no", peligro: true },
-          )
+          await preguntar(choque.titulo, choque.motivos, {
+            si: "Guardar esta encima",
+            no: "Todavía no",
+            peligro: true,
+          })
         )
           return guardar(true);
         setAviso({
           error: true,
           texto: (
             <>
-              {e.message} Tus cambios siguen aquí, sin guardar.{" "}
-              <button type="button" className="g12-enlace" onClick={recargar}>
-                Ver su versión
+              {(e as Error).message} Tus cambios siguen aquí, sin guardar.{" "}
+              <button
+                type="button"
+                className="g12-enlace"
+                onClick={async () => {
+                  const x = await recargar();
+                  if (!x) return setAviso({ texto: "No se pudo leer la configuración guardada: vuelve a intentarlo.", error: true });
+                  cargar(x);
+                  setAviso(null);
+                }}
+              >
+                Ver la guardada
               </button>
             </>
           ),

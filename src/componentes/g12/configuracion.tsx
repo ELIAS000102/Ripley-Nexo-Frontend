@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flotante, navegarConFlechas, useFlotante } from "../flotante";
@@ -8,7 +8,6 @@ import { Desplegable, Interruptor, Segmento } from "../controles";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
 import { usePreguntar } from "../preguntar";
-import { ApiError } from "@/lib/api/cliente";
 import { g12, type BloqueConfigG12, type ClaveG12, type ConfiguracionG12, type EstadoG12, type LecturaConfigG12, type PruebaG12, type TipoBloqueG12, type TipoSolicitud } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora, nf } from "@/lib/formato";
@@ -18,7 +17,7 @@ import { NOMBRE_TIPO_G12 } from "./peticiones";
 import { CATALOGOS } from "../atajos/campos";
 import { CampoSugerido } from "../atajos/editor";
 import { AgendaDespachoCampo, AgendaPickingCampo, AgendaRecepcionCampo, CampoAlmacen, CampoOficina, CampoOperador, ZonaDespachoCampo } from "../agendas/campos-agenda";
-import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
+import { choqueDeVersion, entraEnEditor, LECTURA_EDITOR, trasGuardar, useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración del G12 de un país: las filas de cada cuadro y los bloques
@@ -404,7 +403,7 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
   const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
-  const lectura = useQuery({ queryKey: ["g12-config", pais], queryFn: () => g12.configuracion(pais), staleTime: 0 });
+  const lectura = useQuery({ queryKey: ["g12-config", pais], queryFn: () => g12.configuracion(pais), ...LECTURA_EDITOR });
   const [borrador, setBorrador] = useState<ConfiguracionG12 | null>(null);
   const [guardada, setGuardada] = useState<{ texto: string; version: string | null; por: string | null; en: string | null } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -415,15 +414,16 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
   const [seccion, setSeccion] = useState<Seccion>("conexiones");
   const guardadaObj = useMemo(() => (guardada ? (JSON.parse(guardada.texto) as ConfiguracionG12) : null), [guardada]);
 
+  /** La lectura que tiene el editor */
+  const [base, setBase] = useState<LecturaConfigG12 | null>(null);
   const cargar = (r: LecturaConfigG12) => {
+    setBase(r);
     setBorrador(structuredClone(r.configuracion));
     setGuardada({ texto: JSON.stringify(r.configuracion), version: r.actualizadoEn, por: r.actualizadoPor, en: r.actualizadoEn });
   };
-  useEffect(() => {
-    if (lectura.data && !borrador) cargar(lectura.data);
-  }, [lectura.data]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const sucia = !!borrador && !!guardada && JSON.stringify(borrador) !== guardada.texto;
+  // Al renderizar, sin efecto: no pinta dos veces. Con cambios sin guardar, la lectura nueva espera
+  if (lectura.data && (!base || entraEnEditor(lectura.data, base, sucia))) cargar(lectura.data);
   const cambiar: Cambiar = (fn) =>
     setBorrador((b) => {
       if (!b) return b;
@@ -439,31 +439,37 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
     setGuardando(true);
     try {
       const r = await g12.guardarConfiguracion(pais, borrador, guardada?.version ?? null, forzar);
-      setGuardada({ texto: JSON.stringify(borrador), version: r.actualizadoEn ?? guardada?.version ?? null, por: yo ?? null, en: r.actualizadoEn });
-      setAviso(null);
+      setGuardada({ texto: JSON.stringify(borrador), version: r.actualizadoEn, por: yo ?? null, en: r.actualizadoEn });
+      if (base) {
+        const nueva: LecturaConfigG12 = { ...base, configuracion: borrador, actualizadoEn: r.actualizadoEn, actualizadoPor: yo ?? null };
+        setBase(nueva);
+        await trasGuardar(cliente, ["g12-config", pais], nueva);
+      }
+      setAviso(r.aviso ? { texto: `La configuración se guardó. ${r.aviso}`, error: true } : null);
       notificar("Configuración del G12 guardada", r.cuadrosCambiados?.length ? `Se dejan en blanco las tablas que cambiaron: ${r.cuadrosCambiados.length}. Actualízalas en «Plantilla».` : "La próxima actualización ya la usa.");
       cliente.invalidateQueries({ queryKey: ["g12-ids", pais] });
       onGuardado();
     } catch (e) {
-      const datos = e instanceof ApiError ? (e.datos as { motivo?: string; message?: string } | null) : null;
-      if (e instanceof ApiError && e.status === 409 && datos?.motivo === "version") {
+      const choque = choqueDeVersion(e);
+      if (choque) {
         setGuardando(false);
-        const encima = await preguntar("Otra persona guardó la configuración", [e.message, "Si guardas la tuya, sus cambios se pierden. Si no, puedes ver su versión (y se pierden los tuyos)."], { si: "Guardar la mía encima", no: "Todavía no", peligro: true });
+        const encima = await preguntar(choque.titulo, choque.motivos, { si: "Guardar esta encima", no: "Todavía no", peligro: true });
         if (encima) return guardar(true);
         setAviso({
           error: true,
           texto: (
             <>
-              {e.message} Tus cambios siguen aquí, sin guardar.{" "}
+              {(e as Error).message} Tus cambios siguen aquí, sin guardar.{" "}
               <button
                 className="g12-enlace"
                 onClick={async () => {
                   const r = await lectura.refetch();
+                  if (r.isError) return setAviso({ texto: r.error.message, error: true });
                   if (r.data) cargar(r.data);
                   setAviso(null);
                 }}
               >
-                Ver su versión
+                Ver la guardada
               </button>
             </>
           ),
@@ -532,7 +538,7 @@ export function ConfiguracionG12Vista({ pais, estado, yo, onGuardado }: { pais: 
     }
   };
 
-  if (lectura.isError) return <div className="aviso-linea error">{(lectura.error as Error).message}</div>;
+  if (lectura.isError && !borrador) return <div className="aviso-linea error">{(lectura.error as Error).message}</div>;
   if (!borrador || !guardada)
     return (
       <section className="bloque" style={{ padding: 16, display: "grid", gap: 10 }}>

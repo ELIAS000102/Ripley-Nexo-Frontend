@@ -921,7 +921,7 @@ function Herramienta({ pais }: { pais: Pais }) {
           )}
         </>
       )}
-      {vista === "config" && <ConfiguracionMapaRutasVista pais={pais} ocupado={!!a} />}
+      {vista === "config" && <ConfiguracionMapaRutasVista pais={pais} yo={yo} ocupado={!!a} />}
       {/* Un mapa por pestaña, independientes: lo que se abre o se acerca en uno no mueve los otros. Los ya abiertos quedan montados (ocultos) para volver como estaban */}
       {(["mapa", "opl", "distrito"] as const).map(
         (v) => abiertas.has(v) && <VistaMapa key={v} mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={v === "mapa" ? undefined : capas[v]} activa={vista === v} />,

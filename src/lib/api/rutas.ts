@@ -689,7 +689,7 @@ export const g12 = {
   configuracion: (pais: Pais) => api.get<LecturaConfigG12>("/reportes/g12/configuracion", { pais }),
   /** Con `version`, el backend comprueba que nadie guardó después (409, motivo 'version'); `forzar` guarda encima */
   guardarConfiguracion: (pais: Pais, config: ConfiguracionG12, version: string | null, forzar = false) =>
-    api.put<{ actualizadoEn: string; cuadrosCambiados?: string[] }>("/reportes/g12/configuracion", config, {
+    api.put<{ actualizadoEn: string; cuadrosCambiados?: string[]; aviso?: string | null }>("/reportes/g12/configuracion", config, {
       params: { pais, version: !forzar ? (version ?? undefined) : undefined, forzar: forzar ? "true" : undefined },
     }),
   exportarConfiguracion: (pais: Pais, config: ConfiguracionG12) => descargar("POST", "/reportes/g12/configuracion/exportar", { params: { pais }, body: config }, `G12-configuracion-${pais}.xlsx`),

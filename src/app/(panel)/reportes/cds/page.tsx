@@ -204,7 +204,7 @@ function ReporteCdsPagina({ pais }: { pais: Pais }) {
           <span>{((estado.error ?? reporte.error) as Error).message}</span>
         </div>
       )}
-      {pestana === "config" && <ConfiguracionCdsVista key={pais} pais={pais} />}
+      {pestana === "config" && <ConfiguracionCdsVista key={pais} pais={pais} yo={yo} />}
       {pestana === "solicitudes" && <SolicitudesCds key={soloErrores ? "errores" : "todas"} pais={pais} estado={e} filtroInicial={soloErrores ? "error" : ""} />}
 
       {pestana === "reporte" && r && <Avisos r={r} irASolicitudes={() => irA("solicitudes", true)} />}

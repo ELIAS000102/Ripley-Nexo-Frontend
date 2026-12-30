@@ -6,13 +6,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
 import { usePreguntar } from "../preguntar";
-import { ApiError } from "@/lib/api/cliente";
 import { g12, type ClaveG12, type ConfigLeadTimeG12, type LecturaConfigLeadTimeG12 } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { fechaHora } from "@/lib/formato";
 import { LAYOUT_LT } from "./lead-time";
 import { cuadroG12 } from "./plantilla";
-import { useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
+import { choqueDeVersion, entraEnEditor, LECTURA_EDITOR, trasGuardar, useAvisarAlSalir, useBarraVisible } from "@/hooks/use-editor";
 
 /*
  * La configuración propia de Lead Time (2026-12-18): la hora de corte con la
@@ -84,7 +83,7 @@ export function ConfigLeadTime({ pais, version, yo, onVolver }: { pais: Pais; ve
   const notificar = useNotificar();
   const preguntar = usePreguntar();
   const cliente = useQueryClient();
-  const lectura = useQuery({ queryKey: ["g12-lt-config", pais], queryFn: () => g12.configLeadTime(pais), staleTime: 0 });
+  const lectura = useQuery({ queryKey: ["g12-lt-config", pais], queryFn: () => g12.configLeadTime(pais), ...LECTURA_EDITOR });
   // La comparación (la misma que pinta los cuadros): da la hora de corte del simulador de cada fila
   const comparacion = useQuery({ queryKey: ["g12-leadtime", pais, version], queryFn: () => g12.leadTime(pais), staleTime: 30_000 });
   const [borrador, setBorrador] = useState<Borrador | null>(null);
@@ -95,16 +94,18 @@ export function ConfigLeadTime({ pais, version, yo, onVolver }: { pais: Pais; ve
   const [barra, barraVisible] = useBarraVisible(borrador != null);
   const cuadros = useMemo(() => lectura.data?.cuadros ?? [], [lectura.data]);
 
+  /** La lectura que tiene el editor */
+  const [base, setBase] = useState<LecturaConfigLeadTimeG12 | null>(null);
   const cargar = (r: LecturaConfigLeadTimeG12) => {
+    setBase(r);
     setBorrador(aBorrador(r.configuracion, r.cuadros));
     setGuardada({ texto: JSON.stringify(aConfig(aBorrador(r.configuracion, r.cuadros), r.cuadros)), version: r.actualizadoEn, por: r.actualizadoPor, en: r.actualizadoEn });
     setSeccion((s) => s ?? r.cuadros.find((c) => c.filas.length)?.clave ?? r.cuadros[0]?.clave ?? null);
   };
-  // La primera lectura entra en el editor (al renderizar, sin efecto: no pinta dos veces)
-  if (lectura.data && !borrador) cargar(lectura.data);
-
   const texto = borrador ? JSON.stringify(aConfig(borrador, cuadros)) : null;
   const sucia = !!texto && !!guardada && texto !== guardada.texto;
+  // Al renderizar, sin efecto: no pinta dos veces. Con cambios sin guardar, la lectura nueva espera
+  if (lectura.data && (!base || entraEnEditor(lectura.data, base, sucia))) cargar(lectura.data);
 
   useAvisarAlSalir(sucia);
 
@@ -124,30 +125,35 @@ export function ConfigLeadTime({ pais, version, yo, onVolver }: { pais: Pais; ve
       const config = aConfig(borrador, cuadros);
       const r = await g12.guardarConfigLeadTime(pais, config, encima ? null : (guardada?.version ?? null));
       setGuardada({ texto: JSON.stringify(config), version: r.actualizadoEn, por: yo ?? null, en: r.actualizadoEn });
+      if (base) {
+        const nueva: LecturaConfigLeadTimeG12 = { ...base, configuracion: r.configuracion ?? config, actualizadoEn: r.actualizadoEn, actualizadoPor: yo ?? null };
+        setBase(nueva);
+        await trasGuardar(cliente, ["g12-lt-config", pais], nueva);
+      }
       setAviso(null);
       notificar("Hora de corte guardada", "La comparación de Lead Time ya la usa.");
       cliente.invalidateQueries({ queryKey: ["g12-leadtime", pais] });
-      cliente.invalidateQueries({ queryKey: ["g12-lt-config", pais] });
     } catch (e) {
-      const datos = e instanceof ApiError ? (e.datos as { motivo?: string } | null) : null;
-      if (e instanceof ApiError && e.status === 409 && datos?.motivo === "version") {
+      const choque = choqueDeVersion(e, "la hora de corte");
+      if (choque) {
         setGuardando(false);
-        const si = await preguntar("Otra persona guardó la hora de corte", [e.message, "Si guardas la tuya, sus cambios se pierden."], { si: "Guardar la mía encima", no: "Todavía no", peligro: true });
+        const si = await preguntar(choque.titulo, choque.motivos, { si: "Guardar esta encima", no: "Todavía no", peligro: true });
         if (si) return guardar(true);
         setAviso({
           error: true,
           texto: (
             <>
-              {e.message} Tus cambios siguen aquí, sin guardar.{" "}
+              {(e as Error).message} Tus cambios siguen aquí, sin guardar.{" "}
               <button
                 className="g12-enlace"
                 onClick={async () => {
                   const r = await lectura.refetch();
+                  if (r.isError) return setAviso({ texto: r.error.message, error: true });
                   if (r.data) cargar(r.data);
                   setAviso(null);
                 }}
               >
-                Ver su versión
+                Ver la guardada
               </button>
             </>
           ),
@@ -171,7 +177,7 @@ export function ConfigLeadTime({ pais, version, yo, onVolver }: { pais: Pais; ve
     onVolver();
   };
 
-  if (lectura.isError) return <div className="aviso-linea error">{(lectura.error as Error).message}</div>;
+  if (lectura.isError && !borrador) return <div className="aviso-linea error">{(lectura.error as Error).message}</div>;
   if (!borrador || !guardada)
     return (
       <section className="bloque" style={{ padding: 16, display: "grid", gap: 10 }}>

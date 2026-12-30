@@ -405,6 +405,7 @@ function ReporteStPagina({ pais }: { pais: Pais }) {
       {pestana === "config" && (
         <ConfiguracionStVista
           pais={pais}
+          yo={yo}
           onGuardado={() =>
             cliente.invalidateQueries({ queryKey: ["st-estado", pais] })
           }
