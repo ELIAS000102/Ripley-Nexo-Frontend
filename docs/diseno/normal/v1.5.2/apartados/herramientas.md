@@ -1,0 +1,45 @@
+# Herramientas
+
+## Lead time (`/herramientas/leadtime`)
+
+![Lead time](../capturas/leadtime-claro.jpg)
+
+Lista de grupos a la izquierda y el elegido a la derecha. Etiquetas naranjas para matrices, en primario
+para mallas y eventos, y verde para Regular. El detalle tiene dos vistas: «Lead time por fecha», con una
+frase grande («se despacha en 2 a 4 días»), mini barras por plazo y una tabla; y las matrices o mallas.
+Los días van en verde, ámbar o rojo según sean cortos, medios o largos.
+
+## Atajos (`/herramientas/atajos`)
+
+![Atajos](../capturas/atajos-claro.jpg)
+
+Lista con buscador y «Nuevo atajo»; a la derecha, el atajo con «Ejecutar» como primario y «Probar» y
+«Editar» al lado. Cada tipo de consulta tiene su color. Al ejecutar, una barra corre y las tarjetas del
+resultado suben en cascada.
+
+## Tablero de tareas (`/herramientas/tareas`)
+
+![Tablero de tareas](../capturas/tareas-claro.jpg)
+
+Cuatro columnas con punto de color: Pendiente (gris), En curso (primario), En revisión (ámbar) y Hecha
+(verde). Cada tarjeta lleva prioridad, título, responsable con sus iniciales, fecha y flechas para
+moverla; también se arrastra. La vencida tiene una franja roja. Arriba, contadores en píldora.
+
+## Mapa (`/herramientas/mapa`)
+
+![Mapa](../capturas/mapa-claro.jpg)
+
+Pestañas Mapa, Rutas por OPL, OPL por rutas y Configuración. El país en gris claro y la lista de
+departamentos al lado. Al pasar se marca la zona; al pulsar se acerca con una animación y muestra sus
+provincias, y después sus distritos. En «Rutas por OPL» cada OPL tiene su color y cada zona un tono de
+él; en «OPL por rutas» la intensidad del primario dice cuántos OPL llegan.
+
+## Simulación (`/herramientas/simulacion`)
+
+![Resultado de una simulación](../capturas/simulacion-resultado.jpg)
+
+A la izquierda, un formulario en cuatro pasos numerados: producto, entrega, destino y venta. A la derecha,
+vacío, una camioneta y un pin; al simular, la camioneta rueda.
+
+El resultado es una tarjeta por operador: hoja de calendario con la fecha, «La más rápida» en verde y una
+línea con las paradas, que va del primario al coral y que la camioneta recorre al aparecer.
