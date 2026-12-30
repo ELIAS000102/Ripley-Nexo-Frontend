@@ -7,6 +7,7 @@ import { SCRIPT_TEMA } from "@/hooks/use-tema";
 import "@/estilos/estilos.css";
 import "@/estilos/calendario.css";
 import "@/estilos/lista.css";
+import "@/estilos/capacidad.css";
 import "@/estilos/reporte.css";
 import "@/estilos/g12.css";
 import "@/estilos/g12-pestanas.css";
@@ -18,6 +19,7 @@ import "@/estilos/st.css";
 import "@/estilos/tareas.css";
 import "@/estilos/responsivo.css";
 import "@/estilos/menu.css";
+import "@/estilos/relojes.css";
 
 /*
  * Una sola familia, IBM Plex, en tres cortes según lo que se lee:

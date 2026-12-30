@@ -10,8 +10,8 @@ Casi todo dura entre 0,12 y 0,3 s. Lo que dura más es carga, alerta o fondo.
 | Pastilla del segmento | 0,3 s | `cubic-bezier(.2,.8,.2,1)` |
 | Interruptor | 0,2 s | la misma |
 | Menú del celular | 0,26 s | la misma |
-| Plegar el menú | 0,24 s | solo se desliza el menú; el contenido toma su ancho de una vez |
-| Cambio de tema con el botón | 0,85 s | un foco se abre desde el botón y descubre el tema nuevo, con el borde encendido (`src/lib/foco-tema.ts`). Con «Efectos ligeros», con «reducir movimiento» o desde Ajustes, es al instante |
+| Plegar o abrir el menú | 0,32 s | el menú se estrecha, los nombres se apagan, el logo pasa a la N y el pie, de fila a columna; el contenido se desliza pegado al menú (`src/lib/deslizar.ts`). Con «Efectos ligeros» el contenido no se desliza |
+| Cambio de tema con el botón | 0,85 s | un foco se abre desde el botón y descubre el tema nuevo, con el borde difuminado y sin color propio (`src/lib/foco-tema.ts`). Con «Efectos ligeros», con «reducir movimiento» o desde Ajustes, es al instante |
 | Barra de uso | 0,4 s | la misma |
 | Barra de avance de una actualización | 0,6 s | `ease` |
 | Panel flotante | 0,18 s, del 98 al 100 % de tamaño; se va en 0,12 | la misma |
@@ -26,6 +26,9 @@ Casi todo dura entre 0,12 y 0,3 s. Lo que dura más es carga, alerta o fondo.
 | Entrada | El mapa del Perú se traza en 2,2 s, se rellena y salen las rutas desde el CD, con una estela que las recorre cada 7,5 s y ondas al llegar |
 | Al entrar | Velo desenfocado, giro, «Hola, …» y barra de 1,2 s |
 | Filas de una tabla | Aparecen en 0,3 s, en cascada |
+| Relojes de Perú y Chile | Al aparecer, las manecillas van de las 12 a su hora en 1,1 s; después dan un paso por segundo con un rebote de 0,28 s. Con «Efectos ligeros» o «reducir movimiento», el paso es seco |
+| Tira de días | Las barritas suben en 0,45 s, una tras otra |
+| Panel de un día, en pantallas angostas | Entra en 0,26 s: desde la derecha, o desde abajo en el celular |
 | Día guardado | La fila destella 1,2 s y el número cuenta hasta su valor nuevo |
 | Cambio de país | El selector se resalta 1,6 s |
 | Cajón del G12 | Entra en 0,46 s y sale en 0,23; su contenido sube con un retraso de 0,1 s |

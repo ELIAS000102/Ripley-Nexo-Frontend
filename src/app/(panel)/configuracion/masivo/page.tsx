@@ -8,7 +8,7 @@ import { Desplegable, Segmento } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
-import { Paginacion } from "@/componentes/capacidad/tabla-dias";
+import { Paginacion } from "@/componentes/paginacion";
 import { usePais } from "@/hooks/use-pais";
 import { masivo, type AgendaMasiva, type FiltroMasivo } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";

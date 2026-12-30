@@ -59,7 +59,6 @@ function Recepcion({ pais }: { pais: Pais }) {
     <PaginaCapacidad
       titulo="Recepción"
       descripcion="Cuánto puede recibir al día una tienda u operador."
-      unidad="paquetes"
       columnas="2fr 2fr 1fr auto"
       vacio={!oficina ? "Busca la oficina por su código o su nombre." : agendas.isLoading ? "Buscando las agendas de la oficina…" : agendas.isError ? (agendas.error as Error).message : "Esta oficina no tiene agendas de recepción."}
       cargar={listo ? cargar : null}

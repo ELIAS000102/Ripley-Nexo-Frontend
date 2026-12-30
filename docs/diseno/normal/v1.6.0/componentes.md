@@ -38,7 +38,11 @@ fondo del mismo color en suave. Las de tipo, en Atajos y Lead time, son de 20 px
 | Indicador (`.kpi`) | Tarjeta con franja de color a la izquierda: rótulo de 12 px y cifra grande |
 | Panel flotante | Sale junto a lo que se pulsó y crece desde ese borde. Radio de 10 px y sombra propia, más honda. Se cierra con Esc o pulsando fuera |
 | Cajón del G12 | Entra desde la derecha a todo el alto, con franja del color del cuadro y la página velada |
-| Barra de grupo | Oscura, flota abajo al elegir varios días: cuántos, editar, activar, cerrar |
+| Panel del día | A la derecha de las capacidades; en pantallas angostas se abre encima |
+| Reloj de un país | Esfera de 32 px con marcas a las 12, 3, 6 y 9; hora y minuto en tinta, segundero en primario. Al lado, el país y la hora en 24 h; al pasar por encima, la fecha (`src/componentes/relojes.tsx`) |
+| Medidor | Caja de 92 × 116 px que se llena según el uso, con el porcentaje dentro |
+| Tira de días | Una barrita de 38 px por día, agrupadas por mes |
+| Barra de grupo | Oscura, flota abajo al elegir varios: cuántos y qué hacer. En las capacidades, solo hasta 1200 px |
 | Estado vacío | Centrado, título de 18 px y una frase con lo que hay que hacer |
 
 Radios base: 6 px (controles), 10 (tarjetas), 14 (lo que flota) y píldora.

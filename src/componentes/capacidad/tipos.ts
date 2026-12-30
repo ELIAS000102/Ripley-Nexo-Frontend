@@ -15,12 +15,18 @@ export interface Cambio {
   activo: boolean;
 }
 
+/** Lo cambiado en un día y aún sin guardar; el texto, tal como se escribe */
+export interface Borrador {
+  texto: string;
+  activo: boolean;
+}
+
 export interface DatoResumen {
   titulo: string;
   valor: ReactNode;
   /** Se pinta como identificador (más pequeño) */
   id?: boolean;
-  /** Va en la segunda línea, con las mini semanas */
+  /** Un valor por día de la semana: va en el resumen, con las mini semanas */
   semana?: boolean;
 }
 

@@ -6,6 +6,9 @@ Commit `03200c5`, 30 de diciembre de 2026.
 de la barra al pie del menú y el tema cambia como un foco que sale del botón. Los colores, la letra y
 los apartados son los mismos.
 
+**Después, el mismo día:** las cuatro [capacidades](apartados/capacidades.md) con tira de días, barras
+de uso y panel a la derecha; los relojes de Perú y Chile en la barra; el menú se desliza al plegarse y el foco del tema ya no lleva destello.
+
 ![Reporte de CDs en tema claro](../v1.5.2/capturas/cds-claro.jpg)
 
 ## En una frase
@@ -43,18 +46,20 @@ forma parte de Nexo. Son las de la 1.5.2: el botón de tema sale todavía en la 
 
 ## Dónde está en el código
 
-Quince hojas de CSS propio en `src/estilos/`, sin Tailwind ni librería de componentes.
+Diecisiete hojas de CSS propio en `src/estilos/`, sin Tailwind ni librería de componentes.
 
 | Hoja | Qué lleva |
 | --- | --- |
 | `estilos.css` | Variables de los dos temas, fondo, botones, campos, entrada, menú, barra, notas |
-| `lista.css`, `calendario.css` | Tabla de días, calendario y paneles para editar capacidad |
+| `capacidad.css` | Las cuatro capacidades: tira, lista de días y panel |
+| `lista.css`, `calendario.css` | Paneles flotantes, desplegables, calendario, casillas, deslizador y barra de grupo |
 | `reporte.css`, `st.css` | Reporte de CDs y Reporte ST |
 | `g12.css`, `g12-pestanas.css` | G12: plantilla, cajón, progreso, pestañas y confirmaciones |
 | `leadtime.css`, `atajos.css`, `tareas.css`, `simulacion.css` | Una por herramienta |
 | `secciones.css` | Nora, Ajustes, Novedades, píldora del monitoreo y permisos |
 | `responsivo.css` | Ajustes de pantallas chicas |
 | `menu.css` | Menú plegado y cambio de tema con foco |
+| `relojes.css` | La hora de Perú y Chile |
 | `navidad.css` | La [apariencia navideña](../../navidad/v1/README.md) |
 
 El tema se fija antes de pintar (`SCRIPT_TEMA` en `src/app/layout.tsx`), así que no hay destello de

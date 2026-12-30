@@ -32,12 +32,6 @@
 
 /* Editor lateral */
 .editor { position: sticky; top: 76px; display: flex; flex-direction: column; max-height: calc(calc(100vh / var(--escala)) - 96px); }
-.editor-cab { padding: 12px 16px; border-bottom: 1px solid var(--linea); background: var(--superficie-2); border-radius: var(--r-2) var(--r-2) 0 0; }
-.editor-cab h3 { font-size: 15px; font-weight: 600; }
-.editor-cuerpo { padding: 16px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; animation: entrar 0.25s ease-out; }
-.editor-pie { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--linea); background: var(--superficie-2); border-radius: 0 0 var(--r-2) var(--r-2); }
-.chips-dias { display: flex; flex-wrap: wrap; gap: 5px; max-height: 62px; overflow-y: auto; margin-top: 8px; }
-.chips-dias span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--primario-suave); color: var(--primario); animation: entrar 0.2s ease-out; }
 .editor h4 { font-size: 12.5px; font-weight: 600; color: var(--tinta-2); margin-bottom: 8px; }
 .stepper { display: flex; align-items: center; gap: 8px; }
 .stepper input { flex: 1; min-width: 0; height: 46px; border-radius: var(--r-1); border: 1px solid var(--linea); background: var(--campo); text-align: center; font-size: 22px; font-weight: 600; outline: 0; transition: border-color 0.15s, box-shadow 0.15s; }

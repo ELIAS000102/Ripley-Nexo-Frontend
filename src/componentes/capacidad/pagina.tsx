@@ -3,15 +3,14 @@
 import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icono } from "../icono";
 import { useNotificar } from "../notas";
-import { TablaDias } from "./tabla-dias";
+import { AgendaDias } from "./agenda-dias";
 import { aIso, DIAS_CORTOS, nf } from "@/lib/formato";
 import type { Semana } from "@/lib/api/rutas";
 import type { AgendaCargada, Cambio, Dia } from "./tipos";
 import { useAlCambiar } from "@/hooks/use-al-cambiar";
 
 /*
- * La página de una capacidad: los filtros, el resumen de la agenda con sus
- * cifras y la lista de días. Cada capacidad (picking, despacho, recepción,
+ * La página de una capacidad: los filtros y, con la agenda leída, sus días. Cada capacidad (picking, despacho, recepción,
  * transferencia) pone sus filtros y cómo se consulta y se guarda.
  */
 
@@ -20,7 +19,6 @@ type Estado = { tipo: "vacio" } | { tipo: "cargando" } | { tipo: "error"; mensaj
 export function PaginaCapacidad({
   titulo,
   descripcion,
-  unidad,
   columnas,
   filtros,
   cargar,
@@ -29,7 +27,6 @@ export function PaginaCapacidad({
 }: {
   titulo: string;
   descripcion: string;
-  unidad: string;
   /** Las columnas de la fila de filtros (grid-template-columns) */
   columnas: string;
   filtros: ReactNode;
@@ -119,19 +116,13 @@ export function PaginaCapacidad({
           </div>
         </section>
       )}
-      {listo && <Resultado unidad={unidad} agenda={listo.agenda} dias={listo.dias} setDias={(fn) => setEstado((e) => (e.tipo === "listo" ? { ...e, dias: fn(e.dias) } : e))} />}
+      {listo && <Resultado agenda={listo.agenda} dias={listo.dias} setDias={(fn) => setEstado((e) => (e.tipo === "listo" ? { ...e, dias: fn(e.dias) } : e))} />}
     </>
   );
 }
 
-function Resultado({ unidad, agenda, dias, setDias }: { unidad: string; agenda: AgendaCargada; dias: Dia[]; setDias: (fn: (d: Dia[]) => Dia[]) => void }) {
+function Resultado({ agenda, dias, setDias }: { agenda: AgendaCargada; dias: Dia[]; setDias: (fn: (d: Dia[]) => Dia[]) => void }) {
   const notificar = useNotificar();
-  const simples = agenda.resumen.filter((r) => !r.semana);
-  const semanas = agenda.resumen.filter((r) => r.semana);
-  const activos = dias.filter((d) => d.activo);
-  const asig = activos.reduce((s, d) => s + d.asignado, 0);
-  const ocup = activos.reduce((s, d) => s + d.ocupado, 0);
-  const llenos = activos.filter((d) => d.asignado && d.ocupado / d.asignado >= 1).length;
 
   // Escribe un día en Ripley y, si se guardó, lo cambia en la lista
   const aplicar = async (i: number, c: Cambio) => {
@@ -154,76 +145,34 @@ function Resultado({ unidad, agenda, dias, setDias }: { unidad: string; agenda: 
           <span>{agenda.aviso}</span>
         </div>
       )}
-      <div className="agenda-cab">
-        <div className="datos-agenda">
-          {simples.map((r) => (
-            <div key={r.titulo}>
-              <span>{r.titulo}</span>
-              <strong className={r.id ? "id" : ""}>{r.valor}</strong>
+      {dias.length ? (
+        <AgendaDias
+          dias={dias}
+          titulo={agenda.titulo}
+          agenda={agenda.resumen.find((r) => r.titulo === "Agenda")?.valor}
+          semanas={agenda.resumen.filter((r) => r.semana)}
+          aplicar={aplicar}
+          datos={
+            <div className="cap-datos">
+              {agenda.resumen
+                .filter((r) => !r.semana)
+                .map((r) => (
+                  <div key={r.titulo}>
+                    <span>{r.titulo}</span>
+                    <b className={r.id ? "id" : undefined}>{r.valor}</b>
+                  </div>
+                ))}
             </div>
-          ))}
-          {semanas.length > 0 && (
-            <div className="semanas">
-              {semanas.map((r) => (
-                <div key={r.titulo}>
-                  <span>{r.titulo}</span>
-                  <strong>{r.valor}</strong>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="kpis">
-          <div className="kpi">
-            <span>Ocupado</span>
-            <b>{asig ? Math.round((ocup / asig) * 100) : 0}%</b>
-            <small>
-              {nf(ocup)} de {nf(asig)}
-            </small>
-          </div>
-          <div className="kpi" style={{ ["--k" as string]: "var(--mal)" }}>
-            <span>Días llenos</span>
-            <b>{llenos}</b>
-            <small>de {activos.length} activos</small>
-          </div>
-          <div className="kpi" style={{ ["--k" as string]: "var(--tenue)" }}>
-            <span>Días inactivos</span>
-            <b>{dias.length - activos.length}</b>
-            <small>de {dias.length}</small>
-          </div>
-        </div>
-      </div>
-      <section className="bloque">
-        <div className="dias-cab">
-          <h3>Días de la agenda</h3>
-          <div className="leyenda">
-            <span>
-              <i style={{ background: "var(--bien)" }} />
-              Con holgura
-            </span>
-            <span>
-              <i style={{ background: "var(--alerta)" }} />
-              80% o más
-            </span>
-            <span>
-              <i style={{ background: "var(--mal)" }} />
-              Lleno
-            </span>
-            <span>
-              <i style={{ background: "var(--tenue)" }} />
-              Inactivo
-            </span>
-          </div>
-        </div>
-        {dias.length ? (
-          <TablaDias dias={dias} unidad={unidad} titulo={agenda.titulo} aplicar={aplicar} />
-        ) : (
+          }
+        />
+      ) : (
+        <section className="bloque">
           <div className="vacio" style={{ padding: "36px 24px" }}>
             <h2>Sin días desde esa fecha</h2>
             <p>La agenda no tiene capacidad creada para esos días. Prueba con otra fecha o con otra agenda.</p>
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </>
   );
 }

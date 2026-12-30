@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Buscador, Desplegable, Interruptor, type Sugerencia } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
-import { Paginacion } from "@/componentes/capacidad/tabla-dias";
+import { Paginacion } from "@/componentes/paginacion";
 import { usePais } from "@/hooks/use-pais";
 import { sucursales, type DiaSemana, type RelacionSucursal } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";

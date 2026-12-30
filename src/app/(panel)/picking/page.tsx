@@ -55,7 +55,6 @@ function Picking({ pais }: { pais: Pais }) {
     <PaginaCapacidad
       titulo="Picking"
       descripcion="Capacidad diaria por almacén."
-      unidad="unidades"
       columnas="2fr 2fr 1fr auto"
       vacio={almacenes.isError ? `No se pudieron leer los almacenes: ${(almacenes.error as Error).message}` : !almacen ? "Elige un almacén para ver sus agendas." : agendas.isLoading ? "Buscando las agendas del almacén…" : agendas.isError ? (agendas.error as Error).message : "Este almacén no tiene agendas de picking."}
       cargar={listo ? cargar : null}

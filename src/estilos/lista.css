@@ -85,16 +85,6 @@ html[data-tema="oscuro"] .casilla[aria-checked="true"]::after { border-color: #1
 html[data-tema="oscuro"] .casilla[aria-checked="mixed"]::after { background: #1d0a1f; }
 @keyframes marcar { from { transform: translateY(-1px) rotate(-45deg) scale(0.3); } }
 
-.fecha-ins { display: flex; align-items: center; gap: 10px; }
-.fecha-cuadro { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; background: var(--superficie-2); border: 1px solid var(--linea); line-height: 1; flex-shrink: 0; }
-.fecha-cuadro small { font-size: 10px; font-weight: 500; color: var(--apagado); }
-.fecha-cuadro b { font-size: 16px; font-weight: 600; margin-top: -4px; }
-.fecha-cuadro.hoy { background: var(--primario); border-color: var(--primario); }
-.fecha-cuadro.hoy small, .fecha-cuadro.hoy b { color: #fff; }
-html[data-tema="oscuro"] .fecha-cuadro.hoy small, html[data-tema="oscuro"] .fecha-cuadro.hoy b { color: #1d0a1f; }
-.fecha-txt b { display: block; font-weight: 500; font-size: 13.5px; }
-.fecha-txt small { display: block; font-size: 12px; color: var(--apagado); }
-tr.inactiva .fecha-cuadro { opacity: 0.6; }
 
 .chip-estado { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; border: 1px solid transparent; transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s; }
 .chip-estado > svg.i:last-child { width: 14px; height: 14px; opacity: 0.6; transition: transform 0.2s; }
@@ -108,39 +98,18 @@ tr.inactiva .fecha-cuadro { opacity: 0.6; }
 tr.inactiva td:not(.acc) { color: var(--tinta-2); }
 tr.inactiva .der { color: var(--tenue); }
 
-.valor-editable { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 10px; border-radius: var(--r-1); border: 1px dashed transparent; font-weight: 600; font-size: 14px; transition: border-color 0.15s, background-color 0.15s; }
-.valor-editable svg.i { width: 14px; height: 14px; color: var(--tenue); opacity: 0; transition: opacity 0.15s; }
-tr:hover .valor-editable { border-color: var(--linea); background: var(--campo); }
-tr:hover .valor-editable svg.i, .valor-editable:focus-visible svg.i, .valor-editable[aria-expanded="true"] svg.i { opacity: 1; }
-.valor-editable:hover, .valor-editable[aria-expanded="true"] { border-color: var(--primario) !important; border-style: solid !important; color: var(--primario); background: var(--superficie) !important; }
 .disp.neg { color: var(--mal); font-weight: 500; }
 .uso .pista { height: 7px; }
-.mas-acciones[aria-expanded="true"] { background: var(--superficie-2); color: var(--tinta); }
 
-/* ───────── Panel de un día ───────── */
-.pf-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--linea-2); }
-.pf-cab b { display: block; font-weight: 600; font-size: 14.5px; }
-.pf-cab small { display: block; font-size: 12px; color: var(--apagado); }
-.pf-cuerpo { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+/* ───────── Campos de un panel ───────── */
 .pf-etq { font-size: 12.5px; font-weight: 500; color: var(--tinta-2); }
-.panel-dia .deslizador { margin-top: 2px; }
-.panel-dia .rapidos { margin-top: -4px; }
-.pf-resultado { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 10px 12px; border-radius: var(--r-1); background: var(--superficie-2); border: 1px solid var(--linea-2); }
-.pf-resultado span { display: block; font-size: 11.5px; color: var(--apagado); }
-.pf-resultado b { font-size: 16px; font-weight: 600; }
-.pf-resultado b.neg { color: var(--mal); }
-.pf-barra { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--linea-2); overflow: hidden; }
-.pf-barra i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--bien); transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.25s; }
-.pf-barra i.alto { background: var(--alerta); }
-.pf-barra i.lleno { background: var(--mal); }
 .pf-aviso { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--mal); animation: entrar 0.2s ease-out; }
 .pf-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--linea-2); }
 .pf-fila b { display: block; font-weight: 500; font-size: 13.5px; }
 .pf-fila small { display: block; font-size: 12px; color: var(--apagado); }
-.pf-pie { display: flex; gap: 8px; padding: 10px 16px 14px; }
 .giro-chico { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: girar 0.7s linear infinite; display: inline-block; }
 
-/* ───────── Barra de grupo y su editor ───────── */
+/* ───────── Barra de grupo ───────── */
 .barra-grupo { position: fixed; z-index: 45; left: calc(50% + var(--ancho-lateral) / 2); bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--lateral); color: #eef0f5; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.55); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
 .barra-grupo.cerrado { opacity: 0; transform: translate(-50%, 18px); pointer-events: none; }
 .barra-grupo .bg-cuenta { margin-right: 8px; font-size: 13.5px; white-space: nowrap; }
@@ -149,17 +118,12 @@ tr:hover .valor-editable svg.i, .valor-editable:focus-visible svg.i, .valor-edit
 .barra-grupo .btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .barra-grupo .btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.12); color: #fff; }
 html[data-tema="oscuro"] .barra-grupo { background: #232a3a; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.06); }
-.panel-grupo.editor { position: fixed; top: auto; max-height: min(620px, calc(calc(100vh / var(--escala)) - 120px)); overflow: hidden; display: flex; flex-direction: column; }
-.panel-grupo .editor-cuerpo { overflow-y: auto; }
 
-/* Sin barra de desplazamiento horizontal: la tabla se ajusta al ancho y suelta columnas */
-.sin-desplazar { overflow: hidden; }
 table.dias { table-layout: auto; }
 .dias .uso { min-width: 0; }
 .dias td:nth-child(7) { width: 26%; }
 @media (max-width: 1350px) {
   .dias th, .dias td { padding-left: 10px; padding-right: 10px; }
-  .fecha-txt small { display: none; }
 }
 /* Lo disponible se sigue viendo en el panel de edición del día */
 @media (max-width: 1200px) {

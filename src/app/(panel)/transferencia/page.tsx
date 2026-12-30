@@ -79,7 +79,6 @@ function Transferencia({ pais }: { pais: Pais }) {
     <PaginaCapacidad
       titulo="Agenda de transferencia"
       descripcion="Cuánto puede transferir al día una sucursal de stock a un clúster de destino."
-      unidad="unidades"
       columnas="auto 1.4fr 1.8fr 1fr auto"
       vacio={!lugar ? (por === "origen" ? "Busca la sucursal de stock por su código o su nombre." : "Busca el clúster de destino por el código de su tienda o su nombre.") : agendas.isLoading ? "Buscando las agendas…" : agendas.isError ? (agendas.error as Error).message : "No hay agendas de transferencia para lo elegido."}
       cargar={listo ? cargar : null}

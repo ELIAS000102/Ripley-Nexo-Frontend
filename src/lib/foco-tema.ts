@@ -24,18 +24,9 @@ export function cambiarConFoco(boton: HTMLElement, cambiar: () => void) {
   raiz.style.setProperty("--foco-fin", `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) / Math.min(1, escala()) + 180}px`);
   raiz.dataset.foco = "si";
 
-  const luz = document.createElement("div");
-  luz.className = "foco-luz";
-  luz.setAttribute("aria-hidden", "true");
-
-  const esta = document.startViewTransition(() => {
-    document.querySelectorAll(".foco-luz").forEach((n) => n.remove());
-    document.body.append(luz);
-    flushSync(cambiar);
-  });
+  const esta = document.startViewTransition(() => flushSync(cambiar));
   ultima = esta;
   const terminar = () => {
-    luz.remove();
     // Si se pulsó otra vez a mitad, los datos ya son del foco nuevo
     if (ultima !== esta) return;
     ultima = null;

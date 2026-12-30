@@ -1,0 +1,141 @@
+/* ═══════════ Capacidades (Picking, Transferencia, Recepción, Despacho) ═══════════
+   La lista de días con su tira arriba y, a la derecha, el panel del día elegido. */
+
+.cap { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 16px; align-items: start; }
+.cap-resumen { display: none; }
+.cap-lista { container-type: inline-size; min-width: 0; }
+
+/* El color de un día sale de cómo va: con holgura, desde el 80 % y lleno */
+.cap-tira button, .cap-deposito, .cap-barra-uso { --nivel: var(--bien); --relleno: color-mix(in srgb, var(--nivel) 52%, var(--superficie)); --hueco: var(--linea-2); }
+:is(.cap-tira button, .cap-deposito, .cap-barra-uso).alto { --nivel: var(--alerta); }
+:is(.cap-tira button, .cap-deposito, .cap-barra-uso).lleno { --nivel: var(--mal); }
+html[data-tema="oscuro"] :is(.cap-tira button, .cap-deposito, .cap-barra-uso) { --relleno: color-mix(in srgb, var(--nivel) 40%, var(--superficie)); --hueco: var(--linea); }
+
+/* ───────── La agenda ───────── */
+.cap-datos { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 10px 16px; font-size: 13px; background: var(--superficie-2); border-bottom: 1px solid var(--linea); border-radius: var(--r-2) var(--r-2) 0 0; }
+.cap-datos > div { min-width: 0; overflow-wrap: anywhere; }
+.cap-datos span { color: var(--apagado); margin-right: 6px; }
+.cap-datos b { font-weight: 500; }
+.cap-datos .id { font-weight: 400; color: var(--tinta-2); }
+
+/* ───────── La tira ───────── */
+.cap-tira { display: flex; padding: 6px 16px 8px; border-bottom: 1px solid var(--linea); }
+.cap-mes { flex: var(--n) 1 0; min-width: 0; }
+.cap-mes > span { display: block; padding: 2px 0 4px 6px; border-left: 1px solid var(--linea); font-size: 12px; font-weight: 500; color: var(--tinta-2); white-space: nowrap; }
+.cap-mes > div { display: flex; }
+.cap-tira button { flex: 1; min-width: 0; padding: 0 0.5px; font-size: 11px; line-height: 17px; color: var(--apagado); }
+.cap-tira i { display: flex; align-items: flex-end; height: 38px; border-radius: 2px; background: var(--hueco); overflow: hidden; }
+.cap-tira i b { flex: 1; background: var(--relleno); transform-origin: bottom; transition: height 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s; animation: cap-sube 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes cap-sube { from { transform: scaleY(0); } }
+.cap-tira button.cerrado i, .cap-deposito.cerrado { background: repeating-linear-gradient(135deg, var(--linea) 0 3px, var(--superficie-2) 3px 6px); }
+.cap-tira button span { display: block; text-align: center; font-variant-numeric: tabular-nums; }
+.cap-tira button:hover i { box-shadow: inset 0 0 0 1px var(--apagado); }
+.cap-tira button.sel i { box-shadow: inset 0 0 0 2px var(--primario); }
+.cap-tira button:is(.sel, .hoy) span { color: var(--primario); font-weight: 600; }
+/* Si no caben todos los números, solo los lunes, hoy y el elegido */
+@container (max-width: 900px) { .cap-tira button:not(.marca, .sel, .hoy) span { visibility: hidden; } .cap-tira button span { margin-inline: -4px; } }
+
+/* ───────── La lista ───────── */
+.cap-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.cap-tabla th { position: sticky; top: 60px; z-index: 5; padding: 9px 14px; text-align: left; font-weight: 500; font-size: 12.5px; color: var(--apagado); background: var(--superficie-2); border-bottom: 1px solid var(--linea); white-space: nowrap; }
+.cap-tabla td { height: 42px; padding: 0 14px; border-bottom: 1px solid var(--linea-2); font-variant-numeric: tabular-nums; }
+.cap-tabla .der { text-align: right; }
+.cap-tabla :is(th, td).cap-check { width: 44px; padding-right: 0; padding-left: 16px; }
+.cap-tabla :is(th, td).cap-uso { width: 32%; }
+/* Al bajar hasta un día: libre de la cabecera y de la hoja del celular */
+.cap-tabla tbody tr { scroll-margin: 110px 0 24px; cursor: pointer; transition: background-color 0.15s; animation: filaEntra 0.3s ease-out both; user-select: none; }
+.cap-tabla tbody tr:hover { background: var(--superficie-2); }
+.cap-tabla tbody tr.destello { animation: destello 1.2s ease-out; }
+.cap-tabla tr.sel td { background: color-mix(in srgb, var(--primario) 8%, transparent); }
+.cap-tabla tr.sel td:first-child { background-image: linear-gradient(90deg, var(--primario) 3px, transparent 3px); }
+.cap-tabla tr.semana td { border-top: 1px solid var(--linea); }
+.cap-tabla tr:last-child td { border-bottom: 0; }
+.cap-tabla tr.cerrado td { color: var(--apagado); }
+.cap-tabla td.neg { color: var(--mal); font-weight: 500; }
+.cap-dia { height: 28px; margin-left: -6px; padding: 0 6px; border-radius: var(--r-1); text-align: left; white-space: nowrap; }
+.cap-dia b { font-weight: 600; }
+.cap-dia small { font-size: 12.5px; color: var(--apagado); }
+.cap-tabla td .etiqueta { margin-left: 8px; }
+.cap-tabla td.cap-asignado { font-weight: 600; transition: color 0.15s, box-shadow 0.15s; }
+.cap-tabla td.cap-asignado:hover { color: var(--primario); }
+.cap-barra-uso { position: relative; display: block; height: 24px; border-radius: 5px; background: var(--hueco); overflow: hidden; }
+.cap-barra-uso i { position: absolute; inset: 0 auto 0 0; background: var(--relleno); transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s; }
+.cap-barra-uso b { position: relative; display: block; padding-right: 8px; text-align: right; line-height: 24px; font-weight: 600; font-size: 12.5px; color: var(--tinta); }
+
+/* ───────── El panel ───────── */
+.cap-panel { position: sticky; top: 76px; display: flex; flex-direction: column; max-height: calc(100vh / var(--escala) - 92px); overflow: clip; }
+.cap-panel-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 14px 10px 12px 18px; border-bottom: 1px solid var(--linea-2); }
+.cap-panel-cab h3 { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.cap-panel-cab p { margin-top: 1px; font-size: 12.5px; color: var(--apagado); }
+.cap-panel-cab > :last-child:is(span, button) { flex: none; }
+.cap-panel-acc { display: flex; }
+.cap-panel-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px 18px; overflow-y: auto; animation: entrar 0.25s ease-out; }
+.cap-panel-cuerpo > * { flex: none; }
+.cap-panel-cuerpo h4 { margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--tinta-2); }
+.cap-panel-cuerpo .pf-etq { display: block; margin-bottom: 8px; }
+.cap-panel-cuerpo .deslizador { margin-top: 4px; padding-bottom: 8px; }
+/* Con la página arriba del todo el panel puede no caber: el botón se queda pegado al borde de la ventana */
+.cap-panel-pie { position: sticky; bottom: 0; z-index: 1; display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linea); background: var(--superficie-2); }
+
+.cap-medidor { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; }
+.cap-deposito { position: relative; display: grid; place-items: center; height: 116px; border-radius: var(--r-2); background: var(--hueco); overflow: hidden; }
+.cap-deposito i { position: absolute; inset: auto 0 0; background: var(--relleno); transition: height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s; }
+.cap-deposito span { position: relative; padding: 0 4px; text-align: center; font-size: 12px; line-height: 1.35; color: var(--tinta); }
+.cap-deposito b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+.cap-pares { display: grid; align-content: space-between; }
+.cap-pares > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linea-2); }
+.cap-pares > div:last-child { border-bottom: 0; }
+.cap-pares dt { font-size: 13px; color: var(--apagado); }
+.cap-pares dd { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cap-pares dd.neg { color: var(--mal); }
+
+.rapidos.cap-saltos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rapidos.cap-saltos button { height: 32px; padding: 0 4px; border-radius: var(--r-1); }
+.rapidos.cap-saltos .todo { grid-column: 1 / -1; }
+
+.cap-llenos button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border-radius: var(--r-1); text-align: left; transition: background-color 0.15s; }
+.cap-llenos button:hover { background: var(--superficie-2); }
+.cap-llenos b { display: block; font-weight: 500; font-size: 13.5px; }
+.cap-llenos small, .cap-llenos p { font-size: 12px; color: var(--apagado); }
+.cap-llenos em { flex: none; padding: 1px 8px; border-radius: 999px; font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--mal); background: var(--mal-suave); }
+.cap-cerrados { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--linea-2); font-size: 13px; }
+.cap-cerrados span { color: var(--apagado); }
+.cap-cerrados b { font-weight: 600; }
+.cap-semana .semana-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; }
+.cap-semana .semana-mini i { min-width: 0; height: 36px; padding: 0 1px; }
+.cap-semana .semana-mini i > span { font-size: 11.5px; font-weight: 500; }
+
+/* En ancho, el grupo se edita en el panel: la barra de abajo es para cuando el panel no está a la vista */
+@media (min-width: 1201px) { .cap-barra { display: none; } }
+
+/* ───────── Angosta: el resumen va arriba y el panel se abre encima, a la derecha ───────── */
+@media (max-width: 1200px) {
+  .cap { grid-template-columns: minmax(0, 1fr); }
+  .cap-panel { position: fixed; z-index: 60; inset: 0 0 0 auto; width: 340px; max-height: none; border-radius: 0; border-width: 0 0 0 1px; box-shadow: -18px 0 40px -20px rgba(16, 22, 34, 0.4); animation: cap-de-lado 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .cap-panel:is(.esperando, .reposo) { display: none; }
+  .cap-resumen { display: block; }
+  .cap-resumen .cap-panel-cab { display: none; }
+  .cap-resumen .cap-panel-cuerpo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; align-items: start; }
+  .cap-resumen .cap-llenos { grid-row: span 2; }
+  .cap-resumen .cap-llenos :is(button:nth-of-type(n + 4), p) { display: none; }
+}
+@keyframes cap-de-lado { from { opacity: 0; transform: translateX(28px); } }
+
+@media (max-width: 640px) {
+  .cap-datos { padding: 10px 12px; gap: 3px 18px; }
+  .cap-tira { padding-inline: 12px; overflow-x: auto; }
+  .cap-mes { flex: none; width: calc(var(--n) * 23px); }
+  .cap-tira .cap-mes button span { visibility: visible; margin: 0; }
+  .cap-tabla th { top: 54px; }
+  .cap-tabla :is(th, td) { padding-inline: 6px; }
+  .cap-tabla :is(th, td).cap-check { width: 32px; padding-left: 12px; }
+  .cap-tabla :is(th, td):last-child { padding-right: 12px; }
+  .cap-tabla :is(th, td).cap-uso { width: 27%; }
+  .cap-tabla .cap-ocupado { display: none; }
+  .cap-resumen .cap-panel-cuerpo { grid-template-columns: minmax(0, 1fr); padding: 14px 12px; }
+  .cap-resumen .cap-llenos { display: none; }
+  .cap-tabla tbody tr { scroll-margin-bottom: calc(62vh / var(--escala)); }
+  /* El panel sube desde abajo y deja ver la lista */
+  .cap-panel { inset: auto 0 0; width: auto; max-height: calc(86vh / var(--escala)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; box-shadow: 0 -18px 40px -18px rgba(16, 22, 34, 0.45); animation-name: cap-de-abajo; }
+}
+@keyframes cap-de-abajo { from { opacity: 0; transform: translateY(40px); } }

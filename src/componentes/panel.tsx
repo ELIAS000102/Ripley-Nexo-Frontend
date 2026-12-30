@@ -14,10 +14,12 @@ import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { Bandera } from "@/componentes/bandera";
 import { auth } from "@/lib/api/rutas";
 import { olvidarSesion } from "@/lib/api/sesion";
+import { conDeslizamiento } from "@/lib/deslizar";
 import { escala } from "@/lib/escala";
 import { buscarEnMenu, estaEnMas, MENU_ABAJO, MENU_ARRIBA, MENU_MAS, type GrupoMenu } from "@/lib/menu";
 import { Marca } from "@/componentes/marca";
 import { Campana } from "@/componentes/campana";
+import { Relojes } from "@/componentes/relojes";
 import { AvisoMonitoreo, MarcaMenuG12, PermisosMonitoreo, VigiaG12Provider } from "@/componentes/vigia-g12";
 import { EnVivoProvider } from "@/componentes/en-vivo";
 import { PaginaNora } from "@/componentes/silvana/pagina-nora";
@@ -37,6 +39,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
   const ruta = usePathname();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [plegado, setPlegado] = useState(menuPlegado);
+  const principal = useRef<HTMLDivElement>(null);
   /*
    * Nora y Ajustes se montan la primera vez que se abren y ya no se desmontan:
    * al irse a otro apartado quedan ocultas con lo escrito, el chat abierto y la
@@ -78,7 +81,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
   const donde = buscarEnMenu(ruta);
   const alternarPlegado = () => {
     const nuevo = !plegado;
-    setPlegado(nuevo);
+    conDeslizamiento(principal.current, () => setPlegado(nuevo));
     try {
       localStorage.setItem(CLAVE_PLEGADO, nuevo ? "si" : "no");
     } catch {
@@ -111,6 +114,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
             <GrupoDelMenu key={g.titulo} grupo={g} ruta={ruta} />
           ))}
         </nav>
+        <Relojes clase="en-menu" />
         <div className="lateral-pie">
           <span className="avatar" data-etiqueta={nombre}>
             {iniciales}
@@ -124,7 +128,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
         </div>
       </Lateral>
 
-      <div className="principal">
+      <div ref={principal} className="principal">
         <header className="barra">
           <button className="btn icono fantasma abrir-menu" aria-label="Abrir el menú" aria-expanded={menuAbierto} onClick={() => setMenuAbierto(true)}>
             <Icono nombre="menu" />
@@ -144,6 +148,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
           </div>
           <span className="espacio" />
           <AvisoMonitoreo />
+          <Relojes clase="en-barra" />
           {!donde?.item.sinPais && <SelectorPais />}
           <Campana />
         </header>

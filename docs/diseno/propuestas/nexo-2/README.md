@@ -2,7 +2,8 @@
 
 Estado: **no se aplica entera**. Tras ver el boceto, el usuario eligió conservar los colores y el
 diseño original, y llevar a Nexo solo el menú lateral que se pliega y el botón de tema al pie del
-menú, más un cambio de tema con un foco. Escrita el 30 de diciembre de 2026 sobre la
+menú, más un cambio de tema con un foco. Después pidió también el diseño de Picking, que ya está en las
+[cuatro capacidades](../../normal/v1.6.0/apartados/capacidades.md) con los colores originales. Escrita el 30 de diciembre de 2026 sobre la
 [v1.5.2](../../normal/v1.5.2/README.md).
 
 El boceto se abre en `bocetos/v6-nexo-2-completo/` (su

@@ -4,25 +4,44 @@
 
 Rutas `/picking`, `/despacho`, `/recepcion` y `/transferencia`.
 
-![Panel para editar un día](../../v1.5.2/capturas/picking-panel-del-dia.jpg)
+![Picking con un día elegido](../capturas/picking-un-dia.jpg)
+
+La distribución es la del Picking del [boceto Nexo 2](../../../propuestas/nexo-2/README.md), con los
+colores de siempre. La anterior está en la
+[1.5.2](../../v1.5.2/apartados/capacidades.md).
 
 **Distribución**
 
 1. Cabecera, con «Exportar a Excel» a la derecha.
 2. Filtros en una tarjeta y «Consultar» como primario.
-3. Ficha de la agenda en texto (agenda, servicio, unidad, días) y tres indicadores: ocupado (primario),
-   días llenos (rojo) e inactivos (gris).
-4. Tabla de días con su leyenda de colores.
+3. La lista, en una tarjeta: los datos de la agenda en una línea, la tira y los días.
+4. A la derecha, un panel de 336 px que acompaña al bajar.
 
-**Una fila**: casilla, cuadrito de la fecha (hoy, en primario), día y semana, estado, asignado, ocupado,
-disponible, barra de uso con su porcentaje y «⋯».
+**La tira**: los 60 días por meses. Cada barrita sube según el uso: verde, ámbar desde el 80 % y rojo
+lleno; los cerrados van rayados. Hoy y lo elegido, en primario. Al pulsar un día se elige y la lista
+baja hasta él.
 
-**Editar un día**: se pulsa el asignado y sale un panel con el número entre − y +, el deslizador con la
-marca de lo ocupado, los atajos (−100, −50, +50, +100, «Igual a lo ocupado»), cómo quedan lo disponible y
-el uso, el interruptor del día y «Guardar día». Si queda por debajo de lo ocupado, avisa en rojo.
+**Una fila**: casilla, día, asignado, ocupado, libre y una barra de 24 px con el porcentaje dentro
+(o «Cerrado»). Los lunes llevan una línea más marcada. Se elige pulsando en cualquier parte; en el
+asignado, el panel queda listo para escribir. Con el teclado, flechas y Entrar.
 
-**Varios días**: al marcar casillas aparece abajo la
-[barra oscura](../../v1.5.2/capturas/picking-varios-dias.jpg) para editar, activar o cerrar todos.
+**El panel**
+
+| Elegido | Qué muestra |
+| --- | --- |
+| Nada | [Resumen](../capturas/transferencia-resumen.jpg): uso total, los días llenos (se pulsan), los cerrados y las mini semanas |
+| Un día | Medidor que se llena, ocupado, asignado y libre; la capacidad con − y +, deslizador, atajos, interruptor y «Guardar día». En «⋯», añadir al grupo y usar el cupo en los mismos días de la semana |
+| [Varios](../capturas/picking-varios-dias.jpg) | Fijar, sumar, restar o por ciento; el estado; cómo quedan; «Aplicar a n días» |
+
+Cada día se guarda con su botón. Si se cambia uno y se pasa a otro sin guardar, el valor se conserva y
+la fila dice «Sin guardar»; al volver a consultar se descarta. Cerrar varios días a la vez pregunta
+antes. Esc cierra el día o suelta el grupo.
+
+**Pantallas angostas**: hasta 1200 px el resumen va arriba y el panel se abre encima, desde la derecha;
+hasta 640 px sube desde abajo, la tira se desliza y se quita «Ocupado». Ahí, con varios días, sale la
+barra oscura de abajo y «Editar» abre el panel.
+
+![Despacho en oscuro](../capturas/despacho-oscuro.jpg)
 
 | Apartado | Filtros | Lo propio |
 | --- | --- | --- |

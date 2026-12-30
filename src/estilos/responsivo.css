@@ -21,13 +21,9 @@
 }
 
 /* La tabla de días de las capacidades */
-@media (max-width: 1000px) {
-  .sin-desplazar { overflow-x: auto; }
-}
 @media (max-width: 640px) {
   .dias th, .dias td { padding-left: 7px; padding-right: 7px; }
   .dias th:nth-child(7), .dias td:nth-child(7) { display: none; }
-  .fecha-txt { display: none; }
   .chip-estado { padding: 0 6px 0 8px; font-size: 12px; gap: 4px; }
 }
 

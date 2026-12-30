@@ -77,7 +77,6 @@ function Despacho({ pais }: { pais: Pais }) {
     <PaginaCapacidad
       titulo="Despacho"
       descripcion="Capacidad diaria por operador logístico."
-      unidad="pedidos"
       columnas="1.6fr 1fr 1.6fr 1fr auto"
       vacio={vacio}
       cargar={listo ? cargar : null}
