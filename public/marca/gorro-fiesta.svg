@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 100">
+  <defs>
+    <linearGradient id="cono" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b43fbd"/>
+      <stop offset="0.55" stop-color="#79057e"/>
+      <stop offset="1" stop-color="#4c0350"/>
+    </linearGradient>
+    <linearGradient id="oro" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9b3"/>
+      <stop offset="1" stop-color="#d59a2c"/>
+    </linearGradient>
+    <clipPath id="dentro"><path d="M58 12 L94 82 Q58 94 22 82 Z"/></clipPath>
+  </defs>
+  <!-- El cono, con sus cintas -->
+  <path d="M58 12 L94 82 Q58 94 22 82 Z" fill="url(#cono)"/>
+  <g clip-path="url(#dentro)">
+    <path d="M36 34 Q60 48 86 36 L90 46 Q60 60 32 46 Z" fill="url(#oro)"/>
+    <path d="M20 62 Q58 80 98 62 L102 72 Q58 90 16 72 Z" fill="#ff86bd"/>
+    <path d="M58 12 L94 82 L78 88 Z" fill="#000" opacity="0.16"/>
+  </g>
+  <!-- El borde -->
+  <path d="M20 80 Q58 95 96 80 L97 87 Q58 102 19 87 Z" fill="url(#oro)"/>
+  <!-- El pompón -->
+  <g stroke="url(#oro)" stroke-width="4.5" stroke-linecap="round">
+    <path d="M58 14 L58 2"/><path d="M58 14 L46 6"/><path d="M58 14 L70 6"/><path d="M58 14 L43 16"/><path d="M58 14 L73 16"/>
+  </g>
+  <circle cx="58" cy="13" r="5.5" fill="#fff3d6"/>
+</svg>

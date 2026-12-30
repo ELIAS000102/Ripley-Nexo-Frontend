@@ -8,8 +8,8 @@
  * negras en el tema claro, blancas en el oscuro o sobre el menú.
  * Las imágenes salen de los logos originales (public/marca).
  *
- * En Navidad llevan un gorro (`.marca-gorro`): solo se ve con
- * `html[data-navidad="si"]` (ver lib/navidad.ts).
+ * En Navidad y en Año Nuevo llevan un gorro (`.marca-gorro`): cuál, o ninguno,
+ * lo dicen los estilos de cada temporada (estilos/navidad.css y anio-nuevo.css).
  */
 
 type Variante = "completa" | "simbolo" | "nombre";

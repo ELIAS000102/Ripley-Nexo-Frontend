@@ -13,6 +13,7 @@ leyendo su código en `b38b14b`. Si un documento y el código no coinciden, mand
 | --- | --- | --- |
 | [normal/](normal/README.md) | La apariencia de todo el año, con su historial | En uso: [v1.6.0](normal/v1.6.0/README.md) |
 | [navidad/](navidad/README.md) | La de temporada, que se pone encima de la normal | En uso: [v1](navidad/v1/README.md) |
+| [anio-nuevo/](anio-nuevo/README.md) | La de los días de Año Nuevo, también encima de la normal | En uso: [v1](anio-nuevo/v1/README.md) |
 | [anteriores/](anteriores/README.md) | Los diseños que hubo antes de Nexo | Retirados |
 | [propuestas/](propuestas/nexo-2/README.md) | Diseños dibujados que aún no están en Nexo | Nexo 2: se eligió conservar el diseño original; solo pasaron el menú plegable y el botón de tema |
 | [revisiones/](revisiones/2026-12-30.md) | Lo que se encontró al revisar el diseño | Última: 2026-12-30 |
@@ -24,7 +25,7 @@ leyendo su código en `b38b14b`. Si un documento y el código no coinciden, mand
   distribución. Al quitarlas queda la normal intacta.
 
 Un desarrollador elige la de todos en Ajustes → Apariencia para todos (`Por fecha`, `Normal`,
-`Navidad`). Cada persona elige además su tema, su tamaño y sus efectos, y puede apagar los
+`Navidad`, `Año Nuevo`). Cada persona elige además su tema, su tamaño y sus efectos, y puede apagar los
 detalles de temporada en su navegador.
 
 ## Cómo mantenerlo
@@ -34,7 +35,8 @@ detalles de temporada en su navegador.
   (el de `src/lib/novedades.ts`), cambia lo que toque en la copia y añade su fila al historial.
   La carpeta anterior no se vuelve a tocar.
 - **Una apariencia de temporada nueva**: crea `nombre/v1/` con la plantilla de
-  [navidad/v1](navidad/v1/README.md). En el código son tres sitios: su entrada en
-  `src/lib/apariencia.ts`, su valor en el backend (`src/apariencia/dto`) y su hoja de estilos
-  colgada de un atributo de `<html>`.
+  [navidad/v1](navidad/v1/README.md). En el código: su entrada en
+  `src/lib/apariencia.ts`, su valor en el backend (`src/apariencia/dto`), sus detalles con
+  `crearTemporada` (`src/lib/temporada.ts`), su sitio en `src/componentes/temporada.tsx` y su
+  hoja de estilos colgada de un atributo de `<html>`.
 - **Las capturas** van en `capturas/` dentro de su versión, siempre con datos inventados.

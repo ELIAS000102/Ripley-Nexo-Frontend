@@ -1,0 +1,160 @@
+/*
+ * Año Nuevo (cuándo sale lo dice lib/apariencia.ts; cada uno la apaga en Ajustes → Apariencia).
+ * Todo cuelga de html[data-anio-nuevo="si"], que pone componentes/temporada.tsx. Los fuegos se
+ * dibujan en lib/fuegos.ts; aquí van los adornos, la cuenta atrás y la celebración.
+ */
+
+:root { --an-oro: #a86f14; --an-champan: #e0a63a; --an-fucsia: #c2317f; }
+html[data-tema="oscuro"] { --an-oro: #ffd27a; --an-champan: #ffd27a; --an-fucsia: #ff86bd; }
+
+/* ───────── El cielo: detrás de los paneles y detrás del mapa de la entrada ───────── */
+.cielo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ───────── El gorro de la marca ───────── */
+html[data-anio-nuevo="si"] .marca .marca-gorro { display: block; background-image: url("/marca/gorro-fiesta.svg"); }
+html[data-anio-nuevo="si"] .marca:hover .marca-gorro { animation: nv-mecer 0.9s ease-in-out; }
+
+/* ───────── Los banderines bajo la barra de arriba; entre ellos, brillos que se turnan ───────── */
+html[data-anio-nuevo="si"] .barra::before,
+html[data-anio-nuevo="si"] .barra::after { content: ""; position: absolute; left: 0; right: 0; bottom: -17px; height: 18px; pointer-events: none; background-repeat: repeat-x; background-size: 144px 18px; }
+html[data-anio-nuevo="si"] .barra::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='18'%3E%3Cpath d='M0 1.5Q72 9 144 1.5' fill='none' stroke='%23a9883f' stroke-width='1'/%3E%3Cpath d='M6.5 2.1L17.5 3.1L12 12.1Z' fill='%2379057e'/%3E%3Cpath d='M30.5 4.0L41.5 4.6L36 13.8Z' fill='%23e0a63a'/%3E%3Cpath d='M54.5 5.0L65.5 5.2L60 14.6Z' fill='%23c2317f'/%3E%3Cpath d='M78.5 5.2L89.5 5.0L84 14.6Z' fill='%230f8b94'/%3E%3Cpath d='M102.5 4.6L113.5 4.0L108 13.8Z' fill='%2379057e'/%3E%3Cpath d='M126.5 3.1L137.5 2.1L132 12.1Z' fill='%23e0a63a'/%3E%3C/svg%3E"); }
+html[data-anio-nuevo="si"] .barra::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='18'%3E%3Cpath d='M24 3Q24.6 6.4 28 7Q24.6 7.6 24 11Q23.4 7.6 20 7Q23.4 6.4 24 3Z' fill='%23f0bd55'/%3E%3Cpath d='M96 3.9000000000000004Q96.7 7.8 100.6 8.5Q96.7 9.2 96 13.1Q95.3 9.2 91.4 8.5Q95.3 7.8 96 3.9000000000000004Z' fill='%23f0bd55'/%3E%3C/svg%3E"); animation: an-brillo 2.8s ease-in-out infinite; }
+@keyframes an-brillo { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } }
+
+/* ───────── Las copas junto al título de cada apartado: brindan al llegar ───────── */
+html[data-anio-nuevo="si"] .cabecera h1::after {
+  content: ""; display: inline-block; width: 1.4em; height: 1.15em; margin-left: 0.35em; vertical-align: -0.16em; transform-origin: 50% 90%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 36'%3E%3Cg transform='translate(13 20) rotate(14)'%3E%3Cpath d='M-5.5 -14H5.5L4.2 -2Q3.4 3 0 3Q-3.4 3 -4.2 -2Z' fill='%23fff' fill-opacity='.35' stroke='%23b98a35' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M-5 -9.5H5L4.1 -2Q3.3 2.4 0 2.4Q-3.3 2.4 -4.1 -2Z' fill='%23f0b942'/%3E%3Cpath d='M0 3V12M-4 12.4H4' stroke='%23b98a35' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='-1.6' cy='-4' r='.9' fill='%23fff'/%3E%3Ccircle cx='1.5' cy='-7' r='.8' fill='%23fff'/%3E%3C/g%3E%3Cg transform='translate(31 20) rotate(-14)'%3E%3Cpath d='M-5.5 -14H5.5L4.2 -2Q3.4 3 0 3Q-3.4 3 -4.2 -2Z' fill='%23fff' fill-opacity='.35' stroke='%23b98a35' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M-5 -9.5H5L4.1 -2Q3.3 2.4 0 2.4Q-3.3 2.4 -4.1 -2Z' fill='%23f0b942'/%3E%3Cpath d='M0 3V12M-4 12.4H4' stroke='%23b98a35' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='-1.6' cy='-4' r='.9' fill='%23fff'/%3E%3Ccircle cx='1.5' cy='-7' r='.8' fill='%23fff'/%3E%3C/g%3E%3Cpath d='M22 0.20000000000000018Q22.5 3.1 25.4 3.6Q22.5 4.1 22 7.0Q21.5 4.1 18.6 3.6Q21.5 3.1 22 0.20000000000000018Z' fill='%23c2317f'/%3E%3Cpath d='M14 0.3999999999999999Q14.3 2.1 16 2.4Q14.3 2.7 14 4.4Q13.7 2.7 12 2.4Q13.7 2.1 14 0.3999999999999999Z' fill='%23e0a63a'/%3E%3Cpath d='M30.5 0.20000000000000018Q30.8 1.9 32.5 2.2Q30.8 2.5 30.5 4.2Q30.2 2.5 28.5 2.2Q30.2 1.9 30.5 0.20000000000000018Z' fill='%23e0a63a'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: an-brindis 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both;
+}
+@keyframes an-brindis { 0% { opacity: 0; transform: scale(0.6) rotate(-14deg); } 45% { opacity: 1; transform: scale(1.18) rotate(8deg); } 70% { transform: scale(0.96) rotate(-4deg); } 100% { transform: none; } }
+
+/* ───────── Un reloj en las doce en los estados vacíos ───────── */
+html[data-anio-nuevo="si"] .vacio h2::before {
+  content: ""; display: block; width: 56px; height: 48px; margin: 0 auto 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 48'%3E%3Ccircle cx='28' cy='27' r='17' fill='%2379057e' fill-opacity='.1' stroke='%23b98a35' stroke-width='2.4'/%3E%3Cpath d='M28.0 12.0L28.0 14.6' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M35.5 14.0L34.8 15.2' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M41.0 19.5L39.8 20.2' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M43.0 27.0L40.4 27.0' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M41.0 34.5L39.8 33.8' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M35.5 40.0L34.8 38.8' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M28.0 42.0L28.0 39.4' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M20.5 40.0L21.2 38.8' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M15.0 34.5L16.2 33.8' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M13.0 27.0L15.6 27.0' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M15.0 19.5L16.2 20.2' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M20.5 14.0L21.2 15.2' stroke='%23b98a35' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M28 27V15.5' stroke='%2379057e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M28 27L27.2 13.4' stroke='%23c2317f' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='28' cy='27' r='2.2' fill='%23e0a63a'/%3E%3Cpath d='M7 7Q7.7 11.3 12 12Q7.7 12.7 7 17Q6.3 12.7 2 12Q6.3 11.3 7 7Z' fill='%23e0a63a'/%3E%3Cpath d='M49 3Q49.9 8.1 55 9Q49.9 9.9 49 15Q48.1 9.9 43 9Q48.1 8.1 49 3Z' fill='%23c2317f'/%3E%3Cpath d='M52 26.6Q52.5 29.5 55.4 30Q52.5 30.5 52 33.4Q51.5 30.5 48.6 30Q51.5 29.5 52 26.6Z' fill='%23e0a63a'/%3E%3Cpath d='M3.5 28.2Q3.9 30.6 6.3 31Q3.9 31.4 3.5 33.8Q3.1 31.4 0.7000000000000002 31Q3.1 30.6 3.5 28.2Z' fill='%230f8b94'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ───────── Las cargas ───────── */
+
+/* Los esqueletos barren con un brillo de champán y violeta */
+html[data-anio-nuevo="si"] .esqueleto {
+  background-image: linear-gradient(90deg, var(--linea-2) 22%, color-mix(in srgb, var(--an-champan) 30%, var(--superficie-2)) 42%, color-mix(in srgb, var(--primario) 18%, var(--superficie-2)) 60%, var(--linea-2) 78%);
+}
+
+/* Las barras de avance: una mecha encendida; la chispa corre hacia la punta */
+html[data-anio-nuevo="si"] :is(.barra-progreso i, .g12-progreso-barra span, .progreso-aplicar i, .g12-ids-barra span) {
+  background-color: var(--primario);
+  background-image: linear-gradient(90deg, transparent, var(--an-champan) 70%, #fff 88%, transparent);
+  background-repeat: no-repeat; background-size: 70px 100%;
+  animation: an-mecha 1.3s cubic-bezier(0.4, 0, 0.7, 1) infinite;
+}
+@keyframes an-mecha { from { background-position: -70px 0; } to { background-position: calc(100% + 70px) 0; } }
+
+/* El giro grande es un fuego que estalla una y otra vez; los chicos, oro y violeta */
+html[data-anio-nuevo="si"] .giro {
+  width: 40px; height: 40px; border: 0; border-radius: 0; background: conic-gradient(var(--an-champan), var(--primario), var(--an-fucsia), var(--an-champan));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M16.0 10.0L16.0 3.0'/%3E%3Cpath d='M19.8 9.5L21.5 6.5'/%3E%3Cpath d='M21.2 13.0L27.3 9.5'/%3E%3Cpath d='M23.5 16.0L27.0 16.0'/%3E%3Cpath d='M21.2 19.0L27.3 22.5'/%3E%3Cpath d='M19.8 22.5L21.5 25.5'/%3E%3Cpath d='M16.0 22.0L16.0 29.0'/%3E%3Cpath d='M12.3 22.5L10.5 25.5'/%3E%3Cpath d='M10.8 19.0L4.7 22.5'/%3E%3Cpath d='M8.5 16.0L5.0 16.0'/%3E%3Cpath d='M10.8 13.0L4.7 9.5'/%3E%3Cpath d='M12.2 9.5L10.5 6.5'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M16.0 10.0L16.0 3.0'/%3E%3Cpath d='M19.8 9.5L21.5 6.5'/%3E%3Cpath d='M21.2 13.0L27.3 9.5'/%3E%3Cpath d='M23.5 16.0L27.0 16.0'/%3E%3Cpath d='M21.2 19.0L27.3 22.5'/%3E%3Cpath d='M19.8 22.5L21.5 25.5'/%3E%3Cpath d='M16.0 22.0L16.0 29.0'/%3E%3Cpath d='M12.3 22.5L10.5 25.5'/%3E%3Cpath d='M10.8 19.0L4.7 22.5'/%3E%3Cpath d='M8.5 16.0L5.0 16.0'/%3E%3Cpath d='M10.8 13.0L4.7 9.5'/%3E%3Cpath d='M12.2 9.5L10.5 6.5'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: an-estalla 1.25s cubic-bezier(0.15, 0.7, 0.3, 1) infinite;
+}
+@keyframes an-estalla { 0% { transform: scale(0.15); opacity: 1; } 60% { opacity: 1; } 100% { transform: scale(1.08) rotate(22deg); opacity: 0; } }
+html[data-anio-nuevo="si"] :is(.g12-pasos li.actual i, .sv-paso-icono.curso) { border-top-color: var(--an-champan); border-right-color: var(--primario); }
+html[data-anio-nuevo="si"] .giro-chico { border-color: var(--an-champan); border-right-color: transparent; border-bottom-color: var(--primario); }
+
+/* «Actualizando»: el punto que late es una chispa */
+html[data-anio-nuevo="si"] .g12-chip-curso::before {
+  width: 11px; height: 11px; margin: 0 -2px; border-radius: 0; background: var(--an-champan);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0Q6.9 5.1 12 6Q6.9 6.9 6 12Q5.1 6.9 0 6Q5.1 5.1 6 0Z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0Q6.9 5.1 12 6Q6.9 6.9 6 12Q5.1 6.9 0 6Q5.1 5.1 6 0Z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: an-chispa 1.2s ease-in-out infinite;
+}
+@keyframes an-chispa { 0%, 100% { transform: scale(0.55); } 50% { transform: scale(1.1) rotate(45deg); } }
+
+/* ───────── El menú lateral ───────── */
+
+/* Una bola de espejos y dos estrellas que cuelgan junto al logo */
+html[data-anio-nuevo="si"] .lateral .logo { position: relative; }
+html[data-anio-nuevo="si"] .lateral .logo::after {
+  content: ""; position: absolute; top: 0; right: 16px; width: 58px; height: 38px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='38'%3E%3Cg stroke='%23fff' stroke-opacity='.3' stroke-width='.8'%3E%3Cpath d='M10 0V11M30 0V14M48 0V8'/%3E%3C/g%3E%3Cpolygon points='10.0,10.4 11.5,14.0 15.3,14.3 12.4,16.8 13.3,20.5 10.0,18.5 6.7,20.5 7.6,16.8 4.7,14.3 8.5,14.0' fill='%23e9b44c'/%3E%3Cpolygon points='48.0,8.0 49.3,11.2 52.8,11.5 50.1,13.7 50.9,17.0 48.0,15.2 45.1,17.0 45.9,13.7 43.2,11.5 46.7,11.2' fill='%23e27bb4'/%3E%3CclipPath id='e'%3E%3Ccircle cx='30' cy='22' r='8.4'/%3E%3C/clipPath%3E%3Ccircle cx='30' cy='22' r='8.4' fill='%238f86a6'/%3E%3Cg clip-path='url(%23e)'%3E%3Crect x='21.4' y='13.4' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='24.3' y='13.4' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='27.3' y='13.4' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='30.2' y='13.4' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='33.2' y='13.4' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='36.1' y='13.4' width='2.5' height='2.5' fill='%23b9aed3'/%3E%3Crect x='21.4' y='16.4' width='2.5' height='2.5' fill='%23d9d2ea'/%3E%3Crect x='24.3' y='16.4' width='2.5' height='2.5' fill='%23d9d2ea'/%3E%3Crect x='27.3' y='16.4' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='30.2' y='16.4' width='2.5' height='2.5' fill='%23c79af0'/%3E%3Crect x='33.2' y='16.4' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='36.1' y='16.4' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='21.4' y='19.3' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='24.3' y='19.3' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='27.3' y='19.3' width='2.5' height='2.5' fill='%23b9aed3'/%3E%3Crect x='30.2' y='19.3' width='2.5' height='2.5' fill='%23b9aed3'/%3E%3Crect x='33.2' y='19.3' width='2.5' height='2.5' fill='%23b9aed3'/%3E%3Crect x='36.1' y='19.3' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='21.4' y='22.2' width='2.5' height='2.5' fill='%23d9d2ea'/%3E%3Crect x='24.3' y='22.2' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='27.3' y='22.2' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='30.2' y='22.2' width='2.5' height='2.5' fill='%23c79af0'/%3E%3Crect x='33.2' y='22.2' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='36.1' y='22.2' width='2.5' height='2.5' fill='%23d9d2ea'/%3E%3Crect x='21.4' y='25.2' width='2.5' height='2.5' fill='%23c79af0'/%3E%3Crect x='24.3' y='25.2' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='27.3' y='25.2' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='30.2' y='25.2' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='33.2' y='25.2' width='2.5' height='2.5' fill='%23d9d2ea'/%3E%3Crect x='36.1' y='25.2' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='21.4' y='28.1' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='24.3' y='28.1' width='2.5' height='2.5' fill='%237a6f96'/%3E%3Crect x='27.3' y='28.1' width='2.5' height='2.5' fill='%23d9d2ea'/%3E%3Crect x='30.2' y='28.1' width='2.5' height='2.5' fill='%23efeaf7'/%3E%3Crect x='33.2' y='28.1' width='2.5' height='2.5' fill='%23f3e6c4'/%3E%3Crect x='36.1' y='28.1' width='2.5' height='2.5' fill='%237a6f96'/%3E%3C/g%3E%3Crect x='28.4' y='12.4' width='3.2' height='2.4' rx='.6' fill='%23b98a35'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform-origin: 50% 0; animation: nv-colgar 6s ease-in-out infinite;
+}
+@media (max-width: 1000px) { html[data-anio-nuevo="si"] .lateral .logo::after { right: 56px; } }
+@media (min-width: 1001px) {
+  html[data-anio-nuevo="si"] .lateral .logo::after { right: 48px; }
+  html[data-anio-nuevo="si"] .plegado .lateral .logo::after { display: none; }
+}
+
+/* Fuegos quietos al pie, y la marca de la página, de oro a violeta */
+html[data-anio-nuevo="si"] .lateral { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='248' height='170'%3E%3Cg stroke='%23e9b44c' stroke-width='1.1' stroke-linecap='round' opacity='0.13'%3E%3Cpath d='M188.0 53.8L188.0 39.5'/%3E%3Cpath d='M191.7 50.2L196.8 31.2'/%3E%3Cpath d='M193.1 55.2L200.2 42.8'/%3E%3Cpath d='M198.1 53.9L212.0 40.0'/%3E%3Cpath d='M196.8 58.9L209.2 51.8'/%3E%3Cpath d='M201.8 60.3L220.8 55.2'/%3E%3Cpath d='M198.2 64.0L212.5 64.0'/%3E%3Cpath d='M201.8 67.7L220.8 72.8'/%3E%3Cpath d='M196.8 69.1L209.2 76.2'/%3E%3Cpath d='M198.1 74.1L212.0 88.0'/%3E%3Cpath d='M193.1 72.8L200.2 85.2'/%3E%3Cpath d='M191.7 77.8L196.8 96.8'/%3E%3Cpath d='M188.0 74.2L188.0 88.5'/%3E%3Cpath d='M184.3 77.8L179.2 96.8'/%3E%3Cpath d='M182.9 72.8L175.8 85.2'/%3E%3Cpath d='M177.9 74.1L164.0 88.0'/%3E%3Cpath d='M179.2 69.1L166.8 76.2'/%3E%3Cpath d='M174.2 67.7L155.2 72.8'/%3E%3Cpath d='M177.8 64.0L163.5 64.0'/%3E%3Cpath d='M174.2 60.3L155.2 55.2'/%3E%3Cpath d='M179.2 58.9L166.8 51.8'/%3E%3Cpath d='M177.9 53.9L164.0 40.0'/%3E%3Cpath d='M182.9 55.2L175.8 42.8'/%3E%3Cpath d='M184.3 50.2L179.2 31.2'/%3E%3C/g%3E%3Cg fill='%23e9b44c' opacity='0.13'%3E%3Ccircle cx='198.0' cy='26.6' r='1'/%3E%3Ccircle cx='215.4' cy='36.6' r='1'/%3E%3Ccircle cx='225.4' cy='54.0' r='1'/%3E%3Ccircle cx='225.4' cy='74.0' r='1'/%3E%3Ccircle cx='215.4' cy='91.4' r='1'/%3E%3Ccircle cx='198.0' cy='101.4' r='1'/%3E%3Ccircle cx='178.0' cy='101.4' r='1'/%3E%3Ccircle cx='160.6' cy='91.4' r='1'/%3E%3Ccircle cx='150.6' cy='74.0' r='1'/%3E%3Ccircle cx='150.6' cy='54.0' r='1'/%3E%3Ccircle cx='160.6' cy='36.6' r='1'/%3E%3Ccircle cx='178.0' cy='26.6' r='1'/%3E%3C/g%3E%3Cg stroke='%23c79af0' stroke-width='1.1' stroke-linecap='round' opacity='0.15'%3E%3Cpath d='M62.0 96.2L62.0 85.3'/%3E%3Cpath d='M65.4 93.6L70.0 79.3'/%3E%3Cpath d='M66.6 97.7L73.0 88.9'/%3E%3Cpath d='M70.8 97.6L83.0 88.7'/%3E%3Cpath d='M69.4 101.6L79.8 98.2'/%3E%3Cpath d='M72.9 104.0L88.0 104.0'/%3E%3Cpath d='M69.4 106.4L79.8 109.8'/%3E%3Cpath d='M70.8 110.4L83.0 119.3'/%3E%3Cpath d='M66.6 110.3L73.0 119.1'/%3E%3Cpath d='M65.4 114.4L70.0 128.7'/%3E%3Cpath d='M62.0 111.8L62.0 122.7'/%3E%3Cpath d='M58.6 114.4L54.0 128.7'/%3E%3Cpath d='M57.4 110.3L51.0 119.1'/%3E%3Cpath d='M53.2 110.4L41.0 119.3'/%3E%3Cpath d='M54.6 106.4L44.2 109.8'/%3E%3Cpath d='M51.1 104.0L36.0 104.0'/%3E%3Cpath d='M54.6 101.6L44.2 98.2'/%3E%3Cpath d='M53.2 97.6L41.0 88.7'/%3E%3Cpath d='M57.4 97.7L51.0 88.9'/%3E%3Cpath d='M58.6 93.6L54.0 79.3'/%3E%3C/g%3E%3Cg fill='%23c79af0' opacity='0.15'%3E%3Ccircle cx='71.2' cy='75.8' r='1'/%3E%3Ccircle cx='86.0' cy='86.6' r='1'/%3E%3Ccircle cx='91.6' cy='104.0' r='1'/%3E%3Ccircle cx='86.0' cy='121.4' r='1'/%3E%3Ccircle cx='71.2' cy='132.2' r='1'/%3E%3Ccircle cx='52.8' cy='132.2' r='1'/%3E%3Ccircle cx='38.0' cy='121.4' r='1'/%3E%3Ccircle cx='32.4' cy='104.0' r='1'/%3E%3Ccircle cx='38.0' cy='86.6' r='1'/%3E%3Ccircle cx='52.8' cy='75.8' r='1'/%3E%3C/g%3E%3Cg stroke='%23e27bb4' stroke-width='1.1' stroke-linecap='round' opacity='0.13'%3E%3Cpath d='M142.0 133.2L142.0 126.5'/%3E%3Cpath d='M144.6 131.8L148.1 123.2'/%3E%3Cpath d='M145.4 134.6L150.1 129.9'/%3E%3Cpath d='M148.2 135.4L156.8 131.9'/%3E%3Cpath d='M146.8 138.0L153.5 138.0'/%3E%3Cpath d='M148.2 140.6L156.8 144.1'/%3E%3Cpath d='M145.4 141.4L150.1 146.1'/%3E%3Cpath d='M144.6 144.2L148.1 152.8'/%3E%3Cpath d='M142.0 142.8L142.0 149.5'/%3E%3Cpath d='M139.4 144.2L135.9 152.8'/%3E%3Cpath d='M138.6 141.4L133.9 146.1'/%3E%3Cpath d='M135.8 140.6L127.2 144.1'/%3E%3Cpath d='M137.2 138.0L130.5 138.0'/%3E%3Cpath d='M135.8 135.4L127.2 131.9'/%3E%3Cpath d='M138.6 134.6L133.9 129.9'/%3E%3Cpath d='M139.4 131.8L135.9 123.2'/%3E%3C/g%3E%3Cg fill='%23e27bb4' opacity='0.13'%3E%3Ccircle cx='149.0' cy='121.1' r='1'/%3E%3Ccircle cx='158.9' cy='131.0' r='1'/%3E%3Ccircle cx='158.9' cy='145.0' r='1'/%3E%3Ccircle cx='149.0' cy='154.9' r='1'/%3E%3Ccircle cx='135.0' cy='154.9' r='1'/%3E%3Ccircle cx='125.1' cy='145.0' r='1'/%3E%3Ccircle cx='125.1' cy='131.0' r='1'/%3E%3Ccircle cx='135.0' cy='121.1' r='1'/%3E%3C/g%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: center bottom 112px; background-size: 248px auto; }
+html[data-anio-nuevo="si"] .menu a[aria-current="page"]::before { background: linear-gradient(180deg, #ffd27a, #ff86bd 55%, #b98ae0); }
+
+/* ───────── La cuenta atrás ───────── */
+.cuenta-anio { --cifra: 40px; display: flex; align-items: center; gap: 14px; }
+.cuenta-anio dl { display: grid; gap: 4px; }
+.cuenta-anio dl > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.cuenta-anio dt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--apagado); }
+.cuenta-anio dd { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cifras-anio { display: inline-flex; font-size: var(--cifra); line-height: 1; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--an-oro); }
+/* La última cifra rueda del año que se va al que llega */
+.cifras-anio .rueda { height: 1em; overflow: hidden; }
+.cifras-anio .rueda i { display: grid; font-style: normal; transform: translateY(-1em); animation: an-rueda 1.5s cubic-bezier(0.6, 0, 0.2, 1.25) 0.7s both; }
+.cifras-anio .rueda b { height: 1em; font-weight: inherit; }
+.cifras-anio .rueda b:last-child { color: var(--primario); }
+@keyframes an-rueda { from { transform: none; } to { transform: translateY(-1em); } }
+
+/* Bajo el logo: es el hueco que deja el mapa */
+.cuenta-anio.en-entrada { --cifra: 50px; position: relative; z-index: 1; order: -1; margin-top: 18px; gap: 14px; }
+.en-entrada dl > div { gap: 10px; }
+.cuenta-anio.en-formulario { display: none; }
+.cuenta-anio.en-menu { --cifra: 22px; flex: none; height: 54px; padding: 0 18px; border-top: 1px solid var(--lateral-linea); --an-oro: #ffd27a; --primario: #c79af0; overflow: hidden; }
+.en-menu dl { flex: 1; gap: 1px; }
+.en-menu dt { font-size: 11.5px; color: #99a3b3; }
+.en-menu dd { font-size: 12px; font-weight: 500; color: #e7eaf0; }
+@media (max-width: 1000px) { .cuenta-anio.en-formulario { display: flex; justify-content: center; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--linea); } }
+@media (min-width: 1001px) {
+  .cuenta-anio.en-menu { width: 248px; transition: height var(--plegar), opacity 0.18s ease-out 0.14s; }
+  .plegado .cuenta-anio.en-menu { height: 0; opacity: 0; border-top-width: 0; visibility: hidden; transition: height var(--plegar), opacity 0.12s ease-out, visibility 0s 0.32s; }
+}
+
+/* ───────── La celebración: la noche cae un momento sobre todo ───────── */
+.fiesta { position: fixed; inset: 0; z-index: 95; pointer-events: none; background: radial-gradient(120% 90% at 50% 30%, rgba(38, 14, 52, 0.965), rgba(9, 8, 18, 0.985)); animation: an-anochece 0.7s ease-out both; transition: opacity 0.6s ease-in; }
+.fiesta.saliendo { opacity: 0; }
+.fiesta canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fiesta-texto { position: absolute; left: 24px; right: 24px; justify-items: center; top: 60%; display: grid; gap: 6px; text-align: center; color: #fff; text-wrap: balance; animation: an-saluda 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 1.9s both; }
+.fiesta-texto b { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.fiesta-texto span { max-width: 52ch; font-size: 16px; line-height: 1.5; color: #ffe3ad; }
+.fiesta-texto small { margin-top: 8px; font-size: 13px; color: #b9aecb; }
+@keyframes an-anochece { from { opacity: 0; } }
+@keyframes an-saluda { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+@media (max-width: 640px) { .fiesta-texto b { font-size: 26px; } .fiesta-texto span { font-size: 14.5px; } }
+
+/* ───────── El saludo guardado: en la campana y en la página de novedades ───────── */
+.aviso.saludo { width: 100%; text-align: left; cursor: pointer; transition: background-color 0.15s; }
+.aviso.saludo:hover { background: var(--superficie-2); }
+.aviso.saludo:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
+.aviso.saludo .saludo-ver { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; color: var(--primario); }
+.saludo-anio { background: var(--an-champan); }
+.nov-saludo .nov-nodo { background: var(--an-champan); box-shadow: none; }
+.nov-saludo .btn { margin-top: 14px; }
+
+/* ───────── Sin movimiento con «Efectos ligeros» o «reducir movimiento» ───────── */
+html[data-efectos="ligeros"][data-anio-nuevo="si"] .barra::after,
+html[data-efectos="ligeros"][data-anio-nuevo="si"] .cabecera h1::after,
+html[data-efectos="ligeros"][data-anio-nuevo="si"] .lateral .logo::after,
+html[data-efectos="ligeros"] .cifras-anio .rueda i,
+html[data-efectos="ligeros"] .fiesta-texto { animation: none; }
+html[data-efectos="ligeros"] .fiesta-texto { top: 42%; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-anio-nuevo="si"] .barra::after,
+  html[data-anio-nuevo="si"] .cabecera h1::after,
+  html[data-anio-nuevo="si"] .lateral .logo::after,
+  html[data-anio-nuevo="si"] .g12-chip-curso::before,
+  html[data-anio-nuevo="si"] :is(.barra-progreso i, .g12-progreso-barra span, .progreso-aplicar i, .g12-ids-barra span),
+  html[data-anio-nuevo="si"] .marca:hover .marca-gorro,
+  .cifras-anio .rueda i,
+  .fiesta-texto { animation: none; }
+  html[data-anio-nuevo="si"] .giro { animation: an-brillo 1.6s ease-in-out infinite; }
+  .fiesta-texto { top: 42%; }
+}

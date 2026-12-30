@@ -1,7 +1,7 @@
 # Apariencia navideña
 
 Una capa de adornos sobre la [normal](../normal/README.md). Por fecha sale del 1 de diciembre al 6 de
-enero; un desarrollador puede fijarla o quitarla para todos en Ajustes.
+enero, salvo del 30 de diciembre al 3 de enero, que son de la de [Año Nuevo](../anio-nuevo/README.md); un desarrollador puede fijarla o quitarla para todos en Ajustes.
 
 | Versión | Fecha | Qué cambió | Commit |
 | --- | --- | --- | --- |

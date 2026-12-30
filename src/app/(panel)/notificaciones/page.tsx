@@ -1,7 +1,11 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Fragment, Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import type { Usuario } from "@/lib/api/sesion";
+import { useSesion } from "@/hooks/use-sesion";
+import { celebrar } from "@/lib/anio-nuevo";
+import { fechaSaludo, marcarSaludoLeido, saludoPara, useSaludoAnio } from "@/lib/saludo-anio";
 import { anclaNovedad, fechaNovedad, marcarNovedadesVistas, NOVEDADES, novedadesSinVer, VERSION, type TipoCambio } from "@/lib/novedades";
 
 /*
@@ -43,9 +47,15 @@ function Novedades() {
   // Lo que había sin ver al entrar sigue marcado mientras se mira
   const [nuevas] = useState(() => new Set(novedadesSinVer().map((n) => n.version)));
   const [activa, setActiva] = useState(NOVEDADES[0].version);
+  // El saludo de Año Nuevo va en la línea, en su fecha: antes de la primera versión anterior a ella
+  const usuario = useSesion().sesion?.usuario;
+  const id = usuario?.id;
+  const conSaludo = useSaludoAnio(id) !== "no";
+  const antesDe = conSaludo ? NOVEDADES.find((n) => n.fecha < fechaSaludo())?.version : undefined;
   useEffect(() => {
     marcarNovedadesVistas();
-  }, []);
+    marcarSaludoLeido(id);
+  }, [id]);
 
   // Lleva a la versión de la URL y la resalta un momento
   useEffect(() => {
@@ -65,7 +75,7 @@ function Novedades() {
       },
       { rootMargin: "-90px 0px -60% 0px" },
     );
-    document.querySelectorAll(".nov-version").forEach((el) => obs.observe(el));
+    document.querySelectorAll(".nov-version[data-version]").forEach((el) => obs.observe(el));
     return () => obs.disconnect();
   }, []);
 
@@ -94,49 +104,75 @@ function Novedades() {
 
       <ol className="nov-linea" aria-label="Novedades de Nexo">
         {NOVEDADES.map((n, i) => (
-          <li key={n.version} id={anclaNovedad(n.version)} data-version={n.version} className={`nov-version${i === 0 ? " actual" : ""}`}>
-            <span className="nov-nodo" aria-hidden="true" />
-            <article className="bloque nov-tarjeta">
-              <header className="nov-cab">
-                <div className="nov-meta">
-                  <span className="nov-v">v{n.version}</span>
-                  {i === 0 && <span className="nov-chip actual">Última versión</span>}
-                  {nuevas.has(n.version) && <span className="nov-chip nueva">Nueva para ti</span>}
-                  <time dateTime={n.fecha}>{fechaNovedad(n.fecha)}</time>
-                </div>
-                <h2>{n.titulo}</h2>
-                <p>{n.resumen}</p>
-              </header>
-              {GRUPOS.map((g) => {
-                const lista = n.cambios.filter((c) => c.tipo === g.tipo);
-                if (!lista.length) return null;
-                return (
-                  <section key={g.tipo} className={`nov-grupo ${g.tipo}`} aria-label={g.titulo}>
-                    <h3>
-                      {g.titulo}
-                      <span>{lista.length}</span>
-                    </h3>
-                    <ul>
-                      {lista.map((c) => (
-                        <li key={c.titulo} className={c.imagen ? "con-imagen" : undefined}>
-                          <b>{c.titulo}</b>
-                          <p>{c.texto}</p>
-                          {c.imagen && (
-                            <figure className="nov-figura">
-                              {/* eslint-disable-next-line @next/next/no-img-element -- capturas estáticas de public/, sin optimizar */}
-                              <img src={c.imagen.src} alt={c.imagen.alt} loading="lazy" />
-                            </figure>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-            </article>
-          </li>
+          <Fragment key={n.version}>
+            {usuario && n.version === antesDe && <SaludoGuardado usuario={usuario} />}
+            <li id={anclaNovedad(n.version)} data-version={n.version} className={`nov-version${i === 0 ? " actual" : ""}`}>
+              <span className="nov-nodo" aria-hidden="true" />
+              <article className="bloque nov-tarjeta">
+                <header className="nov-cab">
+                  <div className="nov-meta">
+                    <span className="nov-v">v{n.version}</span>
+                    {i === 0 && <span className="nov-chip actual">Última versión</span>}
+                    {nuevas.has(n.version) && <span className="nov-chip nueva">Nueva para ti</span>}
+                    <time dateTime={n.fecha}>{fechaNovedad(n.fecha)}</time>
+                  </div>
+                  <h2>{n.titulo}</h2>
+                  <p>{n.resumen}</p>
+                </header>
+                {GRUPOS.map((g) => {
+                  const lista = n.cambios.filter((c) => c.tipo === g.tipo);
+                  if (!lista.length) return null;
+                  return (
+                    <section key={g.tipo} className={`nov-grupo ${g.tipo}`} aria-label={g.titulo}>
+                      <h3>
+                        {g.titulo}
+                        <span>{lista.length}</span>
+                      </h3>
+                      <ul>
+                        {lista.map((c) => (
+                          <li key={c.titulo} className={c.imagen ? "con-imagen" : undefined}>
+                            <b>{c.titulo}</b>
+                            <p>{c.texto}</p>
+                            {c.imagen && (
+                              <figure className="nov-figura">
+                                {/* eslint-disable-next-line @next/next/no-img-element -- capturas estáticas de public/, sin optimizar */}
+                                <img src={c.imagen.src} alt={c.imagen.alt} loading="lazy" />
+                              </figure>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </article>
+            </li>
+          </Fragment>
         ))}
       </ol>
     </div>
+  );
+}
+
+/** El saludo de Año Nuevo de la persona, para ver la celebración cuando quiera */
+function SaludoGuardado({ usuario }: { usuario: Usuario }) {
+  const saludo = saludoPara(usuario);
+  return (
+    <li className="nov-version nov-saludo">
+      <span className="nov-nodo" aria-hidden="true" />
+      <article className="bloque nov-tarjeta">
+        <header className="nov-cab">
+          <div className="nov-meta">
+            <span className="nov-chip actual">Para ti</span>
+            <time dateTime={fechaSaludo()}>{fechaNovedad(fechaSaludo())}</time>
+          </div>
+          <h2>{saludo.titulo}</h2>
+          <p>{saludo.texto}</p>
+          <button type="button" className="btn secundario chico" onClick={() => celebrar(saludo)}>
+            Ver la celebración de nuevo
+          </button>
+        </header>
+      </article>
+    </li>
   );
 }

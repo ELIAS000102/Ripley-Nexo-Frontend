@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useAhora } from "@/hooks/use-ahora";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
 import { mayuscula } from "@/lib/formato";
 
@@ -28,25 +29,7 @@ function segundosEn(zona: string, ahora: number) {
 }
 
 export function Relojes({ clase = "" }: { clase?: string }) {
-  const [ahora, setAhora] = useState(() => Date.now());
-
-  // Un latido por segundo, justo al cambiar; con la pestaña oculta se para
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const latir = () => {
-      clearTimeout(t);
-      if (document.hidden) return;
-      setAhora(Date.now());
-      t = setTimeout(latir, 1000 - (Date.now() % 1000));
-    };
-    latir();
-    document.addEventListener("visibilitychange", latir);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("visibilitychange", latir);
-    };
-  }, []);
-
+  const ahora = useAhora();
   return (
     <div className={`relojes ${clase}`} role="group" aria-label="Hora en Perú y en Chile">
       {PAISES.map(({ pais, zona }) => (

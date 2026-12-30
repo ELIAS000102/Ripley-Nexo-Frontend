@@ -14,6 +14,7 @@ import { usePreferencias, type PreferenciaTema, type Tamano } from "@/hooks/use-
 import type { PreferenciaEfectos } from "@/lib/efectos";
 import { APARIENCIAS, esDesarrollador, NOMBRE_APARIENCIA, recibirApariencia, useAparienciaActual, useEleccionApariencia, type EleccionApariencia } from "@/lib/apariencia";
 import { elegirNavidad, useNavidad } from "@/lib/navidad";
+import { anioCelebrado, celebrar, elegirAnioNuevo, useAnioNuevo } from "@/lib/anio-nuevo";
 import { apariencia as apiApariencia, auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
@@ -285,7 +286,8 @@ const EFECTOS: { valor: PreferenciaEfectos; texto: string }[] = [
 function SeccionApariencia() {
   const { tema, tamano, efectos, efectosActivos, elegirTema, elegirTamano, elegirEfectos } = usePreferencias();
   const navidad = useNavidad();
-  const hayNavidad = useAparienciaActual() === "navidad";
+  const anioNuevo = useAnioNuevo();
+  const actual = useAparienciaActual();
   // El porcentaje real tras el cambio (el automático depende del ancho de la pantalla)
   const [porcentaje, setPorcentaje] = useState(100);
   useEffect(() => {
@@ -323,9 +325,19 @@ function SeccionApariencia() {
       >
         <Segmento opciones={EFECTOS} valor={efectos} onCambio={elegirEfectos} ancho etiqueta="Efectos visuales" />
       </Fila>
-      {hayNavidad && (
+      {actual === "navidad" && (
         <Fila titulo="Navidad" texto="El gorro en el logo, la nieve de fondo, la guirnalda y las cargas navideñas. Apágala si prefieres trabajar sin ella; solo cambia en este navegador.">
           <Interruptor etiqueta="Detalles navideños" activo={navidad} onCambio={elegirNavidad} />
+        </Fila>
+      )}
+      {actual === "anio-nuevo" && (
+        <Fila titulo="Año Nuevo" texto="Los fuegos y las burbujas del fondo, el gorro en el logo, los banderines y la cuenta atrás. A la medianoche de Chile y a la de Perú, el cielo celebra. Apágalo si prefieres trabajar sin ello; solo cambia en este navegador.">
+          <Interruptor etiqueta="Detalles de Año Nuevo" activo={anioNuevo} onCambio={elegirAnioNuevo} />
+          {anioNuevo && (
+            <button type="button" className="btn secundario chico" onClick={() => celebrar({ anio: anioCelebrado(), titulo: `¡Feliz ${anioCelebrado()}!`, texto: "Así se verá a la medianoche de cada país." })}>
+              Ver la celebración
+            </button>
+          )}
         </Fila>
       )}
     </Seccion>
@@ -347,6 +359,7 @@ function SeccionAparienciaNexo() {
       recibirApariencia(await apiApariencia.cambiar(nueva));
       // Si la tenía apagada solo para sí, quien la activa tiene que verla
       if (nueva === "navidad") elegirNavidad(true);
+      if (nueva === "anio-nuevo") elegirAnioNuevo(true);
       notificar("Apariencia cambiada para todos", "Los paneles abiertos cambian solos; no hace falta recargar.", "bien");
     } catch (err) {
       notificar("No se pudo cambiar la apariencia", (err as Error).message, "mal");
@@ -357,8 +370,8 @@ function SeccionAparienciaNexo() {
 
   return (
     <Seccion id="apariencia-nexo" titulo="Apariencia para todos" texto="Cómo se ve Nexo para todo el equipo. Solo la cambia un desarrollador.">
-      <Fila titulo="Apariencia de Nexo" texto={`«Por fecha» pone la navideña del 1 de diciembre al 6 de enero y la normal el resto del año. Ahora se ve la ${NOMBRE_APARIENCIA[actual]}.`}>
-        <div className="aj-temas" role="radiogroup" aria-label="Apariencia de Nexo para todos" aria-busy={!!guardando}>
+      <Fila titulo="Apariencia de Nexo" texto={`«Por fecha» pone la navideña del 1 de diciembre al 6 de enero, con la de Año Nuevo del 30 de diciembre al 3 de enero, y la normal el resto del año. Ahora se ve la ${NOMBRE_APARIENCIA[actual]}.`}>
+        <div className="aj-temas de-nexo" role="radiogroup" aria-label="Apariencia de Nexo para todos" aria-busy={!!guardando}>
           {APARIENCIAS.map((a) => (
             <button key={a.valor} type="button" role="radio" aria-checked={(guardando ?? elegida) === a.valor} className="aj-tema" disabled={!!guardando} onClick={() => elegir(a.valor)}>
               <span className={`aj-muestra nexo-${a.valor}`} aria-hidden="true">

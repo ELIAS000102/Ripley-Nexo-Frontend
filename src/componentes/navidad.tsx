@@ -1,76 +1,17 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { fijarFaviconBase, vigilarFavicon } from "@/lib/avisos-monitoreo";
-import { releerApariencia } from "@/lib/apariencia";
-import { aplicarNavidad, useNavidad } from "@/lib/navidad";
 import "@/estilos/navidad.css";
 
 /*
- * Navidad: pone la marca en <html> (de ella cuelgan los estilos de
- * estilos/navidad.css), el favicon con gorro y la nieve del fondo.
- * Va dentro del fondo, detrás de todo: la nieve solo se ve entre los paneles,
- * nunca encima. Sin movimiento con «Efectos ligeros» o «reducir movimiento».
+ * La nieve de Navidad. Va dentro del fondo, detrás de todo: solo se ve entre
+ * los paneles, nunca encima. Sin movimiento con «Efectos ligeros» o «reducir
+ * movimiento». Los demás detalles son estilos (estilos/navidad.css).
  */
-export function Navidad() {
-  const activa = useNavidad();
-
-  // La apariencia elegida para todos: se pregunta al abrir; los cambios llegan en vivo
-  useEffect(() => void releerApariencia(), []);
-
-  // Que el favicon puesto (con gorro o con alerta) no lo pise Next al cambiar de apartado
-  useEffect(() => vigilarFavicon(), []);
-
-  useEffect(() => {
-    aplicarNavidad();
-    if (!activa) {
-      fijarFaviconBase(null);
-      return;
-    }
-    let vigente = true;
-    void faviconConGorro().then((url) => vigente && url && fijarFaviconBase(url));
-    return () => {
-      vigente = false;
-    };
-  }, [activa]);
-
-  return activa ? <Nieve /> : null;
-}
-
-/* ───────── El favicon: la N con su gorro, dibujada al momento ───────── */
-
-const cargar = (src: string) =>
-  new Promise<HTMLImageElement | null>((ok) => {
-    const img = new Image();
-    img.onload = () => ok(img);
-    img.onerror = () => ok(null);
-    img.src = src;
-  });
-
-async function faviconConGorro(): Promise<string | null> {
-  const [n, gorro] = await Promise.all([cargar("/marca/nexo-simbolo.webp"), cargar("/marca/gorro-navidad.svg")]);
-  if (!n || !gorro) return null;
-  const lienzo = document.createElement("canvas");
-  lienzo.width = lienzo.height = 64;
-  const c = lienzo.getContext("2d");
-  if (!c) return null;
-  // La N un poco más chica y abajo, para que el gorro quepa entero
-  c.drawImage(n, 10, 22, 52, 52 * (277 / 357));
-  const w = 38;
-  const h = w * (100 / 124);
-  c.save();
-  c.translate(5 + w * 0.3, 4 + h * 0.8);
-  c.rotate((-12 * Math.PI) / 180);
-  c.drawImage(gorro, -w * 0.3, -h * 0.8, w, h);
-  c.restore();
-  return lienzo.toDataURL("image/png");
-}
-
-/* ───────── La nieve ───────── */
 
 type Copo = { x: number; y: number; r: number; v: number; fase: number; vaiven: number; alfa: number };
 
-function Nieve() {
+export function Nieve() {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

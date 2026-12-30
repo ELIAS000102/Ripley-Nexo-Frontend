@@ -384,7 +384,7 @@ export function marcarTitulo(aviso: string | null) {
 
 let faviconOriginal: string | null = null;
 let faviconPuesto: string | null = null;
-/** El favicon de base cuando no es el de la página (el de Navidad, con gorro) */
+/** El favicon de base cuando no es el de la página (el de temporada, con gorro) */
 let faviconBase: string | null = null;
 /** Lo último que se puso en los enlaces, para volver a ponerlo si Next los cambia */
 let faviconHref: string | null = null;
@@ -397,7 +397,7 @@ function ponerFavicon(href: string) {
 
 /**
  * Next vuelve a pintar los <link rel="icon"> al cambiar de apartado y deja el
- * de siempre: esto vuelve a poner el que toca (el de alerta o el de Navidad).
+ * de siempre: esto vuelve a poner el que toca (el de alerta o el de temporada).
  */
 export function vigilarFavicon(): () => void {
   const observador = new MutationObserver(() => {

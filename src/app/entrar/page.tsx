@@ -13,6 +13,8 @@ import { guardarSesion, type Sesion } from "@/lib/api/sesion";
 import { useSesion } from "@/hooks/use-sesion";
 import { hora } from "@/lib/formato";
 import { Marca } from "@/componentes/marca";
+import { CieloEntrada, CuentaAnio } from "@/componentes/anio-nuevo";
+import { anioCelebrado, anioNuevoActivo } from "@/lib/anio-nuevo";
 
 /**
  * A dónde volver después de entrar: solo una ruta de este mismo panel. Una
@@ -83,7 +85,7 @@ function Entrar() {
     } catch {
       /* modo privado */
     }
-    setValidando({ titulo, sub: "Preparando tu panel…", lleno: true });
+    setValidando({ titulo, sub: anioNuevoActivo() ? `¡Feliz ${anioCelebrado()}! Preparando tu panel…` : "Preparando tu panel…", lleno: true });
     setTimeout(() => router.replace(volver), 900);
   };
 
@@ -128,10 +130,12 @@ function Entrar() {
     <>
       <main className="entrada">
         <section className="entrada-marca" aria-label="Ripley Nexo">
+          <CieloEntrada />
           <MapaPeru />
           <div className="logo">
             <Marca alto={46} />
           </div>
+          <CuentaAnio sitio="entrada" />
           <div className="texto">
             <h1>La capacidad de cada agenda, día por día.</h1>
             <p>Consulta y ajusta la capacidad de picking, despacho, recepción y transferencia de Perú y Chile, leída en vivo de Ripley.</p>
@@ -243,6 +247,7 @@ function Entrar() {
                 </form>
               </div>
             </div>
+            <CuentaAnio sitio="formulario" />
           </div>
         </section>
       </main>

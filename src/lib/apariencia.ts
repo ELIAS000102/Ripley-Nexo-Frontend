@@ -8,13 +8,14 @@ import { apariencia as apiApariencia } from "@/lib/api/rutas";
  * una de temporada sale sola en sus días.
  *
  * Se guarda también en este navegador para pintar bien desde el principio, y se
- * pone al día al abrir Nexo (componentes/navidad.tsx) y en vivo (en-vivo.tsx).
+ * pone al día al abrir Nexo (componentes/temporada.tsx) y en vivo (en-vivo.tsx).
  *
  * Para añadir otra: su entrada en APARIENCIAS, su valor en el backend
- * (src/apariencia/dto) y sus estilos, como los de lib/navidad.ts.
+ * (src/apariencia/dto), sus detalles con crearTemporada (lib/temporada.ts) y su
+ * sitio en componentes/temporada.tsx.
  */
 
-export type Apariencia = "normal" | "navidad";
+export type Apariencia = "normal" | "navidad" | "anio-nuevo";
 /** Lo elegido para todos: una apariencia fija o la que toque por fecha */
 export type EleccionApariencia = "fecha" | Apariencia;
 
@@ -22,9 +23,10 @@ export const APARIENCIAS: { valor: EleccionApariencia; texto: string }[] = [
   { valor: "fecha", texto: "Por fecha" },
   { valor: "normal", texto: "Normal" },
   { valor: "navidad", texto: "Navidad" },
+  { valor: "anio-nuevo", texto: "Año Nuevo" },
 ];
 
-export const NOMBRE_APARIENCIA: Record<Apariencia, string> = { normal: "normal", navidad: "navideña" };
+export const NOMBRE_APARIENCIA: Record<Apariencia, string> = { normal: "normal", navidad: "navideña", "anio-nuevo": "de Año Nuevo" };
 
 /** El rol se asigna a mano en la base; el backend es quien decide de verdad */
 export const esDesarrollador = (rol: string | null | undefined) => ["desarrollador", "developer"].includes((rol ?? "").trim().toLowerCase());
@@ -45,9 +47,15 @@ export function eleccionApariencia(): EleccionApariencia {
   }
 }
 
-/** La que toca por fecha: la navideña, del 1 de diciembre al 6 de enero (Reyes) */
+/**
+ * La que toca por fecha: la navideña, del 1 de diciembre al 6 de enero (Reyes),
+ * y dentro de ella la de Año Nuevo, del 30 de diciembre al 3 de enero.
+ */
 function porFecha(d = new Date()): Apariencia {
-  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6) ? "navidad" : "normal";
+  const mes = d.getMonth();
+  const dia = d.getDate();
+  if ((mes === 11 && dia >= 30) || (mes === 0 && dia <= 3)) return "anio-nuevo";
+  return mes === 11 || (mes === 0 && dia <= 6) ? "navidad" : "normal";
 }
 
 /** La que se ve ahora */

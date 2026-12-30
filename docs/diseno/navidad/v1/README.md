@@ -60,7 +60,8 @@ La [entrada](capturas/entrada-oscuro.jpg) lleva el gorro en el logo y la nieve d
 | Archivo | Qué hace |
 | --- | --- |
 | `src/estilos/navidad.css` | Los adornos, colgados de `html[data-navidad="si"]` |
-| `src/componentes/navidad.tsx` | La nieve y el icono con gorro |
+| `src/componentes/navidad.tsx` | La nieve |
+| `src/componentes/temporada.tsx` | Pone la marca en `<html>` y el icono con gorro |
 | `src/lib/navidad.ts` | Si se ve o no en este navegador |
 | `src/lib/apariencia.ts` | La elegida para todos y las fechas |
 | `public/marca/gorro-navidad.svg` | El gorro |

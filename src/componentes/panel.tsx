@@ -20,6 +20,7 @@ import { buscarEnMenu, estaEnMas, MENU_ABAJO, MENU_ARRIBA, MENU_MAS, type GrupoM
 import { Marca } from "@/componentes/marca";
 import { Campana } from "@/componentes/campana";
 import { Relojes } from "@/componentes/relojes";
+import { CuentaAnio } from "@/componentes/anio-nuevo";
 import { AvisoMonitoreo, MarcaMenuG12, PermisosMonitoreo, VigiaG12Provider } from "@/componentes/vigia-g12";
 import { EnVivoProvider } from "@/componentes/en-vivo";
 import { PaginaNora } from "@/componentes/silvana/pagina-nora";
@@ -115,6 +116,7 @@ export function Panel({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <Relojes clase="en-menu" />
+        <CuentaAnio sitio="menu" />
         <div className="lateral-pie">
           <span className="avatar" data-etiqueta={nombre}>
             {iniciales}

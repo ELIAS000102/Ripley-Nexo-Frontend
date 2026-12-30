@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icono } from "./icono";
+import { useSesion } from "@/hooks/use-sesion";
+import { celebrar } from "@/lib/anio-nuevo";
 import { marcarNovedadesVistas, useNovedadesSinVer } from "@/lib/novedades";
+import { marcarSaludoLeido, saludoEnCampana, saludoPara, useSaludoAnio } from "@/lib/saludo-anio";
 
 /*
  * La campana: la novedad de Nexo que aún no has visto. Pulsarla, o «Ver todo»,
  * lleva a la página de novedades, que solo se abre desde aquí (y desde Ajustes).
  * No pregunta nada al servidor: las novedades vienen en la propia aplicación.
+ * En enero guarda además el saludo de Año Nuevo, para ver la celebración de nuevo.
  */
 export function Campana() {
   const [abierta, setAbierta] = useState(false);
@@ -16,7 +20,10 @@ export function Campana() {
   const boton = useRef<HTMLButtonElement>(null);
   const novedades = useNovedadesSinVer();
   const novedad = novedades[0];
-  const total = novedades.length;
+  const usuario = useSesion().sesion?.usuario;
+  const estadoSaludo = useSaludoAnio(usuario?.id);
+  const saludo = usuario && estadoSaludo !== "no" && saludoEnCampana() ? saludoPara(usuario) : null;
+  const total = novedades.length + (saludo && estadoSaludo === "sin-leer" ? 1 : 0);
 
   useEffect(() => {
     if (!abierta) return;
@@ -48,12 +55,31 @@ export function Campana() {
             disabled={!total}
             onClick={() => {
               marcarNovedadesVistas();
+              marcarSaludoLeido(usuario?.id);
               cerrar();
             }}
           >
             Marcar como vistas
           </button>
         </header>
+        {saludo && (
+          <button
+            type="button"
+            className="aviso saludo"
+            onClick={() => {
+              marcarSaludoLeido(usuario?.id);
+              cerrar();
+              celebrar(saludo);
+            }}
+          >
+            <span className="punto saludo-anio" />
+            <span>
+              <b style={{ fontWeight: 500 }}>{saludo.titulo}</b>
+              <span className="apagado bandeja-texto">{saludo.texto}</span>
+              <span className="saludo-ver">Ver la celebración de nuevo</span>
+            </span>
+          </button>
+        )}
         {novedad ? (
           <Link href={`/notificaciones?version=${novedad.version}`} className="aviso novedad" onClick={cerrar}>
             <span className="punto" style={{ background: "var(--marca-degradado)" }} />

@@ -463,13 +463,18 @@ html[data-tema="oscuro"] .aj-avatar { color: #1d0a1f; background: linear-gradien
 .aj-muestra.sistema { background: linear-gradient(90deg, #e6eaf0 50%, #0d1016 50%); }
 .aj-muestra.sistema i:nth-child(1) { background: #1c2233; }
 .aj-muestra.sistema i:nth-child(2), .aj-muestra.sistema i:nth-child(3) { background: linear-gradient(90deg, #fff 50%, #1c2230 50%); }
-/* Las apariencias de Nexo, en el tema puesto: la navideña, con la barra de bastón de caramelo y copos; por fecha, mitad y mitad */
-.aj-muestra:is(.nexo-normal, .nexo-navidad, .nexo-fecha) { --baston: repeating-linear-gradient(-45deg, #e41728 0 5px, #fff 5px 10px); background: var(--lienzo); box-shadow: inset 0 0 0 1px var(--linea-2); }
-.aj-muestra:is(.nexo-normal, .nexo-navidad, .nexo-fecha) i { background: var(--superficie); }
-.aj-muestra:is(.nexo-normal, .nexo-navidad, .nexo-fecha) i:nth-child(1) { background: var(--lateral); }
+/* Las apariencias de Nexo, en el tema puesto: la navideña, con la barra de bastón de caramelo y copos; la de Año Nuevo, con un fuego; por fecha, mitad y mitad */
+.aj-muestra[class*="nexo-"] { --baston: repeating-linear-gradient(-45deg, #e41728 0 5px, #fff 5px 10px); background: var(--lienzo); box-shadow: inset 0 0 0 1px var(--linea-2); }
+.aj-muestra[class*="nexo-"] i { background: var(--superficie); }
+.aj-muestra[class*="nexo-"] i:nth-child(1) { background: var(--lateral); }
 .aj-muestra.nexo-navidad i:nth-child(2) { background: var(--baston); }
 .aj-muestra.nexo-navidad i:nth-child(3) { background: radial-gradient(circle, var(--tenue) 1.2px, transparent 1.6px) 0 0 / 14px 12px, var(--superficie); }
 .aj-muestra.nexo-fecha i:nth-child(2) { background: linear-gradient(90deg, var(--superficie) 50%, transparent 50%), var(--baston); }
+.aj-muestra.nexo-anio-nuevo i:nth-child(2) { background: linear-gradient(90deg, #79057e, #c2317f 45%, #ffc861); }
+.aj-muestra.nexo-anio-nuevo i:nth-child(3) { background: repeating-conic-gradient(from 0deg at 68% 48%, #e0a63a 0 6deg, transparent 6deg 30deg), var(--superficie); }
+/* Cuatro muestras en una fila; en el celular, de dos en dos */
+.aj-temas.de-nexo { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 640px; }
+@media (max-width: 760px) { .aj-temas.de-nexo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .aj-tema:disabled { cursor: default; }
 
 /* Credenciales: una fila por país */

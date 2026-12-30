@@ -1,10 +1,10 @@
-import { Navidad } from "@/componentes/navidad";
+import { Temporada } from "@/componentes/temporada";
 
 /*
  * El fondo de todos los apartados: solo luz. Unos resplandores suaves (como el
  * de la esquina) que se desplazan muy despacio por la pantalla, sobre la trama
  * de puntos. Van detrás del contenido y se detienen con «reducir movimiento».
- * En temporada, además, la nieve (ver componentes/navidad.tsx).
+ * En temporada, además, la nieve o los fuegos (ver componentes/temporada.tsx).
  */
 export function Fondo() {
   return (
@@ -14,7 +14,7 @@ export function Fondo() {
       <div className="luz l3" />
       <div className="luz l4" />
       <div className="puntos" />
-      <Navidad />
+      <Temporada />
     </div>
   );
 }

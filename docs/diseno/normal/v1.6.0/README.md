@@ -46,7 +46,7 @@ forma parte de Nexo. Son las de la 1.5.2: el botón de tema sale todavía en la 
 
 ## Dónde está en el código
 
-Diecisiete hojas de CSS propio en `src/estilos/`, sin Tailwind ni librería de componentes.
+Dieciocho hojas de CSS propio en `src/estilos/`, sin Tailwind ni librería de componentes.
 
 | Hoja | Qué lleva |
 | --- | --- |
@@ -61,6 +61,7 @@ Diecisiete hojas de CSS propio en `src/estilos/`, sin Tailwind ni librería de c
 | `menu.css` | Menú plegado y cambio de tema con foco |
 | `relojes.css` | La hora de Perú y Chile |
 | `navidad.css` | La [apariencia navideña](../../navidad/v1/README.md) |
+| `anio-nuevo.css` | La [apariencia de Año Nuevo](../../anio-nuevo/v1/README.md) |
 
 El tema se fija antes de pintar (`SCRIPT_TEMA` en `src/app/layout.tsx`), así que no hay destello de
 claro a oscuro al abrir.

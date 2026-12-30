@@ -1,6 +1,6 @@
 /*
  * Navidad (cuándo sale lo dice lib/apariencia.ts; cada uno la apaga en Ajustes → Apariencia).
- * Todo cuelga de html[data-navidad="si"], que pone componentes/navidad.tsx:
+ * Todo cuelga de html[data-navidad="si"], que pone componentes/temporada.tsx:
  * sin esa apariencia no se ve nada de esto.
  */
 
