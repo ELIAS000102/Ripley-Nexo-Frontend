@@ -41,6 +41,24 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.7.1",
+    fecha: "2026-12-30",
+    titulo: "Configurar los grupos del mapa, sin idas y vueltas",
+    resumen: "En la configuración del mapa agregas varios OPL seguidos y cambias sus zonas, su color y su grupo en la misma tabla.",
+    cambios: [
+      {
+        tipo: "mejora",
+        titulo: "Agrega un OPL tras otro",
+        texto: "Al elegir un OPL queda en el grupo y el buscador se vacía para el siguiente. Si escribes el código completo, basta con pulsar Intro.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Todo del OPL, en su fila",
+        texto: "Zonas, color, grupo y orden se cambian en la tabla del grupo, como en la configuración de los reportes. Ya no hay una pantalla por OPL.",
+      },
+    ],
+  },
+  {
     version: "1.7.0",
     fecha: "2026-12-30",
     titulo: "Rutas del mapa en un solo lugar",

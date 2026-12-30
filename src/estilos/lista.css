@@ -27,7 +27,7 @@ html[data-tema="oscuro"] .flotante-panel { background: var(--superficie-2); box-
 .op-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Lista de opciones */
-.panel-opciones { padding: 4px; max-height: 300px; overflow-y: auto; }
+.panel-opciones { padding: 4px; max-width: calc(calc(100vw / var(--escala)) - 16px); max-height: 300px; overflow-y: auto; }
 .opciones { display: flex; flex-direction: column; gap: 1px; }
 .opcion { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 8px; border-radius: 7px; text-align: left; font-size: 13.5px; transition: background-color 0.12s; }
 .opcion:hover, .opcion:focus-visible { background: var(--superficie-2); outline: none; }

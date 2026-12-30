@@ -414,6 +414,7 @@ export function Buscador({
   buscar,
   placeholder,
   minimo = 0,
+  seguir = false,
 }: {
   id?: string;
   /** Lo elegido, para escribirlo en la caja */
@@ -424,6 +425,8 @@ export function Buscador({
   placeholder?: string;
   /** Letras que hacen falta antes de preguntar al backend */
   minimo?: number;
+  /** Para agregar uno tras otro: al elegir, la caja queda vacía y con el cursor; Intro elige el del código escrito, o el único que sale */
+  seguir?: boolean;
 }) {
   const f = useFlotante<HTMLDivElement>();
   const input = useRef<HTMLInputElement>(null);
@@ -468,8 +471,12 @@ export function Buscador({
       : (opciones ?? []).filter((o) => limpiar(etiqueta(o)).includes(limpiar(q))).slice(0, 80);
 
   const elegir = (s: Sugerencia) => {
-    setTexto(etiqueta(s));
+    setTexto(seguir ? "" : etiqueta(s));
     onElegir(s);
+    if (seguir) {
+      setRemotas(null);
+      input.current?.focus();
+    }
     f.cerrar();
   };
 
@@ -524,6 +531,11 @@ export function Buscador({
               e.preventDefault();
               lista.current?.querySelector<HTMLElement>(".opcion")?.focus();
             }
+            if (e.key === "Enter" && seguir && f.abierto) {
+              e.preventDefault();
+              const s = cargando ? undefined : (encontrados.find((x) => x.cod === q) ?? (encontrados.length === 1 ? encontrados[0] : undefined));
+              if (s) elegir(s);
+            }
           }}
           onBlur={() => {
             // Si se escribió algo y no se eligió, vuelve a lo elegido
@@ -551,6 +563,8 @@ export function DesplegableVarios({
   deshabilitado = false,
   cargando = false,
   etiqueta,
+  ancho = 180,
+  algunaSiempre = false,
 }: {
   id?: string;
   opciones: Opcion[];
@@ -560,6 +574,10 @@ export function DesplegableVarios({
   deshabilitado?: boolean;
   cargando?: boolean;
   etiqueta?: string;
+  /** El ancho mínimo de la lista, para nombres largos */
+  ancho?: number;
+  /** No puede quedar vacío: no ofrece quitarlas todas */
+  algunaSiempre?: boolean;
 }) {
   const f = useFlotante();
   const caja = useRef<HTMLDivElement>(null);
@@ -591,9 +609,9 @@ export function DesplegableVarios({
           <Icono nombre="abajo" />
         </button>
       </div>
-      <Flotante abierto={f.abierto} onCerrar={f.cerrar} ancla={f.ancla} clase="panel-opciones" ancho={Math.max(caja.current?.offsetWidth ?? 0, 180)}>
+      <Flotante abierto={f.abierto} onCerrar={f.cerrar} ancla={f.ancla} clase="panel-opciones" ancho={Math.max(caja.current?.offsetWidth ?? 0, ancho)}>
         <div role="listbox" aria-multiselectable="true" className="opciones" ref={lista} onKeyDown={(e) => navegarConFlechas(e, ".opcion")}>
-          {opciones.length > 1 && (
+          {opciones.length > 1 && !(algunaSiempre && todas) && (
             <button type="button" role="option" className="opcion" aria-selected={todas} onClick={() => onCambio(todas ? [] : opciones.map((o) => o.valor))}>
               <span className="op-txt">{todas ? "Quitar todas" : "Elegir todas"}</span>
               <span className="op-check">{todas && <Icono nombre="check" />}</span>
