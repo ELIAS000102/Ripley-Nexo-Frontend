@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { abrirFlujo } from "@/lib/api/cliente";
 import type { EstadoG12 } from "@/lib/api/rutas";
+import { recibirApariencia, releerApariencia } from "@/lib/apariencia";
 
 /**
  * Nexo en vivo: el backend empuja lo que cambia (GET /en-vivo, un flujo
@@ -62,6 +63,8 @@ function aplicar(cliente: QueryClient, evento: string, datos: unknown) {
     else if (reporte === "g12-monitoreo") cliente.setQueryData(["g12-monitoreo", pais], d);
   } else if (evento === "mio") {
     void cliente.invalidateQueries({ queryKey: ["g12-estado"] });
+  } else if (evento === "apariencia") {
+    recibirApariencia(datos as { apariencia?: unknown });
   }
 }
 
@@ -91,6 +94,8 @@ function iniciar(alEvento: (evento: string, datos: unknown) => void, alCambiar: 
   const delFlujo = (evento: string, datos: unknown) => {
     if (evento === "hola") {
       cambiar({ conectado: true, avisos: !!(datos as { avisos?: boolean })?.avisos });
+      // Mientras no hubo conexión pudo cambiar; a las demás pestañas les llega por localStorage
+      void releerApariencia();
       return;
     }
     if (evento === "estado") {

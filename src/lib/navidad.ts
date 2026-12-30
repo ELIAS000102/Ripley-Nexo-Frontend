@@ -1,22 +1,18 @@
 import { useSyncExternalStore } from "react";
+import { aparienciaActual, suscribirApariencia } from "@/lib/apariencia";
 
 /*
  * Los detalles navideños: el gorro en la N (logo, Nora y favicon), la nieve
  * del fondo, las cargas y las barras de avance de bastón de caramelo, la
  * guirnalda de la barra de arriba y el acebo junto al título de cada apartado.
  *
- * Solo en temporada, del 1 de diciembre al 6 de enero, y se pueden apagar en
- * Ajustes → Apariencia (se recuerda en este navegador). Todo cuelga de
- * `html[data-navidad="si"]`: fuera de temporada no queda nada.
+ * Salen cuando la apariencia de Nexo es la navideña (lib/apariencia.ts), y cada
+ * persona los puede apagar en Ajustes → Apariencia (se recuerda en este
+ * navegador). Todo cuelga de `html[data-navidad="si"]`: sin ella no queda nada.
  */
 
 const CLAVE = "ripley-track:navidad";
 const oyentes = new Set<() => void>();
-
-/** Del 1 de diciembre al 6 de enero (Reyes) */
-export function enTemporada(d = new Date()): boolean {
-  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
-}
 
 function apagadaAMano(): boolean {
   try {
@@ -28,7 +24,7 @@ function apagadaAMano(): boolean {
 
 /** ¿Se ven los detalles navideños ahora? */
 export function navidadActiva(): boolean {
-  return typeof window !== "undefined" && enTemporada() && !apagadaAMano();
+  return typeof window !== "undefined" && aparienciaActual() === "navidad" && !apagadaAMano();
 }
 
 /** Encender o apagar los detalles en este navegador */
@@ -60,8 +56,10 @@ export function useNavidad(): boolean {
         }
       };
       addEventListener("storage", alGuardar);
+      const soltarApariencia = suscribirApariencia(o);
       return () => {
         oyentes.delete(o);
+        soltarApariencia();
         removeEventListener("storage", alGuardar);
       };
     },

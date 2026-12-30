@@ -12,8 +12,9 @@ import { usePreguntar } from "@/componentes/preguntar";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
 import { usePreferencias, type PreferenciaTema, type Tamano } from "@/hooks/use-tema";
 import type { PreferenciaEfectos } from "@/lib/efectos";
-import { elegirNavidad, enTemporada, useNavidad } from "@/lib/navidad";
-import { auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
+import { APARIENCIAS, esDesarrollador, NOMBRE_APARIENCIA, recibirApariencia, useAparienciaActual, useEleccionApariencia, type EleccionApariencia } from "@/lib/apariencia";
+import { elegirNavidad, useNavidad } from "@/lib/navidad";
+import { apariencia as apiApariencia, auth, perfil as apiPerfil, tokenRipley, type EstadoTokenRipley, type Perfil } from "@/lib/api/rutas";
 import { guardarSesion, leerSesion, olvidarSesion, type Pais } from "@/lib/api/sesion";
 import { escala } from "@/lib/escala";
 import { fechaHora } from "@/lib/formato";
@@ -28,6 +29,8 @@ import type { NivelMonitorG12 } from "@/lib/api/rutas";
  * a la izquierda; el control, a la derecha). No depende del país.
  * - Perfil: nombre, apellido y tienda se editan; el correo y el rol, no.
  * - Apariencia: tema y tamaño del panel, en este navegador.
+ * - Apariencia para todos: la normal o una de temporada, para todo el equipo.
+ *   Solo la ve un desarrollador, y el backend lo comprueba al guardar.
  * - Avisos del monitoreo: cómo avisa Nexo de una alerta de capacidad del G12
  *   cuando no estás en el G12 (avisos de Windows, sonido, recordatorio).
  * - Credenciales: el token de Ripley por país. Se guarda cifrado y nunca vuelve.
@@ -38,9 +41,10 @@ import type { NivelMonitorG12 } from "@/lib/api/rutas";
 
 const PAISES: Pais[] = ["PE", "CL"];
 const HORA = 3_600_000;
-const SECCIONES: { id: string; titulo: string; icono: NombreIcono }[] = [
+const SECCIONES: { id: string; titulo: string; icono: NombreIcono; soloDesarrollador?: boolean }[] = [
   { id: "perfil", titulo: "Perfil", icono: "grupo" },
   { id: "apariencia", titulo: "Apariencia", icono: "sol" },
+  { id: "apariencia-nexo", titulo: "Apariencia para todos", icono: "ojo", soloDesarrollador: true },
   { id: "avisos", titulo: "Avisos del monitoreo", icono: "campana" },
   { id: "credenciales", titulo: "Credenciales de Ripley", icono: "candado" },
   { id: "sesion", titulo: "Sesión", icono: "salir" },
@@ -53,6 +57,7 @@ const iniciales = (p: Pick<Perfil, "nombre" | "apellido" | "email">) =>
 
 export function PaginaAjustes() {
   const perfil = useQuery({ queryKey: ["perfil"], queryFn: apiPerfil.leer });
+  const desarrollador = esDesarrollador(perfil.data?.rol);
   return (
     <>
       <div className="cabecera">
@@ -62,10 +67,11 @@ export function PaginaAjustes() {
         </div>
       </div>
       <div className="aj">
-        <Indice />
+        <Indice desarrollador={desarrollador} />
         <div className="aj-secciones">
           <SeccionPerfil consulta={perfil} />
           <SeccionApariencia />
+          {desarrollador && <SeccionAparienciaNexo />}
           <SeccionAvisos />
           <SeccionCredenciales />
           <SeccionSesion perfil={perfil.data} />
@@ -77,7 +83,7 @@ export function PaginaAjustes() {
 }
 
 /** El índice: lleva a cada sección y marca la que se está viendo */
-function Indice() {
+function Indice({ desarrollador }: { desarrollador: boolean }) {
   const [actual, setActual] = useState("perfil");
   useEffect(() => {
     const obs = new IntersectionObserver(
@@ -92,10 +98,10 @@ function Indice() {
       if (el) obs.observe(el);
     });
     return () => obs.disconnect();
-  }, []);
+  }, [desarrollador]);
   return (
     <nav className="aj-indice" aria-label="Secciones de ajustes">
-      {SECCIONES.map((s) => (
+      {SECCIONES.filter((s) => desarrollador || !s.soloDesarrollador).map((s) => (
         <a
           key={s.id}
           href={`#${s.id}`}
@@ -279,6 +285,7 @@ const EFECTOS: { valor: PreferenciaEfectos; texto: string }[] = [
 function SeccionApariencia() {
   const { tema, tamano, efectos, efectosActivos, elegirTema, elegirTamano, elegirEfectos } = usePreferencias();
   const navidad = useNavidad();
+  const hayNavidad = useAparienciaActual() === "navidad";
   // El porcentaje real tras el cambio (el automático depende del ancho de la pantalla)
   const [porcentaje, setPorcentaje] = useState(100);
   useEffect(() => {
@@ -316,11 +323,57 @@ function SeccionApariencia() {
       >
         <Segmento opciones={EFECTOS} valor={efectos} onCambio={elegirEfectos} ancho etiqueta="Efectos visuales" />
       </Fila>
-      {enTemporada() && (
-        <Fila titulo="Navidad" texto="El gorro en el logo, la nieve de fondo, la guirnalda y las cargas navideñas. Hasta el 6 de enero.">
+      {hayNavidad && (
+        <Fila titulo="Navidad" texto="El gorro en el logo, la nieve de fondo, la guirnalda y las cargas navideñas. Apágala si prefieres trabajar sin ella; solo cambia en este navegador.">
           <Interruptor etiqueta="Detalles navideños" activo={navidad} onCambio={elegirNavidad} />
         </Fila>
       )}
+    </Seccion>
+  );
+}
+
+/* ───────── Apariencia para todos (solo un desarrollador) ───────── */
+
+function SeccionAparienciaNexo() {
+  const notificar = useNotificar();
+  const elegida = useEleccionApariencia();
+  const actual = useAparienciaActual();
+  const [guardando, setGuardando] = useState<EleccionApariencia | null>(null);
+
+  async function elegir(nueva: EleccionApariencia) {
+    if (nueva === elegida || guardando) return;
+    setGuardando(nueva);
+    try {
+      recibirApariencia(await apiApariencia.cambiar(nueva));
+      // Si la tenía apagada solo para sí, quien la activa tiene que verla
+      if (nueva === "navidad") elegirNavidad(true);
+      notificar("Apariencia cambiada para todos", "Los paneles abiertos cambian solos; no hace falta recargar.", "bien");
+    } catch (err) {
+      notificar("No se pudo cambiar la apariencia", (err as Error).message, "mal");
+    } finally {
+      setGuardando(null);
+    }
+  }
+
+  return (
+    <Seccion id="apariencia-nexo" titulo="Apariencia para todos" texto="Cómo se ve Nexo para todo el equipo. Solo la cambia un desarrollador.">
+      <Fila titulo="Apariencia de Nexo" texto={`«Por fecha» pone la navideña del 1 de diciembre al 6 de enero y la normal el resto del año. Ahora se ve la ${NOMBRE_APARIENCIA[actual]}.`}>
+        <div className="aj-temas" role="radiogroup" aria-label="Apariencia de Nexo para todos" aria-busy={!!guardando}>
+          {APARIENCIAS.map((a) => (
+            <button key={a.valor} type="button" role="radio" aria-checked={(guardando ?? elegida) === a.valor} className="aj-tema" disabled={!!guardando} onClick={() => elegir(a.valor)}>
+              <span className={`aj-muestra nexo-${a.valor}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="aj-tema-texto">
+                <span className="aj-radio" aria-hidden="true" />
+                {a.texto}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Fila>
     </Seccion>
   );
 }

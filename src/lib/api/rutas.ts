@@ -1570,6 +1570,13 @@ export const perfil = {
   guardar: (datos: { nombre?: string; apellido?: string; tienda?: string }) => api.put<Perfil>("/auth/me", datos),
 };
 
+/** La apariencia de Nexo para todos (lib/apariencia.ts). Leerla no pide sesión: la lleva también la entrada */
+export const apariencia = {
+  leer: () => api.get<{ apariencia: string }>("/apariencia", undefined, { publica: true }),
+  /** Solo un desarrollador: a los demás el backend les responde 403 */
+  cambiar: (nueva: string) => api.put<{ apariencia: string }>("/apariencia", { apariencia: nueva }),
+};
+
 /** Lo único que se sabe de un token: si está y desde cuándo. Su valor nunca vuelve del backend */
 export interface EstadoTokenRipley {
   pais: Pais;

@@ -1,7 +1,7 @@
 /*
- * Navidad (del 1 de diciembre al 6 de enero; se apaga en Ajustes → Apariencia).
+ * Navidad (cuándo sale lo dice lib/apariencia.ts; cada uno la apaga en Ajustes → Apariencia).
  * Todo cuelga de html[data-navidad="si"], que pone componentes/navidad.tsx:
- * fuera de temporada no se ve nada de esto.
+ * sin esa apariencia no se ve nada de esto.
  */
 
 :root { --nv-rojo: #e41728; --nv-verde: #1f9d55; --nv-oro: #ffc807; --nieve: 84, 108, 158; }

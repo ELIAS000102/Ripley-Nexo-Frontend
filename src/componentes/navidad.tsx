@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { fijarFaviconBase, vigilarFavicon } from "@/lib/avisos-monitoreo";
+import { releerApariencia } from "@/lib/apariencia";
 import { aplicarNavidad, useNavidad } from "@/lib/navidad";
 import "@/estilos/navidad.css";
 
@@ -13,6 +14,9 @@ import "@/estilos/navidad.css";
  */
 export function Navidad() {
   const activa = useNavidad();
+
+  // La apariencia elegida para todos: se pregunta al abrir; los cambios llegan en vivo
+  useEffect(() => void releerApariencia(), []);
 
   // Que el favicon puesto (con gorro o con alerta) no lo pise Next al cambiar de apartado
   useEffect(() => vigilarFavicon(), []);
