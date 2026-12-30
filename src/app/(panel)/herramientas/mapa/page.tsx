@@ -2,12 +2,12 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Buscador, DesplegableVarios, type Sugerencia } from "@/componentes/controles";
+import { Buscador, DesplegableVarios, Segmento, type Sugerencia } from "@/componentes/controles";
 import { useEnVivo } from "@/componentes/en-vivo";
 import { Icono } from "@/componentes/icono";
 import { ConfiguracionMapaRutasVista } from "@/componentes/mapa-rutas/configuracion";
 import { ESTADO_ACT, EstadoRutasLinea, ProgresoRutas } from "@/componentes/mapa-rutas/estado";
-import { PanelRutas, type Ambito, type ContenidoPanel, type Miga, type Navegar } from "@/componentes/mapa-rutas/panel";
+import { PanelRutas, type Ambito, type ContenidoPanel, type Destino, type Miga, type Navegar } from "@/componentes/mapa-rutas/panel";
 import { useNotificar } from "@/componentes/notas";
 import { Pestanas } from "@/componentes/pestanas";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
@@ -15,7 +15,7 @@ import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
 import { mapaRutas, rutasDespacho, type ConsultaOplMapa, type EstadoMapaRutas, type FotoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
-import { claveDep, claveProv, claveSub, colorOpl, colorZona, contar, ubicar, type Conteo } from "@/lib/mapa-rutas";
+import { bonito, claveDep, claveProv, claveSub, colorOpl, colorZona, contar, nActivos, nDistritos, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
 import type { Comuna } from "@/lib/mapa-chile-comunas";
 import { numeroRegion, regionCompleta, regionEnFrase, rotuloRegion } from "@/lib/regiones-chile";
@@ -54,14 +54,15 @@ import { PROVINCIAS_PE, type Provincia } from "@/lib/mapa-peru-provincias";
  * por fotograma; al soltar, se vuelve a pintar nítido. Las capas pesadas son
  * componentes memorizados: lo que no cambia no se vuelve a calcular.
  *
- * Rutas (pestañas «Rutas por OPL» y «OPL por rutas»): el mismo mapa, con
+ * Rutas (una pestaña con dos modos de búsqueda, «Por OPL» y «Por ruta»): el mismo mapa, con
  * cada zona pintada según la foto de las rutas de los OPL configurados (ver
  * lib/mapa-rutas.ts), y junto a él, en vez de la lista de departamentos (que
- * queda plegada), lo que hay de rutas en lo que se mira. En «Rutas por OPL» se
+ * queda plegada), lo que hay de rutas en lo que se mira. En «Por OPL» se
  * busca cualquier OPL de Ripley y sus zonas, como en «Rutas de despacho»: si ya
  * está en la foto se ve al momento; si no, «Buscar» lo lee (en segundo plano) y
- * el mapa se acerca a sus distritos. «Actualizar rutas» (todos los OPL
- * configurados) está en «OPL por rutas».
+ * el mapa se acerca a sus distritos. En «Por ruta» se busca un distrito (o se
+ * elige en el mapa) y salen los OPL de los grupos elegidos que llegan a él; ahí
+ * está también «Actualizar rutas» (todos los OPL configurados).
  */
 
 /** Un distrito o una comuna: lo que se dibuja con sus límites dentro del detalle */
@@ -411,15 +412,22 @@ export default function PaginaMapa() {
   return <Herramienta key={pais} pais={pais} />;
 }
 
+/** «opl» y «distrito» son los dos modos de la pestaña «Rutas»: por OPL y por ruta */
 type Vista = "mapa" | "opl" | "distrito" | "config";
+type Modo = "opl" | "distrito";
 const DESCRIPCION: Record<Exclude<Vista, "mapa">, string> = {
   opl: "Dónde llegan las rutas de un OPL: búscalo con sus zonas y el mapa se acerca a sus distritos. Lo que buscas lo ves solo tú.",
-  distrito: "Qué grupos de OPL llegan a cada zona: abre un grupo para ver solo sus OPL, y elige un distrito para ver sus rutas. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
+  distrito: "Qué OPL llegan a un distrito: búscalo, o elígelo en el mapa, y verás la ruta de cada uno. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
   config: "Los grupos de OPL cuyas rutas se guardan para el mapa: se agregan poco a poco y cada OPL lleva sus zonas y su color.",
+};
+/** Los mismos textos donde el país no tiene distritos, sino comunas */
+const DESCRIPCION_CL: Partial<typeof DESCRIPCION> = {
+  opl: DESCRIPCION.opl.replace("distritos", "comunas"),
+  distrito: DESCRIPCION.distrito.replace("un distrito: búscalo, o elígelo", "una comuna: búscala, o elígela"),
 };
 const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
 
-/** Lo que una persona lee de un OPL en «Rutas por OPL»: el avance y, al final, sus rutas */
+/** Lo que una persona lee de un OPL en «Por OPL»: el avance y, al final, sus rutas */
 interface LecturaOpl {
   estado: "leyendo" | "lista" | "error";
   hechas: number;
@@ -429,7 +437,7 @@ interface LecturaOpl {
   error?: string;
 }
 
-/** Los grupos que cada persona ve en «OPL por rutas», recordados en su navegador (por país) */
+/** Los grupos que cada persona ve en «Por ruta», recordados en su navegador (por país) */
 const claveGrupos = (pais: Pais) => `ripley-track:mapa-rutas-grupos:${pais}`;
 function leerGrupos(pais: Pais): string[] | null {
   if (typeof window === "undefined") return null;
@@ -459,11 +467,14 @@ function Herramienta({ pais }: { pais: Pais }) {
   const [vista, setVistaSola] = useState<Vista>("mapa");
   /** Las pestañas con mapa ya abiertas: cada una tiene el suyo y lo conserva al volver */
   const [abiertas, setAbiertas] = useState<ReadonlySet<Vista>>(() => new Set<Vista>(["mapa"]));
+  /** El modo de «Rutas» en el que se estaba, para volver a él desde otra pestaña */
+  const [modo, setModo] = useState<Modo>("opl");
   const setVista = useCallback((v: Vista) => {
     setVistaSola(v);
+    if (v === "opl" || v === "distrito") setModo(v);
     setAbiertas((s) => (s.has(v) ? s : new Set([...s, v])));
   }, []);
-  /** «Rutas por OPL»: el OPL y las zonas de la barra (null = todas), y lo que se buscó con «Buscar» */
+  /** «Por OPL»: el OPL y las zonas de la barra (null = todas), y lo que se buscó con «Buscar» */
   const [elegido, setElegido] = useState<Sugerencia | null>(null);
   const [zonasSel, setZonasSel] = useState<string[] | null>(null);
   const [consulta, setConsulta] = useState<{ code: string; nombre: string; zonas: string[] | null } | null>(null);
@@ -471,12 +482,12 @@ function Herramienta({ pais }: { pais: Pais }) {
   const [ids, setIds] = useState<Record<string, string>>({});
   const [lanzando, setLanzando] = useState(false);
   const [ahora, setAhora] = useState(0);
-  /** «Rutas por OPL»: lo que lee esta persona, por código de OPL (solo suyo: no toca la foto de todos) */
+  /** «Por OPL»: lo que lee esta persona, por código de OPL (solo suyo: no toca la foto de todos) */
   const [lecturas, setLecturas] = useState<Record<string, LecturaOpl>>({});
   const cortes = useRef(new Map<string, AbortController>());
-  /** «OPL por rutas»: los grupos que ve esta persona (null = todos), recordados en este navegador */
+  /** «Por ruta»: los grupos que ve esta persona (null = todos), recordados en este navegador */
   const [gruposSel, setGruposSelSolo] = useState<string[] | null>(() => leerGrupos(pais));
-  /** «OPL por rutas»: el grupo abierto en el panel (null = la lista de grupos) */
+  /** «Por ruta»: el grupo abierto en el panel (null = la lista de grupos) */
   const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null);
   const setGruposSel = useCallback(
     (v: string[] | null) => {
@@ -487,6 +498,9 @@ function Herramienta({ pais }: { pais: Pais }) {
     },
     [pais],
   );
+  /** «Por ruta»: el distrito elegido (en el buscador o en el mapa) y a dónde se pidió ir desde el buscador */
+  const [distrito, setDistrito] = useState<Sugerencia | null>(null);
+  const [destino, setDestino] = useState<Destino | null>(null);
   /** La última búsqueda a la que el mapa fue solo: al volver a la pestaña no se vuelve a mover */
   const [encuadrado, setEncuadrado] = useState<string | null>(null);
 
@@ -518,6 +532,41 @@ function Herramienta({ pais }: { pais: Pais }) {
   const todosLosGrupos = gruposElegidos.length === grupos.length;
   /** Los OPL de los grupos elegidos; null mientras no se sabe (se ven todos los de la foto) */
   const visibles = useMemo(() => (config.data ? new Set(grupos.filter((g) => gruposElegidos.includes(g.id)).flatMap((g) => g.opls.map((o) => o.code))) : null), [config.data, grupos, gruposElegidos]);
+
+  /** «Miraflores · Lima», «Huaral · Huaral, Lima», «Viña del Mar · Valparaíso (V)» */
+  const rotuloDistrito = useCallback(
+    (clave: string, nombre: string) => {
+      const [dep, prov] = clave.split("/");
+      const zona = mapa.zonas.find((z) => z.nombre === dep || (mapa.provincias && claveDep(z.nombre) === dep))?.nombre ?? dep;
+      return `${nombre} · ${prov && claveDep(prov) !== dep ? `${prov}, ` : ""}${regionEnFrase(zona)}`;
+    },
+    [mapa],
+  );
+  /** Los distritos a los que llegan los OPL de los grupos elegidos, para buscarlos */
+  const distritos = useMemo(() => {
+    const m = new Map<string, Sugerencia>();
+    if (!foto || !u) return [];
+    const guardados = new Set(foto.opls.filter((o) => !o.buscado && (!visibles || visibles.has(o.code))).map((o) => o.code));
+    for (const r of foto.rutas) {
+      const clave = guardados.has(r.opl) ? u.donde.get(r.distrito)?.sub : null;
+      if (clave && !m.has(clave)) m.set(clave, { valor: clave, texto: rotuloDistrito(clave, bonito(foto.lugares[r.distrito]?.distrito ?? r.nombre)) });
+    }
+    return [...m.values()].sort((x, y) => x.texto.localeCompare(y.texto, "es"));
+  }, [foto, u, visibles, rotuloDistrito]);
+  const buscarDistrito = (s: Sugerencia) => {
+    const [dep, prov] = s.valor.split("/");
+    setDistrito(s);
+    setGrupoAbierto(null);
+    setDestino({ dep, prov: prov || null, sub: s.valor });
+  };
+  /** El mapa avisa del distrito que queda elegido, para escribirlo en el buscador; `falta`: se buscó uno que el mapa no tiene */
+  const alElegirDistrito = useCallback(
+    (sub: string | null, nombre: string | null, falta: boolean) => {
+      setDistrito((d) => (!sub ? null : d?.valor === sub ? d : { valor: sub, texto: rotuloDistrito(sub, nombre ?? "") }));
+      if (falta) notificar(pais === "CL" ? "Esa comuna no está en el mapa" : "Ese distrito no está en el mapa", "Ripley usa otro nombre que el mapa. Sus rutas se ven buscando el OPL en «Por OPL».", "alerta");
+    },
+    [rotuloDistrito, notificar, pais],
+  );
 
   // Al irse, deja de leer lo que estaba leyendo
   useEffect(() => {
@@ -594,7 +643,7 @@ function Herramienta({ pais }: { pais: Pais }) {
   const lecturaBarra = oplBarra ? lecturas[oplBarra] : undefined;
   const lecturaVista = consulta ? lecturas[consulta.code] : undefined;
 
-  /** Lo que «Rutas por OPL» enseña del OPL buscado: lo que leyó esta persona o, si no, lo guardado en la foto */
+  /** Lo que «Por OPL» enseña del OPL buscado: lo que leyó esta persona o, si no, lo guardado en la foto */
   const fuenteOpl = useMemo(() => {
     if (!consulta) return null;
     const enLaFoto = foto?.opls.findIndex((o) => o.code === consulta.code && !o.buscado) ?? -1;
@@ -706,7 +755,7 @@ function Herramienta({ pais }: { pais: Pais }) {
             const zs = orden.filter((z) => x.zonas.has(z));
             const fuerza = x.activos.size ? 58 : 20;
             const de = zs.map(nombreZona).join(" y ");
-            const texto = sub ? `${de}: ${x.activos.size ? "ruta activa" : "ruta inactiva"}` : `${de}: ${nDe(x.distritos.size, "distrito", "distritos")}, ${x.activos.size} ${x.activos.size === 1 ? "activo" : "activos"}`;
+            const texto = sub ? `${de}: ${x.activos.size ? "ruta activa" : "ruta inactiva"}` : `${de}: ${nDistritos(x.distritos.size, pais)}, ${nActivos(x.activos.size, pais)}`;
             if (zs.length < 2) return [k, { color: colorDe(zs[0] ?? ""), fuerza, texto }];
             const id = `mr-rayas-${zs.map((z) => orden.indexOf(z)).join("-")}-${fuerza}`;
             rayas.set(id, { id, colores: zs.map(colorDe), fuerza });
@@ -810,31 +859,47 @@ function Herramienta({ pais }: { pais: Pais }) {
   const leyendoBarra = lecturaBarra?.estado === "leyendo";
   const avisosVista = vista === "opl" ? (fuenteOpl?.propia ? fuenteOpl.foto.avisos : (foto?.avisos ?? []).filter((x) => !!consulta && x.startsWith(`${consulta.code} `))) : (foto?.avisos ?? []);
 
+  const selectorModo = (
+    <div className="campo">
+      <label>Buscar</label>
+      <Segmento<Modo>
+        etiqueta="Buscar por OPL o por ruta"
+        opciones={[
+          { valor: "opl", texto: "Por OPL" },
+          { valor: "distrito", texto: "Por ruta" },
+        ]}
+        valor={modo}
+        onCambio={setVista}
+      />
+    </div>
+  );
+
   return (
     <>
       <div className="cabecera">
         <div>
           <h1>{mapa.titulo}</h1>
-          <p>{vista === "mapa" ? mapa.descripcion : DESCRIPCION[vista]}</p>
+          <p>{vista === "mapa" ? mapa.descripcion : pais === "CL" ? (DESCRIPCION_CL[vista] ?? DESCRIPCION[vista]) : DESCRIPCION[vista]}</p>
         </div>
       </div>
       <Pestanas
         pestanas={[
           ["mapa", "Mapa"],
-          ["opl", "Rutas por OPL"],
-          ["distrito", "OPL por rutas"],
+          ["rutas", "Rutas"],
           ["config", "Configuración"],
         ]}
-        valor={vista}
-        onCambio={setVista}
+        valor={vista === "opl" || vista === "distrito" ? "rutas" : vista}
+        onCambio={(p) => setVista(p === "rutas" ? modo : p)}
       />
       {(vista === "opl" || vista === "distrito") && (
         <>
           {vista === "opl" ? (
-            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1.2fr) auto" }} onSubmit={buscar}>
+            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "auto minmax(0, 1.4fr) minmax(0, 1.2fr) auto" }} onSubmit={buscar}>
+              {selectorModo}
               <div className="campo">
                 <label htmlFor="mr-opl">OPL</label>
                 <Buscador
+                  key="mr-opl"
                   id="mr-opl"
                   elegido={elegido}
                   buscar={buscarOpl}
@@ -868,7 +933,12 @@ function Herramienta({ pais }: { pais: Pais }) {
               </button>
             </form>
           ) : (
-            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "minmax(0, 340px) auto minmax(0, 1fr)" }} onSubmit={actualizar}>
+            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "auto minmax(0, 1.4fr) minmax(0, 1.2fr) auto" }} onSubmit={actualizar}>
+              {selectorModo}
+              <div className="campo">
+                <label htmlFor="mr-distrito">{pais === "CL" ? "Comuna" : "Distrito"}</label>
+                <Buscador key="mr-distrito" id="mr-distrito" elegido={distrito} opciones={distritos} placeholder={pais === "CL" ? "Providencia" : "Miraflores"} onElegir={buscarDistrito} />
+              </div>
               <div className="campo">
                 <label htmlFor="mr-grupos">Grupo(s)</label>
                 <DesplegableVarios
@@ -890,7 +960,9 @@ function Herramienta({ pais }: { pais: Pais }) {
                 {lanzando || a ? <span className="giro-chico" /> : <Icono nombre="recargar" />}
                 {a ? "Actualizando…" : "Actualizar rutas"}
               </button>
-              <EstadoRutasLinea e={e} foto={foto} yo={yo} pais={pais} />
+              <div className="mr-estado">
+                <EstadoRutasLinea e={e} foto={foto} yo={yo} pais={pais} />
+              </div>
             </form>
           )}
           {vista === "distrito" && <ProgresoRutas e={e} yo={yo} ahora={ahora} onCancelar={cancelar} />}
@@ -924,13 +996,35 @@ function Herramienta({ pais }: { pais: Pais }) {
       {vista === "config" && <ConfiguracionMapaRutasVista pais={pais} yo={yo} ocupado={!!a} />}
       {/* Un mapa por pestaña, independientes: lo que se abre o se acerca en uno no mueve los otros. Los ya abiertos quedan montados (ocultos) para volver como estaban */}
       {(["mapa", "opl", "distrito"] as const).map(
-        (v) => abiertas.has(v) && <VistaMapa key={v} mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={v === "mapa" ? undefined : capas[v]} activa={vista === v} />,
+        (v) => abiertas.has(v) && <VistaMapa key={v} mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={v === "mapa" ? undefined : capas[v]} activa={vista === v} enlace={v === "distrito" ? { destino, onElegido: alElegirDistrito } : undefined} />,
       )}
     </>
   );
 }
 
-function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; ordenAlfabetico: boolean; rutas?: CapaRutas; activa: boolean }) {
+/** Une el buscador de distritos de la página con su mapa: a dónde ir, y qué distrito quedó elegido */
+interface Enlace {
+  destino: Destino | null;
+  onElegido: (sub: string | null, nombre: string | null, falta: boolean) => void;
+}
+function EnlaceDistrito({ destino, onElegido, onIr, atendido, sub, nombre, yendo, cargado }: Enlace & { onIr: (d: Destino) => void; atendido: Destino | null; sub: string | null; nombre: string | null; yendo: boolean; cargado: boolean }) {
+  const hecho = useRef<Destino | null>(null);
+  /** Lo último pedido desde el buscador de lo que ya se sabe si está en el mapa */
+  const resuelto = useRef<Destino | null>(null);
+  useEffect(() => {
+    if (!destino || hecho.current === destino) return;
+    hecho.current = destino;
+    onIr(destino);
+  }, [destino, onIr]);
+  useEffect(() => {
+    if (yendo) return;
+    onElegido(sub, sub ? nombre : null, cargado && !!atendido && resuelto.current !== atendido && atendido.sub !== sub);
+    resuelto.current = atendido;
+  }, [sub, yendo, atendido]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+function VistaMapa({ mapa, ordenAlfabetico, rutas, activa, enlace }: { mapa: Mapa; ordenAlfabetico: boolean; rutas?: CapaRutas; activa: boolean; enlace?: Enlace }) {
   const [encima, setEncima] = useState<string | null>(null);
   const [fija, setFija] = useState<string | null>(null);
   const [provEncima, setProvEncima] = useState<string | null>(null);
@@ -940,6 +1034,8 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
   /** En las vistas de rutas: el distrito elegido con un clic, el que se busca al abrir sus distritos y si la lista de departamentos está desplegada */
   const [subElegida, setSubElegida] = useState<string | null>(null);
   const [pendienteSub, setPendienteSub] = useState<{ claves: string[]; elegir: boolean } | null>(null);
+  /** Lo último pedido desde el buscador de distritos a donde el mapa ya fue (aunque ya estuviera ahí) */
+  const [atendido, setAtendido] = useState<Destino | null>(null);
   const [listaAbierta, setListaAbierta] = useState(false);
   const [comunas, setComunas] = useState<Comuna[] | null>(null);
   /** Perú: el trazo de todas las provincias (se carga al abrir el primer departamento) y los distritos de cada departamento */
@@ -1278,6 +1374,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
       setProvAbierta(null);
       setSubEncima(null);
       setSubElegida(null);
+      setPendienteSub(null);
       setFallo(false);
       reencuadrar();
     },
@@ -1290,6 +1387,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
     setProvAbierta(null);
     setSubEncima(null);
     setSubElegida(null);
+    setPendienteSub(null);
     reencuadrar();
   };
   const abrirProvincia = useCallback(
@@ -1298,6 +1396,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
       setProvEncima(null);
       setSubEncima(null);
       setSubElegida(null);
+      setPendienteSub(null);
       reencuadrar();
     },
     [reencuadrar],
@@ -1307,6 +1406,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
     setProvAbierta(null);
     setSubEncima(null);
     setSubElegida(null);
+    setPendienteSub(null);
     reencuadrar();
   };
   const zoomBoton = (f: number) => {
@@ -1378,15 +1478,17 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
     }
   }
   const zElegida = detalle?.zonas.find((z) => z.nombre === subElegida);
-  const ambito = useMemo<Ambito>(() => {
+  /** El lugar abierto en el mapa, sin contar el distrito elegido */
+  const lugar = useMemo<Ambito>(() => {
     if (!zonaFija) return { dep: null, prov: null, sub: null, nombre: null };
-    if (zElegida) {
-      const [dep, prov] = zElegida.clave.split("/");
-      return { dep, prov: prov || null, sub: zElegida.clave, nombre: zElegida.nombre };
-    }
     if (esLimaCallao) return zonaFija.nombre === LIMA.directo ? { dep: "CALLAO", prov: null, sub: null, nombre: "Callao" } : { dep: "LIMA", prov: "Lima", sub: null, nombre: "Lima y Callao", conCallao: true };
     return { dep: claveZona(zonaFija.nombre), prov: mapa.provincias ? provAbierta : null, sub: null, nombre: (mapa.provincias && provAbierta) || regionEnFrase(zonaFija.nombre) };
-  }, [zonaFija, zElegida, esLimaCallao, claveZona, mapa.provincias, provAbierta]);
+  }, [zonaFija, esLimaCallao, claveZona, mapa.provincias, provAbierta]);
+  const ambito = useMemo<Ambito>(() => {
+    if (!zElegida) return lugar;
+    const [dep, prov] = zElegida.clave.split("/");
+    return { dep, prov: prov || null, sub: zElegida.clave, nombre: zElegida.nombre };
+  }, [lugar, zElegida]);
   /** El camino hasta lo que se mira, para volver desde el panel: país › departamento › provincia › distrito */
   const soltarSub = () => {
     setSubElegida(null);
@@ -1600,6 +1702,21 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
           </div>
         </section>
 
+        {enlace && (
+          <EnlaceDistrito
+            {...enlace}
+            onIr={(d) => {
+              setListaAbierta(false);
+              nav.ir(d);
+              setAtendido(d);
+            }}
+            atendido={atendido}
+            sub={ambito.sub}
+            nombre={ambito.nombre}
+            yendo={!!pendienteSub?.elegir}
+            cargado={!!detalle}
+          />
+        )}
         <aside className="bloque mapa-lista" aria-label={rutas && !listaAbierta ? "Rutas" : nombreLista}>
           {/* En las vistas de rutas la lista queda plegada: el espacio es para las rutas */}
           {rutas && (
@@ -1611,7 +1728,7 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa }: { mapa: Mapa; orden
             </div>
           )}
           {rutas && !listaAbierta ? (
-            <PanelRutas c={rutas.panel} ambito={ambito} nav={nav} migas={migas} />
+            <PanelRutas c={rutas.panel} ambito={ambito} lugar={lugar} yendo={!!pendienteSub?.elegir} nav={nav} migas={migas} />
           ) : detalle ? (
             <>
               <div className="md-lista-cab">

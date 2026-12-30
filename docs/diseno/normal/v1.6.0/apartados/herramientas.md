@@ -29,10 +29,14 @@ moverla; también se arrastra. La vencida tiene una franja roja. Arriba, contado
 
 ![Mapa](../../v1.5.2/capturas/mapa-claro.jpg)
 
-Pestañas Mapa, Rutas por OPL, OPL por rutas y Configuración. El país en gris claro y la lista de
+Pestañas Mapa, Rutas y Configuración. Desde la 1.7.0, «Rutas» reúne las antiguas «Rutas por OPL» y «OPL por
+rutas»: un segmentado al inicio de la barra de campos cambia entre «Por OPL» y «Por ruta». El país en gris claro y la lista de
 departamentos al lado. Al pasar se marca la zona; al pulsar se acerca con una animación y muestra sus
-provincias, y después sus distritos. En «Rutas por OPL» cada OPL tiene su color y cada zona un tono de
-él; en «OPL por rutas» la intensidad del primario dice cuántos OPL llegan.
+provincias, y después sus distritos. En «Por OPL» cada OPL tiene su color y cada zona un tono de él, y la
+ruta del distrito elegido se sombrea en la lista (fondo primario suave y raya primaria a la izquierda) sin
+ocultar las demás; en «Por ruta» la intensidad del primario dice cuántos OPL llegan. La barra de «Por ruta»
+lleva Distrito (Comuna en Chile), Grupo(s) y «Actualizar rutas», con la última actualización en una línea
+propia debajo; al elegir un distrito, el panel lista sus OPL en una sección plegable por grupo.
 
 ## Simulación (`/herramientas/simulacion`)
 

@@ -90,7 +90,7 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
     const sinNombre = b.findIndex((g) => !g.nombre.trim());
     if (sinNombre >= 0) {
       setSeccion(`grupo:${b[sinNombre].id}`);
-      return notificar("Ponle nombre al grupo", "Cada grupo necesita un nombre para elegirlo en «OPL por rutas».", "alerta");
+      return notificar("Ponle nombre al grupo", "Cada grupo necesita un nombre para elegirlo en «Rutas › Por ruta».", "alerta");
     }
     setGuardando(true);
     try {
@@ -101,7 +101,7 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
       setB((x) => (x === b ? structuredClone(r.grupos) : x.map((g) => (g.id.startsWith(NUEVO) ? { ...g, id: r.grupos.find((y) => y.nombre === g.nombre.trim())?.id ?? g.id } : g))));
       await trasGuardar(cliente, ["mapa-rutas-config", pais], nueva);
       setAviso(null);
-      notificar(`Grupos del mapa de ${NOMBRE_PAIS[pais]} guardados`, `${n(r.grupos.length, "grupo", "grupos")} con ${n(r.opls.length, "OPL", "OPL")}. Pulsa «Actualizar rutas» en «OPL por rutas» para leer los nuevos.`);
+      notificar(`Grupos del mapa de ${NOMBRE_PAIS[pais]} guardados`, `${n(r.grupos.length, "grupo", "grupos")} con ${n(r.opls.length, "OPL", "OPL")}. Pulsa «Actualizar rutas» en «Rutas › Por ruta» para leer los nuevos.`);
       if (seccion.startsWith(`grupo:${NUEVO}`)) setSeccion("resumen");
     } catch (e) {
       const choque = choqueDeVersion(e);
@@ -378,7 +378,7 @@ function Resumen({ pais, b, todos, onElegir, onAgregar, onQuitar }: { pais: Pais
         <div className="g12-seccion-titulo">
           <h2>Rutas en el mapa de {NOMBRE_PAIS[pais]}</h2>
           <p>
-            Los OPL cuyas rutas se guardan para el mapa, en grupos que puedes ir agregando (el otro país tiene los suyos). En «OPL por rutas» cada persona elige qué grupos
+            Los OPL cuyas rutas se guardan para el mapa, en grupos que puedes ir agregando (el otro país tiene los suyos). En «Rutas › Por ruta» cada persona elige qué grupos
             ve, y «Actualizar rutas» lee los de los grupos elegidos.
           </p>
         </div>
@@ -506,7 +506,7 @@ function SeccionGrupo({
         <span className="g12-comp-marca" aria-hidden="true" />
         <div className="g12-seccion-titulo">
           <h2>{g.nombre || "Grupo sin nombre"}</h2>
-          <p>{nuevo ? "Grupo nuevo: se guarda al pulsar «Guardar»." : `Grupo con ${n(g.opls.length, "OPL", "OPL")}. En «OPL por rutas» se elige por su nombre.`}</p>
+          <p>{nuevo ? "Grupo nuevo: se guarda al pulsar «Guardar»." : `Grupo con ${n(g.opls.length, "OPL", "OPL")}. En «Rutas › Por ruta» se elige por su nombre.`}</p>
         </div>
         <div className="g12-comp-cuentas">
           <button type="button" className="btn icono fantasma chico" disabled={posicion <= 0} aria-label="Subir el grupo" style={{ transform: "rotate(180deg)" }} onClick={() => onMover(-1)}>
@@ -525,7 +525,7 @@ function SeccionGrupo({
       <div className="g12-c-seccion">
         <div className="g12-c-seccion-cab">
           <h4>Nombre</h4>
-          <span>Así sale en el filtro de «OPL por rutas».</span>
+          <span>Así sale en el filtro de «Rutas › Por ruta».</span>
         </div>
         <div className="mr-nombre-grupo">
           <input className="g12-input" value={g.nombre} maxLength={60} placeholder="Nombre del grupo" aria-label="Nombre del grupo" onChange={(e) => onNombre(e.target.value)} />

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Flotante, navegarConFlechas, useFlotante } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
 import type { FotoMapaRutas, OplFoto, RutaFoto } from "@/lib/api/rutas";
-import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados } from "@/lib/mapa-rutas";
+import type { Pais } from "@/lib/api/sesion";
+import { bonito, colorOpl, dias, enAmbito, nActivos, nDistritos, semana, type Ubicacion, type Ubicados } from "@/lib/mapa-rutas";
 
 /*
  * Lo que se lista junto al mapa en las vistas de rutas. Sigue al mapa: con todo
@@ -12,16 +13,18 @@ import { bonito, colorOpl, dias, enAmbito, semana, type Ubicacion, type Ubicados
  * abierto, solo lo de ahí. Arriba, el camino hasta lo que se mira («Todo el
  * país › Lima › Lima y Callao › Miraflores»): cada paso vuelve a él, y la
  * flecha sube uno.
- *  - Rutas por OPL: los distritos del OPL buscado (de las zonas elegidas), por
+ *  - Por OPL: los distritos del OPL buscado (de las zonas elegidas), por
  *    zona (con su color del mapa) y, dentro de cada una, por departamento o
  *    provincia, con sus días, última milla, volumen, servicio y estado. Un
  *    distrito que está en más de una zona sale en cada una, marcado con las
- *    otras («También en…»), y en el mapa va a rayas con sus colores.
- *  - OPL por rutas: los grupos elegidos que llegan; al abrir uno, solo sus OPL (y en
- *    un distrito, la ruta de cada uno), con un botón para volver a los grupos. Ese
+ *    otras («También en…»), y en el mapa va a rayas con sus colores. Elegir un
+ *    distrito (en el mapa o en la lista) solo resalta su ruta: las demás siguen.
+ *  - Por ruta: se busca un distrito (en la barra o en el mapa) y salen los OPL que
+ *    llegan con su ruta, en una sección por grupo. Sin distrito, los grupos elegidos;
+ *    al abrir uno, solo sus OPL, con un botón para volver a los grupos. Ese
  *    botón no mueve el mapa, y moverse por el mapa no cierra el grupo. Nada lleva a otra pestaña con un clic: cada OPL (o
  *    cada ruta, en un distrito) tiene su menú «⋯» con «Ver detalle», que abre
- *    en «Rutas por OPL» todas las rutas de ese OPL (de la zona de esa ruta, si
+ *    en «Por OPL» todas las rutas de ese OPL (de la zona de esa ruta, si
  *    es una ruta) y lleva el mapa a ellas.
  * Cada OPL se nombra con su código delante, como en el buscador.
  */
@@ -36,7 +39,7 @@ export interface Ambito {
   /** La provincia de Lima, que se ve con el Callao */
   conCallao?: boolean;
 }
-type Destino = { dep: string; prov?: string | null; sub?: string | null; subs?: string[] };
+export type Destino = { dep: string; prov?: string | null; sub?: string | null; subs?: string[] };
 export interface Navegar {
   /**
    * Abre un departamento, una provincia y, cuando carguen sus distritos, elige
@@ -91,15 +94,22 @@ export interface GrupoPanel {
   /** Los códigos de sus OPL */
   codes: string[];
 }
-/** Pasa a «Rutas por OPL»: `zona` para ver solo esa; `todas` para que el mapa vaya a todas sus rutas (si no, se queda donde está) */
+/** Pasa a «Por OPL»: `zona` para ver solo esa; `todas` para que el mapa vaya a todas sus rutas (si no, se queda donde está) */
 export type VerOpl = (code: string, como: { zona?: string; todas: boolean }) => void;
 type ContenidoOpl = Extract<ContenidoPanel, { tipo: "opl" }>;
 type ContenidoDistrito = Extract<ContenidoPanel, { tipo: "distrito" }>;
 
-export function PanelRutas({ c, ambito, nav, migas }: { c: ContenidoPanel; ambito: Ambito; nav: Navegar; migas: Miga[] }) {
+/** Lo que se mira en el mapa: `lugar`, sin contar el distrito elegido; `yendo`, si está por elegirse uno pedido desde el panel */
+interface Mirada {
+  ambito: Ambito;
+  lugar: Ambito;
+  yendo: boolean;
+}
+
+export function PanelRutas({ c, ambito, lugar, yendo, nav, migas }: Mirada & { c: ContenidoPanel; nav: Navegar; migas: Miga[] }) {
   if (c.tipo === "vacio") return <p className="mr-vacio">{c.texto}</p>;
-  if (c.tipo === "opl") return <PanelOpl key={c.clave} c={c} ambito={ambito} nav={nav} migas={migas} />;
-  if (c.grupos && !c.abierto) return <PanelGrupos c={c} grupos={c.grupos} ambito={ambito} migas={migas} />;
+  if (c.tipo === "opl") return <PanelOpl key={c.clave} c={c} ambito={ambito} lugar={lugar} yendo={yendo} nav={nav} migas={migas} />;
+  if (c.grupos && !c.abierto && !ambito.sub) return <PanelGrupos c={c} grupos={c.grupos} ambito={ambito} migas={migas} />;
   return <PanelDistrito key={c.abierto?.id ?? ""} c={c} ambito={ambito} migas={migas} />;
 }
 
@@ -160,17 +170,17 @@ function DetalleRuta({ r, zona, estado }: { r: RutaFoto; zona?: string; estado?:
   );
 }
 
-function SinUbicar({ u, ids }: { u: Ubicados; ids: Set<string> }) {
+function SinUbicar({ u, ids, pais }: { u: Ubicados; ids: Set<string>; pais: Pais }) {
   const lista = u.sinUbicar.filter((s) => ids.has(s.id));
   if (!lista.length) return null;
   return (
     <details className="mr-sin-ubicar">
-      <summary>{nDe(lista.length, "distrito sin ubicar en el mapa", "distritos sin ubicar en el mapa")}</summary>
+      <summary>{nDistritos(lista.length, pais)} sin ubicar en el mapa</summary>
       <p>Ripley los nombra distinto que el mapa. Siguen contando en la lista; para verlos pintados hay que añadir su nombre a los alias.</p>
       <ul>
         {lista.map((s) => (
           <li key={s.id}>
-            {s.lugar ? [s.lugar.distrito, s.lugar.provincia, s.lugar.region].filter((x): x is string => !!x).map(bonito).join(" · ") : `Distrito ${s.id}`}
+            {s.lugar ? [s.lugar.distrito, s.lugar.provincia, s.lugar.region].filter((x): x is string => !!x).map(bonito).join(" · ") : `${pais === "CL" ? "Comuna" : "Distrito"} ${s.id}`}
             <small>{s.falta === "region" ? "región no encontrada" : s.falta === "provincia" ? "provincia no encontrada" : "no está en el árbol de regiones"}</small>
           </li>
         ))}
@@ -228,7 +238,7 @@ function agrupar(filas: RutaFoto[], o: OplFoto, foto: FotoMapaRutas, u: Ubicados
     });
 }
 
-function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; nav: Navegar; migas: Miga[] }) {
+function PanelOpl({ c, ambito, lugar, yendo, nav, migas }: Mirada & { c: ContenidoOpl; nav: Navegar; migas: Miga[] }) {
   const { foto, u, opl, zonas, encuadrar, onEncuadrado } = c;
   const indice = foto.opls.findIndex((o) => o.code === opl);
   const o = foto.opls[indice];
@@ -246,23 +256,43 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
     else nav.todo();
   }, [suyas, u, nav, onEncuadrado]);
 
+  // La lista sigue al lugar abierto en el mapa, pero elegir un distrito no la cambia: solo resalta su
+  // ruta. Tampoco si el distrito se pidió desde la lista de todo el país y el mapa fue hasta él
+  const [alcance, setAlcance] = useState(lugar);
+  if (!ambito.sub && !yendo && alcance !== lugar) setAlcance(lugar);
+
+  // La ruta resaltada queda a la vista: se abre su zona y se mueve solo la lista, no la página
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const lista = caja.current;
+    const ruta = ambito.sub ? lista?.querySelector<HTMLElement>(".mr-dist.activo") : null;
+    if (!lista || !ruta) return;
+    const zona = ruta.closest("details");
+    if (zona) zona.open = true;
+    const r = ruta.getBoundingClientRect();
+    const l = lista.getBoundingClientRect();
+    if (r.top < l.top) lista.scrollTop -= l.top - r.top + 8;
+    else if (r.bottom > l.bottom) lista.scrollTop += r.bottom - l.bottom + 8;
+  }, [ambito.sub]);
+
   if (!o) return <p className="mr-vacio">Ese OPL ya no está en la foto. Búscalo otra vez.</p>;
-  const enVista = suyas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito));
-  const bloques = agrupar(enVista, o, foto, u, ambito, nav);
+  const enVista = suyas.filter((r) => enAmbito(u.donde.get(r.distrito), alcance));
+  const bloques = agrupar(enVista, o, foto, u, alcance, nav);
   const distritos = new Set(enVista.map((r) => r.distrito)).size;
   // Los distritos que están en más de una de las zonas que se ven, y en cuáles
   const zonasDe = new Map<string, Set<string>>();
   for (const r of enVista) zonasDe.set(r.distrito, (zonasDe.get(r.distrito) ?? new Set()).add(r.mainZone));
   const enVarias = [...zonasDe.values()].filter((z) => z.size > 1).length;
   const nombreZona = (z: string) => o.zonas.find((x) => x.mainZone === z)?.nombre ?? z;
-  const conTitulos = (b: BloqueZona) => !ambito.dep || b.grupos.length > 1;
+  const conTitulos = (b: BloqueZona) => !alcance.dep || b.grupos.length > 1;
   const elegido = (id: string) => {
     const d = u.donde.get(id);
     return !!d?.sub && d.sub === ambito.sub;
   };
+  const sinRuta = !!ambito.sub && !enVista.some((r) => elegido(r.distrito));
 
   return (
-    <div className="mr-panel">
+    <div className="mr-panel" ref={caja}>
       <div className="mr-cab">
         <NombreOpl o={o} color={colorOpl(o.color, indice)} />
         <small>
@@ -277,11 +307,12 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
       </div>
       <Migas migas={migas} />
       <p className="mr-titulo">
-        {ambito.nombre ? `En ${ambito.nombre}` : "Todo el país"} · {nDe(distritos, "distrito", "distritos")} · {activosDe(enVista)} {activosDe(enVista) === 1 ? "activo" : "activos"}
+        {alcance.nombre ? `En ${alcance.nombre}` : "Todo el país"} · {nDistritos(distritos, foto.pais)} · {nActivos(activosDe(enVista), foto.pais)}
         {enVarias > 0 && <span className="mr-varias"> · {nDe(enVarias, "en varias zonas", "en varias zonas")}</span>}
       </p>
+      {sinRuta && enVista.length > 0 && <p className="mr-pista">Estas rutas no llegan a {ambito.nombre}.</p>}
       {!enVista.length ? (
-        <p className="mr-vacio">{suyas.length ? "Sus rutas no llegan aquí." : "Estas zonas no tienen distritos en sus rutas."}</p>
+        <p className="mr-vacio">{suyas.length ? "Sus rutas no llegan aquí." : `Estas zonas no tienen ${foto.pais === "CL" ? "comunas" : "distritos"} en sus rutas.`}</p>
       ) : (
         bloques.map((b) => (
           <details key={b.mainZone} className="mr-zona" open>
@@ -290,7 +321,7 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
               <i className="mr-punto" style={{ background: c.colorZona(b.mainZone) }} aria-hidden="true" />
               <span>{b.nombre}</span>
               <small>
-                {nDe(new Set(b.filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(b.filas)} {activosDe(b.filas) === 1 ? "activo" : "activos"}
+                {nDistritos(new Set(b.filas.map((r) => r.distrito)).size, foto.pais)} · {nActivos(activosDe(b.filas), foto.pais)}
               </small>
             </summary>
             {b.grupos.map((g) => (
@@ -308,7 +339,7 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
                     const d = u.donde.get(id);
                     return (
                       <li key={id}>
-                        <button type="button" className={`mr-dist${elegido(id) ? " activo" : ""}`} disabled={!d?.sub} onClick={() => d?.sub && nav.ir({ dep: d.dep, prov: d.prov, sub: d.sub })}>
+                        <button type="button" className={`mr-dist${elegido(id) ? " activo" : ""}`} aria-current={elegido(id) || undefined} disabled={!d?.sub} onClick={() => d?.sub && nav.ir({ dep: d.dep, prov: d.prov, sub: d.sub })}>
                           <span className="mr-dist-cab">
                             <b>{nombre}</b>
                             {filas.length === 1 && <Estado activa={filas[0].activa} />}
@@ -339,7 +370,7 @@ function PanelOpl({ c, ambito, nav, migas }: { c: ContenidoOpl; ambito: Ambito; 
           </details>
         ))
       )}
-      {!ambito.dep && <SinUbicar u={u} ids={new Set(suyas.map((r) => r.distrito))} />}
+      {!alcance.dep && <SinUbicar u={u} pais={foto.pais} ids={new Set(suyas.map((r) => r.distrito))} />}
     </div>
   );
 }
@@ -373,7 +404,7 @@ function MenuItems({ children }: { children: ReactNode }) {
   );
 }
 
-/** «⋯» de un OPL o de una de sus rutas: «Ver detalle» en «Rutas por OPL» */
+/** «⋯» de un OPL o de una de sus rutas: «Ver detalle» en «Por OPL» */
 function MenuOpl({ nombre, detalle, onDetalle }: { nombre: string; detalle: string; onDetalle: () => void }) {
   const { abierto, alternar, cerrar, ancla } = useFlotante();
   return (
@@ -415,7 +446,7 @@ function NombreOpl({ o, color }: { o: OplFoto; color: string }) {
   );
 }
 
-/** «OPL por rutas» sin un grupo abierto: los grupos que llegan a lo que se mira */
+/** «Por ruta» sin un grupo abierto: los grupos que llegan a lo que se mira */
 function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupos: GrupoPanel[]; ambito: Ambito; migas: Miga[] }) {
   const { foto, u, onGrupo } = c;
   const enVista = useMemo(() => foto.rutas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito)), [foto, u, ambito]);
@@ -431,7 +462,7 @@ function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupo
         {ambito.nombre ? `Grupos que llegan a ${ambito.nombre}` : "Tus grupos en el país"} · {filas.length}
       </p>
       <p className="mr-pista">
-        Abre un grupo para ver solo sus OPL{ambito.sub ? " y sus rutas en este distrito" : ""}.{!ambito.dep && " El color del mapa dice cuántos OPL llegan a cada zona."}
+        {foto.pais === "CL" ? "Busca una comuna, o elígela" : "Busca un distrito, o elígelo"} en el mapa, para ver qué OPL llegan y sus rutas. O abre un grupo para ver solo sus OPL.{!ambito.dep && " El color del mapa dice cuántos OPL llegan a cada zona."}
       </p>
       {!filas.length ? (
         <p className="mr-vacio">Ninguno de tus grupos llega aquí.</p>
@@ -444,7 +475,7 @@ function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupo
                   <b>{g.nombre}</b>
                   <small>
                     {rutas.length
-                      ? `${nDe(new Set(rutas.map((r) => r.opl)).size, "OPL", "OPL")}${ambito.sub ? "" : ` · ${nDe(new Set(rutas.map((r) => r.distrito)).size, "distrito", "distritos")} · ${nDe(activosDe(rutas), "activo", "activos")}`}`
+                      ? `${nDe(new Set(rutas.map((r) => r.opl)).size, "OPL", "OPL")} · ${nDistritos(new Set(rutas.map((r) => r.distrito)).size, foto.pais)} · ${nActivos(activosDe(rutas), foto.pais)}`
                       : g.codes.length
                         ? "Sin rutas leídas todavía"
                         : "Sin OPL"}
@@ -456,14 +487,14 @@ function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupo
           ))}
         </ul>
       )}
-      {!ambito.dep && <SinUbicar u={u} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
+      {!ambito.dep && <SinUbicar u={u} pais={foto.pais} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
     </div>
   );
 }
 
-/** Los OPL del grupo abierto que llegan a lo que se mira y, en un distrito, sus rutas */
+/** Los OPL que llegan a un distrito, con sus rutas y por grupo; o los del grupo abierto que llegan a lo que se mira */
 function PanelDistrito({ c, ambito, migas }: { c: ContenidoDistrito; ambito: Ambito; migas: Miga[] }) {
-  const { foto, u, abierto, onGrupo, onVerOpl } = c;
+  const { foto, u, grupos, abierto, onGrupo, onVerOpl } = c;
   const enVista = useMemo(() => foto.rutas.filter((r) => enAmbito(u.donde.get(r.distrito), ambito)), [foto, u, ambito]);
   const porOpl = new Map<string, RutaFoto[]>();
   for (const r of enVista) porOpl.set(r.opl, [...(porOpl.get(r.opl) ?? []), r]);
@@ -472,12 +503,47 @@ function PanelDistrito({ c, ambito, migas }: { c: ContenidoDistrito; ambito: Amb
     .filter((x) => x.filas.length)
     .sort((a, b) => ORDEN(a.o.nombre, b.o.nombre));
   const lugar = ambito.sub ? enVista[0] && foto.lugares[enVista[0].distrito] : null;
+  // En un distrito, sin un grupo abierto, los OPL van en una sección por grupo
+  const porGrupo = !abierto && grupos ? grupos.map((g) => ({ g, suyos: opls.filter((x) => g.codes.includes(x.o.code)) })).filter((x) => x.suyos.length) : null;
+  const lista = (filasOpl: typeof opls) => (
+    <ul className="mr-lista">
+      {filasOpl.map(({ o, i, filas }) => {
+        const zonaDe = new Map(o.zonas.map((z) => [z.mainZone, z.nombre]));
+        return (
+          <li key={o.code} className="mr-fila">
+            <span className="mr-dist-cab">
+              <NombreOpl o={o} color={colorOpl(o.color, i)} />
+              {!ambito.sub && (
+                <>
+                  <small>
+                    {nDistritos(new Set(filas.map((r) => r.distrito)).size, foto.pais)} · {nActivos(activosDe(filas), foto.pais)}
+                  </small>
+                  <MenuOpl nombre={`${o.code} ${o.nombre}`} detalle="Todas sus rutas, de todas sus zonas" onDetalle={() => onVerOpl(o.code, { todas: true })} />
+                </>
+              )}
+            </span>
+            {ambito.sub &&
+              filas.map((r) => (
+                <div key={`${r.mainZone}/${r.mainRoute}`} className="mr-ruta-fila">
+                  <DetalleRuta r={r} zona={zonaDe.get(r.mainZone)} estado />
+                  <MenuOpl
+                    nombre={`la ruta de ${o.code} ${o.nombre}`}
+                    detalle={`Todas las rutas de ${zonaDe.get(r.mainZone) ?? "esta zona"}`}
+                    onDetalle={() => onVerOpl(o.code, { zona: r.mainZone, todas: true })}
+                  />
+                </div>
+              ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="mr-panel">
       {abierto && (
         <div className="mr-cab mr-cab-grupo">
-          <button type="button" className="btn fantasma chico" title="Volver a la lista de grupos" onClick={() => onGrupo(null)}>
+          <button type="button" className="btn fantasma chico" title="Ver todos los grupos" onClick={() => onGrupo(null)}>
             <Icono nombre="izquierda" />
             Grupos
           </button>
@@ -490,46 +556,29 @@ function PanelDistrito({ c, ambito, migas }: { c: ContenidoDistrito; ambito: Amb
       </p>
       {!ambito.sub && (
         <p className="mr-pista">
-          {ambito.dep ? "Elige un distrito en el mapa para ver la ruta de cada OPL." : "Elige un departamento en el mapa: el color dice cuántos OPL llegan a cada zona."}
+          {ambito.dep ? `${foto.pais === "CL" ? "Busca una comuna, o elígela" : "Busca un distrito, o elígelo"} en el mapa, para ver la ruta de cada OPL.` : `Elige ${foto.pais === "CL" ? "una región" : "un departamento"} en el mapa: el color dice cuántos OPL llegan a cada zona.`}
         </p>
       )}
       {lugar && <p className="mr-pista">Para Ripley: {[lugar.distrito, lugar.provincia, lugar.region].filter((x): x is string => !!x).map(bonito).join(", ")}</p>}
       {!opls.length ? (
-        <p className="mr-vacio">{abierto ? "Ningún OPL de este grupo llega aquí." : "Ningún OPL de la configuración llega aquí."}</p>
+        <p className="mr-vacio">{abierto ? "Ningún OPL de este grupo llega aquí." : grupos ? "Ningún OPL de tus grupos llega aquí." : "Ningún OPL de la configuración llega aquí."}</p>
       ) : (
-        <ul className="mr-lista">
-          {opls.map(({ o, i, filas }) => {
-            const zonaDe = new Map(o.zonas.map((z) => [z.mainZone, z.nombre]));
-            return (
-              <li key={o.code} className="mr-fila">
-                <span className="mr-dist-cab">
-                  <NombreOpl o={o} color={colorOpl(o.color, i)} />
-                  {!ambito.sub && (
-                    <>
-                      <small>
-                        {nDe(new Set(filas.map((r) => r.distrito)).size, "distrito", "distritos")} · {activosDe(filas)} {activosDe(filas) === 1 ? "activo" : "activos"}
-                      </small>
-                      <MenuOpl nombre={`${o.code} ${o.nombre}`} detalle="Todas sus rutas, de todas sus zonas" onDetalle={() => onVerOpl(o.code, { todas: true })} />
-                    </>
-                  )}
-                </span>
-                {ambito.sub &&
-                  filas.map((r) => (
-                    <div key={`${r.mainZone}/${r.mainRoute}`} className="mr-ruta-fila">
-                      <DetalleRuta r={r} zona={zonaDe.get(r.mainZone)} estado />
-                      <MenuOpl
-                        nombre={`la ruta de ${o.code} ${o.nombre}`}
-                        detalle={`Todas las rutas de ${zonaDe.get(r.mainZone) ?? "esta zona"}`}
-                        onDetalle={() => onVerOpl(o.code, { zona: r.mainZone, todas: true })}
-                      />
-                    </div>
-                  ))}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {porGrupo
+            ? porGrupo.map(({ g, suyos }) => (
+                <details key={g.id} className="mr-zona" open>
+                  <summary>
+                    <Icono nombre="derecha" />
+                    <span>{g.nombre}</span>
+                    <small>{nDe(suyos.length, "OPL", "OPL")}</small>
+                  </summary>
+                  {lista(suyos)}
+                </details>
+              ))
+            : lista(opls)}
+        </>
       )}
-      {!ambito.dep && <SinUbicar u={u} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
+      {!ambito.dep && <SinUbicar u={u} pais={foto.pais} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
     </div>
   );
 }

@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.7.0",
+    fecha: "2026-12-30",
+    titulo: "Rutas del mapa en un solo lugar",
+    resumen: "Las rutas del mapa están en una sola pestaña: busca un OPL para ver a dónde llega, o un distrito para ver qué OPL llegan.",
+    cambios: [
+      {
+        tipo: "mejora",
+        titulo: "Una pestaña, dos formas de buscar",
+        texto: "«Rutas por OPL» y «OPL por rutas» ahora son la pestaña «Rutas». Con el selector de la barra cambias entre «Por OPL» y «Por ruta», y cada una conserva lo que estabas viendo.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "La ruta elegida se resalta entre las demás",
+        texto: "Al buscar por OPL, cuando eliges un distrito su ruta queda sombreada en la lista y las otras siguen a la vista.",
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Busca un distrito y mira qué OPL llegan",
+        texto: "En «Por ruta» escribe un distrito (en Chile, una comuna) o elígelo en el mapa: salen los OPL de tus grupos que llegan, cada uno con su ruta.",
+      },
+    ],
+  },
+  {
     version: "1.6.0",
     fecha: "2026-12-30",
     titulo: "El menú se pliega y el tema cambia con un foco",

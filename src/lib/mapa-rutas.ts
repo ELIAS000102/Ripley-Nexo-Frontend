@@ -180,7 +180,7 @@ export function enAmbito(d: Ubicacion | undefined, a: { dep: string | null; prov
 const PALETA = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#0891b2", "#65a30d", "#dc2626", "#4f46e5", "#a16207"];
 export const colorOpl = (color: string | null, indice: number) => color ?? PALETA[indice % PALETA.length];
 /**
- * El color de cada zona de un OPL en «Rutas por OPL»: variaciones del color del
+ * El color de cada zona de un OPL en «Por OPL»: variaciones del color del
  * OPL, por el orden de la zona entre las suyas. La primera es el color mismo;
  * las demás, alternando, más oscuras y más claras y con el tono apenas girado,
  * para que se distingan sin parecer de otro OPL.
@@ -208,6 +208,9 @@ export function colorZona(base: string, indice: number) {
 }
 
 const MENORES = new Set(["de", "del", "la", "las", "los", "el", "y", "e"]);
+/** «3 distritos» y «2 activos» en Perú; «3 comunas» y «2 activas» en Chile */
+export const nDistritos = (n: number, pais: Pais) => `${n} ${pais === "CL" ? "comuna" : "distrito"}${n === 1 ? "" : "s"}`;
+export const nActivos = (n: number, pais: Pais) => `${n} ${pais === "CL" ? "activa" : "activo"}${n === 1 ? "" : "s"}`;
 /** Ripley escribe algunos nombres en mayúsculas: «SANTIAGO DE SURCO» → «Santiago de Surco» */
 export const bonito = (nombre: string) =>
   nombre !== nombre.toUpperCase() ? nombre : nombre.toLowerCase().replace(/\S+/g, (p, i: number) => (i > 0 && MENORES.has(p) ? p : p[0].toUpperCase() + p.slice(1)));

@@ -1090,7 +1090,7 @@ export interface OplMapaRutas {
   /** El id de su grupo (en `opls` de la lectura) */
   grupo?: string;
 }
-/** Un grupo de OPL: se agregan poco a poco y, en «OPL por rutas», cada persona elige cuáles ve */
+/** Un grupo de OPL: se agregan poco a poco y, en «Por ruta», cada persona elige cuáles ve */
 export interface GrupoMapaRutas {
   /** Vacío en uno nuevo: el backend le pone uno a partir de su nombre */
   id: string;
@@ -1146,7 +1146,7 @@ export interface OplFoto {
   /** Fuera de la configuración: solo en la lectura de una persona (fotos viejas pueden traerlo; no cuenta) */
   buscado?: boolean;
 }
-/** Lo que una persona lee de un OPL en «Rutas por OPL»: solo para ella */
+/** Lo que una persona lee de un OPL en «Por OPL»: solo para ella */
 export interface ConsultaOplMapa {
   opl: OplFoto;
   lugares: Record<string, LugarRipley>;
@@ -1202,7 +1202,7 @@ export const mapaRutas = {
   /** Las rutas guardadas (en vivo para todos): todo el país, unos grupos o un OPL de la configuración */
   actualizar: (pais: Pais, que: { opl?: string; grupos?: string[] } = {}) =>
     api.post<ActualizacionMapaRutas>("/mapa-rutas/actualizaciones", {}, { params: { pais, ...(que.opl ? { opl: que.opl } : {}), ...(que.grupos?.length ? { grupos: que.grupos.join(",") } : {}) } }),
-  /** «Rutas por OPL»: lee un OPL solo para quien lo pide, contando el avance (flujo NDJSON) */
+  /** «Por OPL»: lee un OPL solo para quien lo pide, contando el avance (flujo NDJSON) */
   consultar: (pais: Pais, opl: string, signal?: AbortSignal) => leerFlujo<EventoConsultaMapa>("/mapa-rutas/consultas", { pais, opl }, signal),
   cancelar: (pais: Pais, id: string) => api.post<unknown>(`/mapa-rutas/actualizaciones/${id}/cancelar`, {}, { params: { pais } }),
 };
