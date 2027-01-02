@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Buscador, Desplegable, DesplegableVarios, type Sugerencia } from "@/componentes/controles";
+import { Flotante, navegarConFlechas, useFlotante } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
+import { SeccionIds, useActualizarIds } from "@/componentes/mapa-rutas/ids";
 import { useNotificar } from "@/componentes/notas";
 import { usePreguntar } from "@/componentes/preguntar";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
@@ -20,9 +22,10 @@ import { choqueDeVersion, entraEnEditor, LECTURA_EDITOR, trasGuardar, useAvisarA
  * OPL son las filas de su grupo y se editan ahí mismo: todas sus zonas o solo
  * algunas, su color en el mapa y su grupo. En «Por ruta» cada persona elige qué
  * grupos ve y «Actualizar rutas» puede leer solo esos. Cada país tiene la suya.
+ * Se exporta e importa en un Excel, y los ids de Ripley guardados tienen su apartado.
  */
 
-type Seccion = "resumen" | `grupo:${string}`;
+type Seccion = "resumen" | "ids" | `grupo:${string}`;
 /** Un OPL recién elegido cuyas zonas se están leyendo */
 type OplEnCamino = { grupo: string; code: string; nombre: string };
 const n = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
@@ -63,7 +66,7 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
   const [l, setL] = useState(leida);
   const [b, setB] = useState<GrupoMapaRutas[]>(() => structuredClone(l.grupos));
   const [guardando, setGuardando] = useState(false);
-  const [aviso, setAviso] = useState<ReactNode>(null);
+  const [aviso, setAviso] = useState<{ texto: ReactNode; error?: boolean } | null>(null);
   const [barra, barraVisible] = useBarraVisible();
   const nuevos = useRef(0);
   const [leyendo, setLeyendo] = useState<OplEnCamino[]>([]);
@@ -84,6 +87,22 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
   const todos = b.flatMap((g) => g.opls);
 
   useAvisarAlSalir(sucia);
+
+  const ids = useQuery({ queryKey: ["mapa-rutas-ids", pais, l.actualizadoEn, ocupado], queryFn: () => mapaRutas.ids(pais) });
+  // Lo que cambió en Ripley entra en el editor sin perder lo que se estaba editando
+  const lecturaIds = useActualizarIds(pais, async () => {
+    const [x] = await Promise.all([recargar(), ids.refetch()]);
+    if (!x) return;
+    const alDia = (o: OplMapaRutas): OplMapaRutas => {
+      const y = x.opls.find((z) => z.code === o.code);
+      if (!y) return o;
+      const elegidas = o.elegidas?.filter((e) => y.zonas.some((z) => z.mainZone === e)) ?? [];
+      return { ...o, id: y.id, nombre: y.nombre, zonas: y.zonas, elegidas: elegidas.length ? elegidas : null };
+    };
+    const enGrupos = (grupos: GrupoMapaRutas[]) => grupos.map((g) => ({ ...g, opls: g.opls.map(alDia) }));
+    setL((v) => ({ ...v, grupos: enGrupos(v.grupos), opls: v.opls.map(alDia) }));
+    setB(enGrupos);
+  });
 
   const cambiarGrupo = (id: string, fn: (g: GrupoMapaRutas) => GrupoMapaRutas) => setB((x) => x.map((g) => (g.id === id ? fn(g) : g)));
   const cambiarOpl = (code: string, fn: (o: OplMapaRutas) => OplMapaRutas) => setB((x) => x.map((g) => ({ ...g, opls: g.opls.map((o) => (o.code === code ? fn(o) : o)) })));
@@ -121,30 +140,76 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
       if (choque) {
         setGuardando(false);
         if (await preguntar(choque.titulo, choque.motivos, { si: "Guardar esta encima", no: "Todavía no", peligro: true })) return guardar(true);
-        setAviso(
-          <>
-            <b>No se guardó:</b> {(e as Error).message} Tus cambios siguen aquí.{" "}
-            <button
-              type="button"
-              className="g12-enlace"
-              onClick={async () => {
-                const x = await recargar();
-                if (!x) return notificar("No se pudo leer la configuración guardada", "Vuelve a intentarlo.", "mal");
-                olvidarLecturas();
-                cargar(x);
-                setAviso(null);
-                setSeccion("resumen");
-              }}
-            >
-              Ver la guardada
-            </button>
-          </>,
-        );
+        setAviso({
+          error: true,
+          texto: (
+            <>
+              <b>No se guardó:</b> {(e as Error).message} Tus cambios siguen aquí.{" "}
+              <button
+                type="button"
+                className="g12-enlace"
+                onClick={async () => {
+                  const x = await recargar();
+                  if (!x) return notificar("No se pudo leer la configuración guardada", "Vuelve a intentarlo.", "mal");
+                  olvidarLecturas();
+                  cargar(x);
+                  setAviso(null);
+                  setSeccion("resumen");
+                }}
+              >
+                Ver la guardada
+              </button>
+            </>
+          ),
+        });
         return;
       }
       notificar("No se guardaron los grupos", (e as Error).message, "mal");
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const importar = async (f: File) => {
+    if (!/\.xlsx$/i.test(f.name)) return setAviso({ texto: `«${f.name}» no es un Excel .xlsx: exporta la configuración y edita ese archivo.`, error: true });
+    const motivos: ReactNode[] = [`Se carga «${f.name}» en el editor de ${NOMBRE_PAIS[pais]} y sustituye los grupos que hay. No se guarda hasta que pulses «Guardar».`];
+    const otro = /configuracion-mapa-rutas-(PE|CL)/.exec(f.name)?.[1] as Pais | undefined;
+    const ajeno = !!otro && otro !== pais;
+    if (ajeno) motivos.push(`Parece exportada de ${NOMBRE_PAIS[otro]}: sus OPL se buscarán en ${NOMBRE_PAIS[pais]}.`);
+    if (sucia) motivos.push("Hay cambios sin guardar en el editor y se perderían.");
+    if (!(await preguntar("Importar configuración", motivos, { si: "Importar", peligro: ajeno }))) return;
+    setAviso({ texto: `Leyendo «${f.name}»… Los OPL que no están en el mapa se buscan en Ripley.` });
+    try {
+      const r = await mapaRutas.importar(pais, f);
+      const problemas = (titulo: string) => (
+        <>
+          <b>{titulo}</b>
+          <ul style={{ paddingLeft: 18, marginTop: 4 }}>
+            {r.errores.map((x, k) => (
+              <li key={k}>{x}</li>
+            ))}
+          </ul>
+        </>
+      );
+      if (!r.grupos.length) return setAviso({ error: true, texto: r.errores.length ? problemas(`No se importó «${f.name}»`) : `No se importó: «${f.name}» no tiene grupos.` });
+      olvidarLecturas();
+      setB(r.grupos.map((g) => (g.id ? g : { ...g, id: `${NUEVO}${++nuevos.current}` })));
+      setSeccion("resumen");
+      setAviso(
+        r.errores.length
+          ? { error: true, texto: problemas(`Importada «${f.name}», con ${n(r.errores.length, "problema", "problemas")}: revísalos antes de guardar`) }
+          : { texto: `Importada «${f.name}». Revísala y pulsa «Guardar».` },
+      );
+    } catch (e) {
+      setAviso({ texto: `No se importó: ${(e as Error).message}`, error: true });
+    }
+  };
+  const exportar = async () => {
+    try {
+      await mapaRutas.exportar(pais, b);
+      notificar(sucia ? "Exportada la del editor" : "Configuración exportada", sucia ? "Lleva cambios que todavía no están guardados." : undefined);
+    } catch (e) {
+      setAviso({ texto: (e as Error).message, error: true });
     }
   };
 
@@ -235,11 +300,12 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
                 por <b>{l.actualizadoPor ?? "—"}</b> · {fechaHora(new Date(l.actualizadoEn))}
               </>
             ) : (
-              `Todavía no hay grupos en el mapa de ${NOMBRE_PAIS[pais]}: agrega el primero en «Resumen».`
+              `Todavía no hay grupos en el mapa de ${NOMBRE_PAIS[pais]}: agrega el primero en «Resumen» o importa un Excel.`
             )}
           </span>
         </div>
         <div className="g12-herramientas">
+          <MenuExcel vacia={!b.length} onImportar={(f) => void importar(f)} onExportar={() => void exportar()} />
           <button className="btn fantasma" disabled={!sucia} onClick={descartar}>
             Descartar
           </button>
@@ -251,9 +317,9 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
       </section>
 
       {aviso && (
-        <div className="aviso-linea error" role="alert">
+        <div className={`aviso-linea${aviso.error ? " error" : ""}`} role={aviso.error ? "alert" : "status"}>
           <Icono nombre="info" estilo={{ width: 16, flexShrink: 0 }} />
-          <div>{aviso}</div>
+          <div>{aviso.texto}</div>
         </div>
       )}
 
@@ -267,6 +333,13 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
               titulo="Resumen"
               sub={b.length ? `${n(b.length, "grupo", "grupos")} · ${n(todos.length, "OPL", "OPL")}` : "Sin grupos todavía"}
               sucio={distinto(b.map((g) => [g.id, g.nombre]), l.grupos.map((g) => [g.id, g.nombre]))}
+            />
+            <Item
+              id="ids"
+              actual={seccion}
+              onElegir={setSeccion}
+              titulo="Ids de Ripley"
+              sub={lecturaIds.lectura?.estado === "leyendo" ? "Actualizando…" : ids.data?.opls.length ? `${ids.data.opls.filter((o) => o.leidoEn).length} de ${ids.data.opls.length} OPL guardados` : "Sin OPL todavía"}
             />
           </div>
           {b.length > 0 && (
@@ -311,6 +384,8 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
               onMover={(d) => moverGrupo(grupoActual.id, d)}
               onQuitar={() => void quitarGrupo(grupoActual)}
             />
+          ) : seccion === "ids" ? (
+            <SeccionIds ids={ids.data} error={ids.isError ? (ids.error as Error).message : null} lectura={lecturaIds.lectura} ocupado={ocupado} onActualizar={(opl) => void lecturaIds.actualizar(opl)} />
           ) : (
             <Resumen pais={pais} b={b} todos={todos} onElegir={setSeccion} onAgregar={agregarGrupo} onMover={moverGrupo} onQuitar={(g) => void quitarGrupo(g)} />
           )}
@@ -331,6 +406,50 @@ function Editor({ pais, yo, leida, recargar, seccion, setSeccion, ocupado }: { p
           document.body,
         )}
     </div>
+  );
+}
+
+/** Exportar e importar la configuración, como en la de los reportes */
+function MenuExcel({ vacia, onImportar, onExportar }: { vacia: boolean; onImportar: (f: File) => void; onExportar: () => void }) {
+  const { abierto, alternar, cerrar, ancla } = useFlotante();
+  const archivo = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button ref={ancla} className="btn secundario" aria-haspopup="menu" aria-expanded={abierto} onClick={alternar}>
+        <Icono nombre="hoja" />
+        Excel
+        <Icono nombre="abajo" estilo={{ width: 15, height: 15 }} />
+      </button>
+      <Flotante abierto={abierto} onCerrar={cerrar} ancla={ancla} clase="panel-menu" alinear="fin" ancho={300}>
+        <div role="menu" className="menu-flotante" onKeyDown={(e) => navegarConFlechas(e, ".item")}>
+          <button role="menuitem" className="item" onClick={() => (cerrar(), archivo.current?.click())}>
+            <Icono nombre="revertir" />
+            <span>
+              <b>Importar xlsx</b>
+              <small>Carga en el editor una configuración exportada; no se guarda hasta pulsar «Guardar»</small>
+            </span>
+          </button>
+          <button role="menuitem" className="item" disabled={vacia} onClick={() => (cerrar(), onExportar())}>
+            <Icono nombre="bajar" />
+            <span>
+              <b>Exportar xlsx</b>
+              <small>La configuración del editor, con las rutas leídas y todos los ids guardados</small>
+            </span>
+          </button>
+        </div>
+      </Flotante>
+      <input
+        ref={archivo}
+        type="file"
+        hidden
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) onImportar(f);
+        }}
+      />
+    </>
   );
 }
 

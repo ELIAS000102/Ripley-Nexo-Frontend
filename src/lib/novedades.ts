@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.8.0",
+    fecha: "2027-01-01",
+    titulo: "El mapa de rutas, con Excel e ids guardados",
+    resumen: "La configuración del mapa se exporta e importa en Excel, y actualizar las rutas ya no busca cada vez los OPL y sus zonas.",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "Exportar e importar la configuración del mapa",
+        texto: "En Mapa › Configuración, el botón «Excel» descarga los grupos, los OPL y sus zonas, con las rutas leídas y todos sus ids. Edita el archivo y vuelve a importarlo: entra en el editor y se guarda al pulsar «Guardar».",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Actualizar rutas consulta menos a Ripley",
+        texto: "Los ids de cada OPL, sus zonas y sus distritos quedan guardados y las siguientes actualizaciones los reutilizan. Si una zona deja de responder, se buscan otra vez solos.",
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Apartado «Ids de Ripley»",
+        texto: "Mira qué ids tiene cada OPL del mapa y pulsa «Actualizar ids» cuando en Ripley se cree o cambie una zona. Te dice qué cambió, y puedes hacerlo con un solo OPL.",
+      },
+    ],
+  },
+  {
     version: "1.7.1",
     fecha: "2026-12-30",
     titulo: "Configurar los grupos del mapa, sin idas y vueltas",

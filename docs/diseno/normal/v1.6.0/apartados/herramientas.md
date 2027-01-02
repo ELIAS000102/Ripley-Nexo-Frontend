@@ -39,6 +39,9 @@ lleva Distrito (Comuna en Chile), Grupo(s) y «Actualizar rutas», con la últim
 propia debajo; al elegir un distrito, el panel lista sus OPL en una sección plegable por grupo.
 Desde la 1.7.1, la Configuración sigue a la del G12: índice con el resumen y los grupos (sin sus OPL), una tarjeta
 con el nombre y el buscador para agregar, y la tabla de OPL editable en cada fila (color, zonas, grupo y orden).
+Desde la 1.8.0, la barra de guardado lleva «Excel» (importar y exportar), el mismo menú que en los reportes, y el
+índice suma «Ids de Ripley» bajo el resumen: la barra de avance de las conexiones, una tabla con un botón para
+actualizar en cada fila y «Actualizar ids», secundario, en la cabecera. El único primario sigue siendo «Guardar».
 
 ## Simulación (`/herramientas/simulacion`)
 

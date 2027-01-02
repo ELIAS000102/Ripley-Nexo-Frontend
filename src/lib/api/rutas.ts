@@ -1111,6 +1111,23 @@ export interface GrupoParaGuardar {
   nombre: string;
   opls: { code: string; zonas: string[] | null; color: string | null }[];
 }
+/** Los ids de Ripley guardados: con ellos se piden las rutas sin buscar otra vez el OPL ni sus zonas */
+export interface ResumenIdsMapa {
+  pais: Pais;
+  actualizado: string | null;
+  /** Qué SQL falta ejecutar para poder guardarlos; null si está todo */
+  falta: string | null;
+  rutas: number;
+  distritos: number;
+  /** Servicios de las rutas, con su agenda */
+  servicios: number;
+  consulta: { metodo: string; servicios: number; origenes: number } | null;
+  opls: { code: string; nombre: string; id: string | null; zonas: number; rutas: number; leidoEn: string | null }[];
+}
+export type EventoIdsMapa =
+  | { tipo: "avance"; hechas: number; total: number; actual: string }
+  | { tipo: "resultado"; opls: number; cambios: string[]; errores: string[] }
+  | { tipo: "error"; mensaje: string };
 /** Dónde cae un distrito según el árbol de regiones de Ripley (Chile no tiene provincias) */
 export interface LugarRipley {
   region: string;
@@ -1199,6 +1216,17 @@ export const mapaRutas = {
   /** Con `version`, 409 (motivo 'version') si otra persona guardó después; `forzar` guarda encima */
   guardar: (pais: Pais, grupos: GrupoParaGuardar[], version: string | null, forzar = false) =>
     api.put<ConfiguracionMapaRutas>("/mapa-rutas/configuracion", { pais, grupos, ...(version ? { version } : {}), ...(forzar ? { forzar } : {}) }),
+  /** Un .xlsx con la configuración del editor y todos los ids guardados */
+  exportar: (pais: Pais, grupos: GrupoMapaRutas[]) => descargar("POST", "/mapa-rutas/configuracion/exportar", { params: { pais }, body: { grupos } }, `configuracion-mapa-rutas-${pais}.xlsx`),
+  /** Lo lee y lo comprueba, sin guardar; un grupo nuevo llega con el id vacío */
+  importar: (pais: Pais, archivo: File) => {
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    return api.subir<{ grupos: GrupoMapaRutas[]; errores: string[] }>("/mapa-rutas/configuracion/importar", datos, { params: { pais } });
+  },
+  ids: (pais: Pais) => api.get<ResumenIdsMapa>("/mapa-rutas/ids", { pais }),
+  /** Vuelve a buscar en Ripley los ids de todos los OPL del mapa o de uno, contando el avance (flujo NDJSON) */
+  actualizarIds: (pais: Pais, opl: string | null) => leerFlujo<EventoIdsMapa>("/mapa-rutas/ids/actualizar", { pais, ...(opl ? { opl } : {}) }),
   /** Las rutas guardadas (en vivo para todos): todo el país, unos grupos o un OPL de la configuración */
   actualizar: (pais: Pais, que: { opl?: string; grupos?: string[] } = {}) =>
     api.post<ActualizacionMapaRutas>("/mapa-rutas/actualizaciones", {}, { params: { pais, ...(que.opl ? { opl: que.opl } : {}), ...(que.grupos?.length ? { grupos: que.grupos.join(",") } : {}) } }),

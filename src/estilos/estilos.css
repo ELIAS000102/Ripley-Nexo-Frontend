@@ -434,6 +434,8 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-abrir:hover { color: var(--primario); text-decoration: underline; text-underline-offset: 3px; }
 .mr-opls .mr-opl-zonas { width: 32%; min-width: 220px; }
 .mr-opls .mr-opl-grupo { width: 18%; min-width: 150px; }
+.mr-ids-resumen { display: grid; gap: 8px; }
+.mr-ids .mono { font-size: 12px; color: var(--tinta-2); }
 .mr-grupo-opls { display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; }
 .mr-grupo-opls > span { display: inline-flex; align-items: center; gap: 5px; }
 .mr-op-cuenta { margin-left: auto; padding-left: 10px; font-size: 12px; white-space: nowrap; }
