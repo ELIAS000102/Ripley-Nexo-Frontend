@@ -374,6 +374,7 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 /* El camino hasta lo que se mira: la flecha sube un nivel, cada paso vuelve a él */
 .mr-migas { display: flex; align-items: center; gap: 8px; padding: 10px 16px 0; }
 .mapa-lista .mr-migas > button { flex: none; width: 30px; min-height: 30px; padding: 0; }
+.mapa-lista .mr-migas > button.mr-exportar { width: auto; margin-left: auto; padding: 0 10px; white-space: nowrap; }
 .mr-migas ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--apagado); }
 .mapa-lista .mr-migas li { display: inline-flex; align-items: center; gap: 6px; animation: none; }
 .mr-migas li + li::before { content: "›"; }

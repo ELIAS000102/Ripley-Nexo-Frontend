@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Flotante, navegarConFlechas, useFlotante } from "@/componentes/flotante";
 import { Icono } from "@/componentes/icono";
-import type { FotoMapaRutas, OplFoto, RutaFoto } from "@/lib/api/rutas";
+import { useNotificar } from "@/componentes/notas";
+import { mapaRutas, type FotoMapaRutas, type OplFoto, type RutaFoto, type TipoLugar } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { bonito, colorOpl, dias, enAmbito, nActivos, nDistritos, semana, type Ubicacion, type Ubicados } from "@/lib/mapa-rutas";
 
@@ -26,6 +27,8 @@ import { bonito, colorOpl, dias, enAmbito, nActivos, nDistritos, semana, type Ub
  *    cada ruta, en un distrito) tiene su menú «⋯» con «Ver detalle», que abre
  *    en «Por OPL» todas las rutas de ese OPL (de la zona de esa ruta, si
  *    es una ruta) y lleva el mapa a ellas.
+ *    Junto al camino, «Exportar provincia» (o departamento, distrito, región, comuna:
+ *    lo que se mire) descarga en Excel las rutas que se ven ahí.
  * Cada OPL se nombra con su código delante, como en el buscador.
  */
 
@@ -117,8 +120,44 @@ const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : 
 const ORDEN = (a: string, b: string) => a.localeCompare(b, "es");
 const activosDe = (filas: RutaFoto[]) => new Set(filas.filter((r) => r.activa).map((r) => r.distrito)).size;
 
-/** El camino hasta lo que se mira, con una flecha para subir un nivel */
-function Migas({ migas }: { migas: Miga[] }) {
+const TIPO_LUGAR: Record<TipoLugar, { texto: string; de: string }> = {
+  departamento: { texto: "departamento", de: "del departamento" },
+  provincia: { texto: "provincia", de: "de la provincia" },
+  distrito: { texto: "distrito", de: "del distrito" },
+  region: { texto: "región", de: "de la región" },
+  comuna: { texto: "comuna", de: "de la comuna" },
+};
+const tipoDe = (a: Ambito, pais: Pais): TipoLugar => (a.sub ? (pais === "CL" ? "comuna" : "distrito") : a.prov ? "provincia" : pais === "CL" ? "region" : "departamento");
+
+/** Descarga en Excel las rutas que se ven (`filas`) del lugar abierto en el mapa; su nombre dice qué lugar es */
+function ExportarLugar({ ambito, pais, filas, grupo }: { ambito: Ambito; pais: Pais; filas: RutaFoto[]; grupo: string | null }) {
+  const notificar = useNotificar();
+  const [bajando, setBajando] = useState(false);
+  if (!ambito.dep || !ambito.nombre || !filas.length) return null;
+  const nombre = ambito.nombre;
+  const tipo = tipoDe(ambito, pais);
+  const rutas = nDe(filas.length, "ruta", "rutas");
+  const exportar = async () => {
+    setBajando(true);
+    try {
+      await mapaRutas.exportarLugar(pais, { tipo, nombre, distritos: [...new Set(filas.map((r) => r.distrito))], opls: [...new Set(filas.map((r) => r.opl))] });
+      notificar(`Rutas ${TIPO_LUGAR[tipo].de} exportadas`, `${nombre}: ${rutas}${grupo ? ` del grupo «${grupo}»` : ""}.`);
+    } catch (e) {
+      notificar("No se exportaron las rutas", (e as Error).message, "mal");
+    } finally {
+      setBajando(false);
+    }
+  };
+  return (
+    <button type="button" className="btn secundario chico mr-exportar" disabled={bajando} onClick={exportar} title={`Descarga en Excel ${rutas} de ${nombre}${grupo ? `, solo del grupo «${grupo}»` : ""}`}>
+      {bajando ? <span className="giro-chico" /> : <Icono nombre="bajar" />}
+      Exportar {TIPO_LUGAR[tipo].texto}
+    </button>
+  );
+}
+
+/** El camino hasta lo que se mira, con una flecha para subir un nivel y, a la derecha, lo que se puede hacer con ese lugar */
+function Migas({ migas, children }: { migas: Miga[]; children?: ReactNode }) {
   if (migas.length < 2) return null;
   const atras = migas[migas.length - 2];
   return (
@@ -141,6 +180,7 @@ function Migas({ migas }: { migas: Miga[] }) {
           ),
         )}
       </ol>
+      {children}
     </nav>
   );
 }
@@ -457,7 +497,9 @@ function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupo
 
   return (
     <div className="mr-panel">
-      <Migas migas={migas} />
+      <Migas migas={migas}>
+        <ExportarLugar ambito={ambito} pais={foto.pais} filas={filas.flatMap((x) => x.rutas)} grupo={null} />
+      </Migas>
       <p className="mr-titulo">
         {ambito.nombre ? `Grupos que llegan a ${ambito.nombre}` : "Tus grupos en el país"} · {filas.length}
       </p>
@@ -550,7 +592,9 @@ function PanelDistrito({ c, ambito, migas }: { c: ContenidoDistrito; ambito: Amb
           <b>{abierto.nombre}</b>
         </div>
       )}
-      <Migas migas={migas} />
+      <Migas migas={migas}>
+        <ExportarLugar ambito={ambito} pais={foto.pais} filas={enVista} grupo={abierto?.nombre ?? null} />
+      </Migas>
       <p className="mr-titulo">
         {ambito.nombre ? `OPL que llegan a ${ambito.nombre}` : "OPL en el país"} · {opls.length}
       </p>

@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.9.0",
+    fecha: "2027-01-01",
+    titulo: "Exporta las rutas de un departamento, una provincia o un distrito",
+    resumen: "En Mapa › Rutas › Por ruta, el cuadro descarga en Excel las rutas del lugar que tienes abierto.",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "El botón dice qué vas a exportar",
+        texto: "Junto al camino verás «Exportar departamento», «Exportar provincia» o «Exportar distrito», según lo que hayas elegido. En Chile, región y comuna.",
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Solo lo que estás viendo",
+        texto: "El Excel lleva los OPL de tus grupos elegidos o, si abriste un grupo, solo los suyos, con días, volumen, servicios y todos los ids.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "Más datos en el Excel de la configuración",
+        texto: "La hoja de rutas ahora trae también el grupo, la región, la provincia y los días de cada ruta.",
+      },
+    ],
+  },
+  {
     version: "1.8.1",
     fecha: "2027-01-01",
     titulo: "El avance de las rutas, por grupos",

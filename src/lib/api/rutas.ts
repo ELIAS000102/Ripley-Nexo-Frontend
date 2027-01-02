@@ -1111,6 +1111,8 @@ export interface GrupoParaGuardar {
   nombre: string;
   opls: { code: string; zonas: string[] | null; color: string | null }[];
 }
+/** Qué se mira en el mapa: en Chile, región y comuna */
+export type TipoLugar = "departamento" | "provincia" | "distrito" | "region" | "comuna";
 /** Los ids de Ripley guardados: con ellos se piden las rutas sin buscar otra vez el OPL ni sus zonas */
 export interface ResumenIdsMapa {
   pais: Pais;
@@ -1224,6 +1226,9 @@ export const mapaRutas = {
     datos.append("archivo", archivo);
     return api.subir<{ grupos: GrupoMapaRutas[]; errores: string[] }>("/mapa-rutas/configuracion/importar", datos, { params: { pais } });
   },
+  /** Un .xlsx con las rutas guardadas que llegan a un lugar: sus distritos (ids de Ripley), de estos OPL */
+  exportarLugar: (pais: Pais, lugar: { tipo: TipoLugar; nombre: string; distritos: string[]; opls: string[] }) =>
+    descargar("POST", "/mapa-rutas/rutas/exportar", { params: { pais }, body: lugar }, `rutas-${lugar.tipo}-${pais}.xlsx`),
   ids: (pais: Pais) => api.get<ResumenIdsMapa>("/mapa-rutas/ids", { pais }),
   /** Vuelve a buscar en Ripley los ids de todos los OPL del mapa o de uno, contando el avance (flujo NDJSON) */
   actualizarIds: (pais: Pais, opl: string | null) => leerFlujo<EventoIdsMapa>("/mapa-rutas/ids/actualizar", { pais, ...(opl ? { opl } : {}) }),

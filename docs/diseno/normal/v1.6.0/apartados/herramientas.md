@@ -38,6 +38,8 @@ ocultar las demás; en «Por ruta» la intensidad del primario dice cuántos OPL
 lleva Distrito (Comuna en Chile), Grupo(s) y «Actualizar rutas», con la última actualización en una línea
 propia debajo; al elegir un distrito, el panel lista sus OPL en una sección plegable por grupo.
 Desde la 1.8.1, la tarjeta de avance de «Actualizar rutas» lleva una etiqueta por grupo, no por OPL.
+Desde la 1.9.0, en «Por ruta», a la derecha del camino hay un botón secundario pequeño que nombra el lugar abierto
+(«Exportar provincia»); con todo el país a la vista no sale.
 Desde la 1.7.1, la Configuración sigue a la del G12: índice con el resumen y los grupos (sin sus OPL), una tarjeta
 con el nombre y el buscador para agregar, y la tabla de OPL editable en cada fila (color, zonas, grupo y orden).
 Desde la 1.8.0, la barra de guardado lleva «Excel» (importar y exportar), el mismo menú que en los reportes, y el
