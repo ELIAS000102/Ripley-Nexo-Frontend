@@ -1196,7 +1196,7 @@ export interface ActualizacionMapaRutas {
   total: number;
   actual: string | null;
   error: string | null;
-  /** Un paso por OPL, contando zonas */
+  /** Un paso por OPL, contando zonas (el panel los junta por grupo) */
   pasos: { clave: string; titulo: string; total: number; hechas: number; errores: number }[];
   /** Un OPL, unos grupos o todo el país (los dos null) */
   parametros: { opl: string | null; grupos?: { id: string; nombre: string }[] | null } | null;

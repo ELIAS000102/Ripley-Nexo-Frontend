@@ -965,7 +965,7 @@ function Herramienta({ pais }: { pais: Pais }) {
               </div>
             </form>
           )}
-          {vista === "distrito" && <ProgresoRutas e={e} yo={yo} ahora={ahora} onCancelar={cancelar} />}
+          {vista === "distrito" && <ProgresoRutas e={e} grupos={config.data?.grupos} yo={yo} ahora={ahora} onCancelar={cancelar} />}
           {vista === "opl" && consulta && lecturaVista?.estado === "leyendo" && (
             <div className="aviso-linea mr-leyendo" role="status">
               <span className="giro-chico" aria-hidden="true" />

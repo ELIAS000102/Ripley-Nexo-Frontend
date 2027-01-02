@@ -41,6 +41,19 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.8.1",
+    fecha: "2027-01-01",
+    titulo: "El avance de las rutas, por grupos",
+    resumen: "Al actualizar las rutas del mapa, el avance enseña tus grupos en lugar de cada OPL.",
+    cambios: [
+      {
+        tipo: "mejora",
+        titulo: "Menos etiquetas mientras se actualiza",
+        texto: "Cada grupo sale una sola vez, con las zonas leídas de todos sus OPL. Así el mapa queda más arriba y ves de un vistazo cuánto falta.",
+      },
+    ],
+  },
+  {
     version: "1.8.0",
     fecha: "2027-01-01",
     titulo: "El mapa de rutas, con Excel e ids guardados",

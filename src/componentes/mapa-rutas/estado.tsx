@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Ahora, pasoActual, TarjetaProgreso, useUltima } from "@/componentes/progreso";
 import { NOMBRE_PAIS } from "@/hooks/use-pais";
-import type { EstadoMapaRutas, FotoMapaRutas } from "@/lib/api/rutas";
+import type { ActualizacionMapaRutas, EstadoMapaRutas, FotoMapaRutas, GrupoMapaRutas } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { duracion, fechaHora } from "@/lib/formato";
 
@@ -78,16 +78,34 @@ export function EstadoRutasLinea({ e, foto, yo, pais }: { e: EstadoMapaRutas | u
   );
 }
 
-/** La actualización en curso: quién, desde cuándo y cada OPL con sus zonas */
-export function ProgresoRutas({ e, yo, ahora, onCancelar }: { e: EstadoMapaRutas | undefined; yo: string | null; ahora: number; onCancelar: () => void }) {
+/**
+ * Los pasos llegan por OPL y se enseñan por grupo, sumando sus zonas: con decenas
+ * de OPL, uno por uno llenaba la pantalla. Sin la configuración aún, ninguno.
+ */
+function porGrupo(pasos: ActualizacionMapaRutas["pasos"], grupos: GrupoMapaRutas[] | undefined): ActualizacionMapaRutas["pasos"] {
+  if (!grupos) return [];
+  const grupoDe = new Map(grupos.flatMap((g) => g.opls.map((o) => [o.code, g] as const)));
+  const juntos = new Map<string, ActualizacionMapaRutas["pasos"][number]>();
+  for (const p of pasos) {
+    const g = grupoDe.get(p.clave);
+    const clave = g?.id ?? "";
+    const y = juntos.get(clave) ?? { clave, titulo: g?.nombre ?? "Otros", total: 0, hechas: 0, errores: 0 };
+    juntos.set(clave, { ...y, total: y.total + p.total, hechas: y.hechas + p.hechas, errores: y.errores + p.errores });
+  }
+  return [...juntos.values()];
+}
+
+/** La actualización en curso: quién, desde cuándo y cada grupo con sus zonas (o el OPL, si es uno solo) */
+export function ProgresoRutas({ e, grupos: configurados, yo, ahora, onCancelar }: { e: EstadoMapaRutas | undefined; grupos: GrupoMapaRutas[] | undefined; yo: string | null; ahora: number; onCancelar: () => void }) {
   const a = e?.enCurso ?? null;
   const x = useUltima(a);
   if (!x) return <div className="g12-progreso cerrado" />;
-  const actual = pasoActual(x.pasos ?? []);
+  const pasos = x.parametros?.opl ? (x.pasos ?? []) : porGrupo(x.pasos ?? [], configurados);
+  const actual = pasoActual(pasos);
   const grupos = x.parametros?.grupos ?? [];
   return (
     <TarjetaProgreso
-      x={x}
+      x={{ ...x, pasos }}
       abierta={!!a}
       yo={yo}
       que={
