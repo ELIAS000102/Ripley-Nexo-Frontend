@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Buscador, Desplegable, DesplegableVarios, type Sugerencia } from "@/componentes/controles";
 import { Icono } from "@/componentes/icono";
 import { useNotificar } from "@/componentes/notas";
+import { aplicar, BarraPendientes, claveRuta as clave, DiaRuta, EstadoRuta, limpiar, MillaRuta, porTamano, volumenAlReves, VolumenRuta, type Parcial } from "@/componentes/rutas-edicion";
 import { usePais } from "@/hooks/use-pais";
 import { rutasDespacho, type CambioRuta, type RutaDistrito, type TamanoBulto } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
@@ -36,9 +36,7 @@ function RutasDespacho({ pais }: { pais: Pais }) {
   const [consulta, setConsulta] = useState<{ opl: Sugerencia; zonas: string[] } | null>(null);
 
   const catalogos = useQuery({ queryKey: ["rutas-catalogos", pais], queryFn: () => rutasDespacho.catalogos(pais), staleTime: 10 * 60_000 });
-  // Del más chico al más grande, sin fiarse del orden en que lleguen: Free Shipping
-  // no trae orden y va primero (es el más chico). Así lo usan la barra y los desplegables
-  const tamanos = useMemo(() => [...(catalogos.data?.tamanos ?? [])].sort((x, y) => (x.orden ?? 0) - (y.orden ?? 0) || x.nombre.localeCompare(y.nombre, "es")), [catalogos.data]);
+  const tamanos = useMemo(() => porTamano(catalogos.data?.tamanos ?? []), [catalogos.data]);
   const buscar = useCallback(async (q: string) => (await rutasDespacho.buscar(q, pais)).opls.map((o) => ({ valor: o.id, cod: o.code, texto: o.nombre })), [pais]);
   const zonas = useQuery({ queryKey: ["rutas-zonas", pais, opl?.valor], queryFn: () => rutasDespacho.zonas(opl!.valor, pais), enabled: !!opl });
   const listaZonas = useMemo(() => zonas.data ?? [], [zonas.data]);
@@ -147,46 +145,6 @@ function RutasDespacho({ pais }: { pais: Pais }) {
   );
 }
 
-/** Lo editable de un distrito */
-type Parcial = Omit<CambioRuta, "distrito" | "mainRoute">;
-const clave = (f: RutaDistrito) => `${f.mainZone}|${f.mainRoute}|${f.distrito.id}`;
-
-/** Cómo queda la fila con sus cambios */
-function aplicar(f: RutaDistrito, c: Parcial | undefined, tamanos: TamanoBulto[]): RutaDistrito {
-  if (!c) return f;
-  const tam = (id: string | undefined, previo: RutaDistrito["volumenMin"]) => {
-    if (id === undefined) return previo;
-    const t = tamanos.find((x) => x.id === id);
-    return t ? { id: t.id, nombre: t.nombre, code: t.code } : previo;
-  };
-  return {
-    ...f,
-    activa: c.activa ?? f.activa,
-    frecuencia: c.frecuencia ?? f.frecuencia,
-    ultimaMilla: c.ultimaMilla ?? f.ultimaMilla,
-    formato: c.formato ? { id: c.formato, nombre: c.formato === 2 ? "Horas" : "Días" } : f.formato,
-    volumenMin: tam(c.volumenMin, f.volumenMin),
-    volumenMax: tam(c.volumenMax, f.volumenMax),
-  };
-}
-
-/** Solo lo que de verdad difiere de Ripley (volver a dejarlo como estaba lo quita) */
-function limpiar(f: RutaDistrito, c: Parcial): Parcial | undefined {
-  const fuera: Parcial = { ...c };
-  if (fuera.activa === f.activa) delete fuera.activa;
-  if (fuera.frecuencia && fuera.frecuencia.join() === f.frecuencia.join()) delete fuera.frecuencia;
-  if (fuera.ultimaMilla === f.ultimaMilla) delete fuera.ultimaMilla;
-  if (fuera.formato === (f.formato?.id ?? undefined)) delete fuera.formato;
-  if (fuera.volumenMin === f.volumenMin?.id) delete fuera.volumenMin;
-  if (fuera.volumenMax === f.volumenMax?.id) delete fuera.volumenMax;
-  return Object.keys(fuera).length ? fuera : undefined;
-}
-
-const ordenDe = (tamanos: TamanoBulto[], id?: string) => {
-  const t = tamanos.find((x) => x.id === id);
-  return t ? (t.orden ?? 0) : null;
-};
-
 function TablaRutas({
   pais,
   opl,
@@ -269,7 +227,6 @@ function TablaRutas({
     // Por lo que dice Ripley, no por lo editado: si no, la fila salta mientras se cambia
     .sort((a, b) => Number(b.f.activa) - Number(a.f.activa) || a.f.distrito.nombre.localeCompare(b.f.distrito.nombre, "es"));
 
-  const opcionesTamano = tamanos.map((t) => ({ valor: t.id, texto: t.nombre }));
   const cuantos = pendientes === 1 ? "1 distrito" : `${pendientes} distritos`;
 
   return (
@@ -350,7 +307,7 @@ function TablaRutas({
             <tbody>
               {visibles.map(({ f, v }) => {
                 const c = cambios[clave(f)];
-                const alReves = !!c && volumenAlReves(v, tamanos);
+                const comun = { v, c, de: v.distrito.nombre, deshabilitado: guardando, onCambio: (parte: Parcial) => cambiar(f, parte) };
                 return (
                   <tr key={clave(f)} className={`${v.activa ? "" : "inactiva"} ${c ? "sucia" : ""}`}>
                     <td>
@@ -365,79 +322,20 @@ function TablaRutas({
                       </td>
                     )}
                     <td>
-                      <button
-                        type="button"
-                        className={`etiqueta ruta-estado ${v.activa ? "bien" : "neutra"}${c?.activa !== undefined ? " cambiada" : ""}`}
-                        disabled={guardando}
-                        title={v.activa ? "Desactivar el distrito" : "Activar el distrito"}
-                        onClick={() => cambiar(f, { activa: !v.activa })}
-                      >
-                        {v.activa ? "Activo" : "Inactivo"}
-                      </button>
+                      <EstadoRuta {...comun} textos={["Activo", "Inactivo"]} />
                     </td>
-                    {DIAS_CORTOS.map((_, i) => {
-                      const dia = i + 1;
-                      const si = v.frecuencia.includes(dia);
-                      const distinto = si !== f.frecuencia.includes(dia);
-                      return (
-                        <td key={i} className="dia-col">
-                          <button
-                            type="button"
-                            className={`ruta-dia${si ? " si" : ""}${distinto ? " cambiada" : ""}`}
-                            disabled={guardando}
-                            aria-pressed={si}
-                            aria-label={`${si ? "Quitar" : "Poner"} el ${DIAS_LARGOS[i]} en ${v.distrito.nombre}`}
-                            title={`${si ? "Reparte" : "No reparte"} el ${DIAS_LARGOS[i]}: clic para cambiarlo`}
-                            onClick={() => cambiar(f, { frecuencia: si ? v.frecuencia.filter((d) => d !== dia) : [...v.frecuencia, dia].sort((a, b) => a - b) })}
-                          >
-                            {si ? <Icono nombre="check" /> : "–"}
-                          </button>
-                        </td>
-                      );
-                    })}
+                    {DIAS_CORTOS.map((_, i) => (
+                      <td key={i} className="dia-col">
+                        <DiaRuta f={f} dia={i + 1} {...comun}>
+                          {v.frecuencia.includes(i + 1) ? <Icono nombre="check" /> : "–"}
+                        </DiaRuta>
+                      </td>
+                    ))}
                     <td>
-                      <div className={`ruta-milla${c?.ultimaMilla !== undefined || c?.formato !== undefined ? " cambiada" : ""}`}>
-                        <input
-                          className="g12-input num"
-                          type="number"
-                          min={0}
-                          max={999}
-                          value={v.ultimaMilla}
-                          disabled={guardando}
-                          aria-label={`Última milla de ${v.distrito.nombre}`}
-                          onChange={(e) => {
-                            const n = Math.max(0, Math.min(999, Math.trunc(Number(e.target.value) || 0)));
-                            cambiar(f, { ultimaMilla: n });
-                          }}
-                        />
-                        <Desplegable
-                          mini
-                          ancho={110}
-                          valor={String(v.formato?.id ?? 1)}
-                          etiqueta={`Unidad de la última milla de ${v.distrito.nombre}`}
-                          deshabilitado={guardando}
-                          onCambio={(x) => cambiar(f, { formato: x === "2" ? 2 : 1 })}
-                          opciones={[
-                            { valor: "1", texto: v.ultimaMilla === 1 ? "día" : "días" },
-                            { valor: "2", texto: v.ultimaMilla === 1 ? "hora" : "horas" },
-                          ]}
-                        />
-                      </div>
+                      <MillaRuta {...comun} />
                     </td>
                     <td>
-                      <div className={`ruta-vol${alReves ? " mal" : ""}`}>
-                        <div className="ruta-vol-elige">
-                          <span className={c?.volumenMin !== undefined ? "cambiada" : ""}>
-                            <Desplegable mini ancho={170} valor={v.volumenMin?.id ?? null} vacio="Mínimo" etiqueta={`Volumen mínimo de ${v.distrito.nombre}`} deshabilitado={guardando} onCambio={(x) => cambiar(f, { volumenMin: x })} opciones={opcionesTamano} />
-                          </span>
-                          <span className="tenue-celda">→</span>
-                          <span className={c?.volumenMax !== undefined ? "cambiada" : ""}>
-                            <Desplegable mini ancho={170} valor={v.volumenMax?.id ?? null} vacio="Máximo" etiqueta={`Volumen máximo de ${v.distrito.nombre}`} deshabilitado={guardando} onCambio={(x) => cambiar(f, { volumenMax: x })} opciones={opcionesTamano} />
-                          </span>
-                        </div>
-                        <BarraVolumen v={v} tamanos={tamanos} />
-                        {alReves && <small className="ruta-vol-aviso">El mínimo es mayor que el máximo</small>}
-                      </div>
+                      <VolumenRuta {...comun} tamanos={tamanos} />
                     </td>
                   </tr>
                 );
@@ -459,41 +357,15 @@ function TablaRutas({
         </div>
       </section>
 
-      {typeof document !== "undefined" &&
-        createPortal(
-          <div className={`pendientes${pendientes ? "" : " cerrado"}`} role="region" aria-label="Cambios sin guardar">
-            <span>{guardando ? `Guardando ${cuantos} en Ripley…` : malas.length ? `${cuantos} sin guardar · revisa el volumen de ${malas.length === 1 ? malas[0].v.distrito.nombre : `${malas.length} distritos`}` : `${cuantos} sin guardar`}</span>
-            <button className="btn fantasma chico" disabled={guardando} onClick={() => setCambios({})}>
-              Descartar
-            </button>
-            <button className="btn primario chico" disabled={guardando || malas.length > 0} onClick={guardar}>
-              {guardando ? <span className="giro-chico" /> : null}
-              {guardando ? "Guardando…" : `Guardar ${cuantos}`}
-            </button>
-          </div>,
-          document.body,
-        )}
+      <BarraPendientes
+        hay={pendientes > 0}
+        cuantos={cuantos}
+        detalle={malas.length ? `revisa el volumen de ${malas.length === 1 ? malas[0].v.distrito.nombre : `${malas.length} distritos`}` : null}
+        guardando={guardando}
+        bloqueada={malas.length > 0}
+        onDescartar={() => setCambios({})}
+        onGuardar={guardar}
+      />
     </>
-  );
-}
-
-function volumenAlReves(v: RutaDistrito, tamanos: TamanoBulto[]) {
-  const desde = ordenDe(tamanos, v.volumenMin?.id);
-  const hasta = ordenDe(tamanos, v.volumenMax?.id);
-  return desde !== null && hasta !== null && desde > hasta;
-}
-
-/** Qué tamaños cubre el rango, entre todos los estándar (Free Shipping, el primero) */
-function BarraVolumen({ v, tamanos }: { v: RutaDistrito; tamanos: TamanoBulto[] }) {
-  const desde = ordenDe(tamanos, v.volumenMin?.id);
-  const hasta = ordenDe(tamanos, v.volumenMax?.id);
-  if (!tamanos.length || desde === null || hasta === null) return null;
-  return (
-    <span className="ruta-vol-barra" aria-hidden title={tamanos.map((t) => t.nombre).join(" · ")}>
-      {tamanos.map((t) => {
-        const o = t.orden ?? 0;
-        return <i key={t.id} className={o >= desde && o <= hasta ? "si" : ""} />;
-      })}
-    </span>
   );
 }

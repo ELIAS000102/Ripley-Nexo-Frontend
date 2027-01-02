@@ -41,6 +41,34 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.10.0",
+    fecha: "2027-01-02",
+    titulo: "Edita las rutas desde el mapa",
+    resumen: "En Mapa › Rutas puedes cambiar el estado, los días, la última milla y el volumen de cada ruta sin ir a «Rutas de despacho».",
+    cambios: [
+      {
+        tipo: "nuevo",
+        titulo: "Cambia la ruta donde la ves",
+        texto: "Haz clic en el estado o en un día, o elige la última milla y el volumen, en «Por ruta» y en «Por OPL». Puedes ir de un distrito a otro: los cambios te esperan en la barra de abajo hasta que los guardes o los descartes.",
+      },
+      {
+        tipo: "nuevo",
+        titulo: "Se guarda en Ripley y lo ve todo el equipo",
+        texto: "Al guardar, el mapa de todos cambia sin «Actualizar rutas». Si otra persona cambió lo mismo antes que tú, no se pisa: te enseña cómo quedó y tú decides.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "«Por ruta», primero y más claro",
+        texto: "«Rutas» se abre en «Por ruta», y cada OPL va en su fila con su zona, sin puntos de colores. Los colores quedan en «Por OPL», donde son los del mapa.",
+      },
+      {
+        tipo: "arreglo",
+        titulo: "Enter en el buscador ya no actualiza las rutas",
+        texto: "Al buscar un distrito, pulsar Enter podía empezar «Actualizar rutas» para todo el equipo. Ahora solo empieza con su botón.",
+      },
+    ],
+  },
+  {
     version: "1.9.1",
     fecha: "2027-01-02",
     titulo: "Exporta cada departamento y cada región completos",

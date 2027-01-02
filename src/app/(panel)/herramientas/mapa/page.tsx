@@ -6,6 +6,7 @@ import { Buscador, DesplegableVarios, Segmento, type Sugerencia } from "@/compon
 import { useEnVivo } from "@/componentes/en-vivo";
 import { Icono } from "@/componentes/icono";
 import { ConfiguracionMapaRutasVista } from "@/componentes/mapa-rutas/configuracion";
+import { conZona, EdicionMapaRutas } from "@/componentes/mapa-rutas/edicion";
 import { ESTADO_ACT, EstadoRutasLinea, ProgresoRutas } from "@/componentes/mapa-rutas/estado";
 import { PanelRutas, type Ambito, type ContenidoPanel, type Destino, type Miga, type Navegar } from "@/componentes/mapa-rutas/panel";
 import { useNotificar } from "@/componentes/notas";
@@ -13,7 +14,7 @@ import { Pestanas } from "@/componentes/pestanas";
 import { useAltoDisponible } from "@/hooks/use-alto-disponible";
 import { NOMBRE_PAIS, usePais } from "@/hooks/use-pais";
 import { useSesion } from "@/hooks/use-sesion";
-import { mapaRutas, rutasDespacho, type ConsultaOplMapa, type EstadoMapaRutas, type FotoMapaRutas } from "@/lib/api/rutas";
+import { mapaRutas, rutasDespacho, type ConsultaOplMapa, type EstadoMapaRutas, type FotoMapaRutas, type RutaDistrito } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { bonito, claveDep, claveProv, claveSub, colorOpl, colorZona, contar, nActivos, nDistritos, ubicar, type Conteo } from "@/lib/mapa-rutas";
 import { REGIONES, VISTA_CHILE } from "@/lib/mapa-chile";
@@ -416,13 +417,12 @@ export default function PaginaMapa() {
 type Vista = "mapa" | "opl" | "distrito" | "config";
 type Modo = "opl" | "distrito";
 const DESCRIPCION: Record<Exclude<Vista, "mapa">, string> = {
-  opl: "Dónde llegan las rutas de un OPL: búscalo con sus zonas y el mapa se acerca a sus distritos. Lo que buscas lo ves solo tú.",
-  distrito: "Qué OPL llegan a un distrito: búscalo, o elígelo en el mapa, y verás la ruta de cada uno. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
+  opl: "Dónde llegan las rutas de un OPL: búscalo con sus zonas, cámbialas aquí mismo y guárdalas en Ripley. Lo que buscas lo ves solo tú.",
+  distrito: "Qué OPL llegan a un distrito: búscalo, o elígelo en el mapa, para ver la ruta de cada uno y cambiarla. «Actualizar rutas» vuelve a leer los de los grupos elegidos para todo el equipo.",
   config: "Los grupos de OPL cuyas rutas se guardan para el mapa: se agregan poco a poco y cada OPL lleva sus zonas y su color.",
 };
 /** Los mismos textos donde el país no tiene distritos, sino comunas */
 const DESCRIPCION_CL: Partial<typeof DESCRIPCION> = {
-  opl: DESCRIPCION.opl.replace("distritos", "comunas"),
   distrito: DESCRIPCION.distrito.replace("un distrito: búscalo, o elígelo", "una comuna: búscala, o elígela"),
 };
 const nDe = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
@@ -468,7 +468,7 @@ function Herramienta({ pais }: { pais: Pais }) {
   /** Las pestañas con mapa ya abiertas: cada una tiene el suyo y lo conserva al volver */
   const [abiertas, setAbiertas] = useState<ReadonlySet<Vista>>(() => new Set<Vista>(["mapa"]));
   /** El modo de «Rutas» en el que se estaba, para volver a él desde otra pestaña */
-  const [modo, setModo] = useState<Modo>("opl");
+  const [modo, setModo] = useState<Modo>("distrito");
   const setVista = useCallback((v: Vista) => {
     setVistaSola(v);
     if (v === "opl" || v === "distrito") setModo(v);
@@ -605,6 +605,15 @@ function Herramienta({ pais }: { pais: Pais }) {
     },
     [pais, notificar],
   );
+  /** Una zona editada, como quedó en Ripley: en lo que leyó esta persona y en la foto, sin esperar a que llegue la nueva */
+  const ponerZona = useCallback(
+    (mainZone: string, rutas: RutaDistrito[]) => {
+      setLecturas((v) => Object.fromEntries(Object.entries(v).map(([code, x]) => [code, x.resultado ? { ...x, resultado: { ...x.resultado, rutas: conZona(x.resultado.rutas, mainZone, rutas) } } : x])));
+      cliente.setQueriesData<{ foto: FotoMapaRutas | null }>({ queryKey: ["mapa-rutas-foto", pais] }, (d) => (d?.foto ? { foto: { ...d.foto, rutas: conZona(d.foto.rutas, mainZone, rutas) } } : d));
+      void cliente.invalidateQueries({ queryKey: ["mapa-rutas-estado", pais] });
+    },
+    [cliente, pais],
+  );
   const cancelarLectura = (code: string) => {
     cortes.current.get(code)?.abort();
     setLecturas((v) => {
@@ -696,8 +705,7 @@ function Herramienta({ pais }: { pais: Pais }) {
     },
     [pais, cliente, notificar],
   );
-  const actualizar = (ev: FormEvent) => {
-    ev.preventDefault();
+  const actualizar = () => {
     if (!gruposElegidos.length) return;
     void lanzar(todosLosGrupos ? {} : { grupos: gruposElegidos });
   };
@@ -863,10 +871,10 @@ function Herramienta({ pais }: { pais: Pais }) {
     <div className="campo">
       <label>Buscar</label>
       <Segmento<Modo>
-        etiqueta="Buscar por OPL o por ruta"
+        etiqueta="Buscar por ruta o por OPL"
         opciones={[
-          { valor: "opl", texto: "Por OPL" },
           { valor: "distrito", texto: "Por ruta" },
+          { valor: "opl", texto: "Por OPL" },
         ]}
         valor={modo}
         onCambio={setVista}
@@ -933,7 +941,7 @@ function Herramienta({ pais }: { pais: Pais }) {
               </button>
             </form>
           ) : (
-            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "auto minmax(0, 1.4fr) minmax(0, 1.2fr) auto" }} onSubmit={actualizar}>
+            <form className="bloque filtros mr-filtros" style={{ gridTemplateColumns: "auto minmax(0, 1.4fr) minmax(0, 1.2fr) auto" }} onSubmit={(ev) => ev.preventDefault()}>
               {selectorModo}
               <div className="campo">
                 <label htmlFor="mr-distrito">{pais === "CL" ? "Comuna" : "Distrito"}</label>
@@ -951,7 +959,10 @@ function Herramienta({ pais }: { pais: Pais }) {
                   opciones={grupos.map((g) => ({ valor: g.id, texto: g.nombre, extra: <span className="tenue mr-op-cuenta">{g.opls.length} OPL</span> }))}
                 />
               </div>
+              {/* No es el botón del formulario: Enter en el buscador no debe cambiar el mapa de todos */}
               <button
+                type="button"
+                onClick={actualizar}
                 className="btn primario"
                 style={{ height: 38 }}
                 disabled={ocupado || !gruposElegidos.length}
@@ -995,9 +1006,11 @@ function Herramienta({ pais }: { pais: Pais }) {
       )}
       {vista === "config" && <ConfiguracionMapaRutasVista pais={pais} yo={yo} ocupado={!!a} />}
       {/* Un mapa por pestaña, independientes: lo que se abre o se acerca en uno no mueve los otros. Los ya abiertos quedan montados (ocultos) para volver como estaban */}
+      <EdicionMapaRutas pais={pais} visible={vista === "opl" || vista === "distrito"} onZona={ponerZona}>
       {(["mapa", "opl", "distrito"] as const).map(
         (v) => abiertas.has(v) && <VistaMapa key={v} mapa={mapa} ordenAlfabetico={pais === "PE"} rutas={v === "mapa" ? undefined : capas[v]} activa={vista === v} enlace={v === "distrito" ? { destino, onElegido: alElegirDistrito } : undefined} />,
       )}
+      </EdicionMapaRutas>
     </>
   );
 }

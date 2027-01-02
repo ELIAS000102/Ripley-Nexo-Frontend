@@ -398,23 +398,51 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-panel > ul.mr-lista { margin: 0 8px; }
 .mapa-lista button.mr-dist { display: grid; gap: 6px; width: 100%; padding: 8px 10px; }
 .mapa-lista button.mr-dist:disabled { cursor: default; }
-/* La ruta del distrito elegido en el mapa, sombreada entre las demás */
-.mapa-lista ul button.mr-dist.activo { background: var(--primario-suave); box-shadow: inset 3px 0 0 var(--primario); }
-.mr-dist.activo .mr-semana i { background: var(--superficie); }
 .mr-dist-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .mr-dist-cab b { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; color: var(--tinta); }
 .mr-dist-cab small { flex: none; font-size: 12px; color: var(--apagado); }
-.mr-dist-cab .etiqueta, .mr-ruta .etiqueta { height: 20px; font-size: 11px; }
-.mr-ruta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--apagado); }
-.mr-ruta + .mr-ruta { padding-top: 6px; border-top: 1px dashed var(--linea); }
-.mr-ruta .etiqueta { margin-left: auto; }
-.mr-zona-nombre { font-style: italic; }
-/* Por ruta: filas sin clic; cada OPL o ruta con su menú «⋯» */
+.mr-dist-cab .etiqueta { height: 20px; font-size: 11px; }
+/* Una ruta del cuadro, que se edita ahí mismo: los controles son los de «Rutas de despacho», sin borde hasta pasar por ellos.
+   Las reglas llevan tres clases porque .mapa-lista da a todos sus botones el aspecto de una fila */
+.mr-r { display: grid; gap: 8px; padding: 10px 10px 12px; border-radius: var(--r-1); transition: background-color 0.15s; content-visibility: auto; contain-intrinsic-size: auto 118px; }
+.mapa-lista ul.mr-lista > li + li:has(> .mr-r) { border-top: 1px solid var(--linea); }
+.mr-r + .mr-r { margin-top: 2px; }
+.mr-r.activo { background: var(--primario-suave); box-shadow: inset 3px 0 0 var(--primario); }
+.mr-r.sucia { background: color-mix(in srgb, var(--alerta) 7%, transparent); box-shadow: inset 3px 0 0 var(--alerta); }
+.mr-r-cab { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.mapa-lista .mr-r .mr-r-nombre { display: grid; flex: 1; gap: 2px; width: auto; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: none; text-align: left; }
+.mr-r-nombre b { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--tinta); overflow-wrap: anywhere; }
+.mr-r-nombre small { font-size: 12px; color: var(--apagado); overflow-wrap: anywhere; }
+.mapa-lista .mr-r button.mr-r-nombre:hover:not(:disabled) b { color: var(--primario); }
+.mapa-lista .mr-r .ruta-estado { width: auto; min-height: 0; height: 24px; margin-top: -1px; padding: 0 10px; border-radius: 999px; font-size: 12px; }
+.mapa-lista .mr-r .ruta-estado.bien, .mapa-lista .mr-r .ruta-estado.bien:hover { color: var(--bien); background: var(--bien-suave); }
+.mapa-lista .mr-r .ruta-estado.neutra, .mapa-lista .mr-r .ruta-estado.neutra:hover { color: var(--apagado); background: var(--superficie-2); }
+.mapa-lista .mr-r .ruta-estado:hover:not(:disabled):not(.cambiada) { box-shadow: 0 0 0 1px currentColor; }
+.mr-r-cab .mr-mas { margin: -4px -4px 0 -2px; }
+.mr-r-campos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.mr-r-dias { display: flex; gap: 4px; }
+.mapa-lista .mr-r .ruta-dia { width: 26px; min-height: 0; height: 26px; padding: 0; border-radius: 7px; text-align: center; font-size: 12px; font-weight: 600; color: var(--apagado); background: var(--superficie-2); }
+.mapa-lista .mr-r .ruta-dia.si { color: var(--primario); background: color-mix(in srgb, var(--primario) 20%, var(--superficie)); }
+.mapa-lista .mr-r .ruta-dia:hover:not(:disabled):not(.cambiada) { box-shadow: inset 0 0 0 1px var(--primario); }
+.mapa-lista .mr-r.inactiva .ruta-dia.si { color: var(--tinta-2); background: color-mix(in srgb, var(--tinta) 12%, var(--superficie)); }
+.mr-r-milla { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apagado); }
+.mr-r .ruta-milla .g12-input.num { width: 44px; height: 28px; padding: 0 6px; text-align: center; }
+.mapa-lista .mr-r .desplegable { width: auto; max-width: 100%; min-height: 0; height: 28px; padding: 0 6px 0 8px; font-size: 12.5px; color: var(--tinta-2); background: var(--superficie-2); border-color: transparent; }
+.mr-r .ruta-milla .g12-input { background: var(--superficie-2); border-color: transparent; }
+.mapa-lista .mr-r .desplegable:hover:not(:disabled), .mr-r .ruta-milla .g12-input:hover:not(:disabled) { border-color: var(--tenue); background: var(--superficie); color: var(--tinta); }
+.mr-r.activo .desplegable.mini, .mr-r.activo .ruta-milla .g12-input { background: var(--superficie); }
+.mr-r .ruta-milla .g12-input:focus { border-color: var(--primario); background: var(--superficie); }
+.mr-r .ruta-vol { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.mr-r .ruta-vol-elige { min-width: 0; }
+.mr-r .ruta-vol-elige > span { min-width: 0; }
+.mr-r .ruta-vol-barra { flex: 1 1 80px; }
+.mr-r.inactiva .ruta-vol:not(.mal) .ruta-vol-barra i.si { background: var(--apagado); border-color: var(--apagado); }
+.mr-r .ruta-vol-aviso { flex-basis: 100%; }
+/* Con la barra de «Guardar» abajo, la última ruta no queda detrás */
+.mr-panel.con-cambios { padding-bottom: 76px; }
+/* Por ruta, fuera de un distrito: los OPL, sin clic, con su menú «⋯» */
 .mapa-lista li.mr-fila { display: grid; gap: 6px; padding: 8px 4px 8px 10px; border-radius: var(--r-1); }
 .mapa-lista li.mr-fila + li.mr-fila { border-top: 1px solid var(--linea); border-radius: 0; }
-.mr-ruta-fila { display: flex; align-items: center; gap: 6px; }
-.mr-ruta-fila > .mr-ruta { flex: 1; min-width: 0; }
-.mr-ruta-fila + .mr-ruta-fila { padding-top: 6px; border-top: 1px dashed var(--linea); }
 /* Configuración por grupos: los OPL de cada grupo, un poco metidos en el índice */
 /* «Por ruta»: la lista de grupos y la cabecera del grupo abierto */
 .mapa-lista button.mr-abrir-grupo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; }
@@ -453,9 +481,6 @@ html:not([data-tema="oscuro"]) .mapa-peru .mp-pais { filter: drop-shadow(0 10px 
 .mr-tambien { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; font-weight: 500; color: var(--alerta); }
 .mr-tambien > span { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); }
 .mr-tambien .mr-punto, .mr-zona > summary .mr-punto { margin-right: 0; }
-.mr-semana { display: inline-flex; gap: 2px; }
-.mr-semana i { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 11px; font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--apagado) 55%, transparent); background: color-mix(in srgb, var(--tinta) 5%, transparent); }
-.mr-semana i.si { color: var(--primario); background: var(--primario-suave); }
 .mr-sin-ubicar { margin: 10px 16px 0; font-size: 12.5px; color: var(--apagado); }
 .mr-sin-ubicar summary { cursor: pointer; font-weight: 500; color: var(--alerta); }
 .mr-sin-ubicar p { margin: 6px 0; }
@@ -633,7 +658,7 @@ table.dias { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pag:disabled { color: var(--tenue); cursor: default; }
 
 /* Cambios sin guardar (varios días) */
-.pendientes { position: fixed; z-index: 40; left: calc(50% + var(--ancho-lateral) / 2); bottom: 20px; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--r-2); background: var(--tinta); color: var(--lienzo); box-shadow: var(--sombra-2); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.pendientes { position: fixed; z-index: 40; width: max-content; max-width: calc(100vw - 24px); left: calc(50% + var(--ancho-lateral) / 2); bottom: 20px; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--r-2); background: var(--tinta); color: var(--lienzo); box-shadow: var(--sombra-2); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
 .pendientes.cerrado { transform: translate(-50%, 16px); opacity: 0; pointer-events: none; }
 /* Un día del picking (ST y CDs) con un cambio sin guardar: una esquina, como la nota de una celda de Excel. Enseña ya el valor nuevo */
 td.cambio-pendiente, tr.cambio-pendiente > td:first-child { position: relative; }

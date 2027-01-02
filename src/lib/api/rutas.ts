@@ -1056,6 +1056,8 @@ export interface CambioRuta {
   formato?: 1 | 2;
   volumenMin?: string;
   volumenMax?: string;
+  /** Cómo se veía lo que cambia (con nombres): si en Ripley ya no es así, 409 y no se guarda */
+  antes?: { activa?: boolean; frecuencia?: number[]; ultimaMilla?: number; formato?: string | null; volumenMin?: string | null; volumenMax?: string | null };
 }
 
 export const rutasDespacho = {
@@ -1229,6 +1231,11 @@ export const mapaRutas = {
   /** Un .xlsx con las rutas guardadas que llegan a un lugar: sus distritos (ids de Ripley), de estos OPL */
   exportarLugar: (pais: Pais, lugar: { tipo: TipoLugar; nombre: string; distritos: string[]; opls: string[] }) =>
     descargar("POST", "/mapa-rutas/rutas/exportar", { params: { pais }, body: lugar }, `rutas-${lugar.tipo}-${pais}.xlsx`),
+  /**
+   * Guarda en Ripley los cambios de una zona y los pasa a las rutas de todos. Devuelve la zona releída;
+   * 409 (motivo 'ruta', con `rutas` como están ahora) si alguien cambió lo mismo mientras tanto
+   */
+  guardarRutas: (pais: Pais, mainZone: string, cambios: CambioRuta[]) => api.put<{ guardados: number; rutas: RutaDistrito[] }>("/mapa-rutas/rutas", { pais, mainZone, cambios }),
   ids: (pais: Pais) => api.get<ResumenIdsMapa>("/mapa-rutas/ids", { pais }),
   /** Vuelve a buscar en Ripley los ids de todos los OPL del mapa o de uno, contando el avance (flujo NDJSON) */
   actualizarIds: (pais: Pais, opl: string | null) => leerFlujo<EventoIdsMapa>("/mapa-rutas/ids/actualizar", { pais, ...(opl ? { opl } : {}) }),

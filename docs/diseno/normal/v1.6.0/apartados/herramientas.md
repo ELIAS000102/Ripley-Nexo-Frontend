@@ -38,6 +38,13 @@ ocultar las demás; en «Por ruta» la intensidad del primario dice cuántos OPL
 lleva Distrito (Comuna en Chile), Grupo(s) y «Actualizar rutas», con la última actualización en una línea
 propia debajo; al elegir un distrito, el panel lista sus OPL en una sección plegable por grupo.
 Desde la 1.8.1, la tarjeta de avance de «Actualizar rutas» lleva una etiqueta por grupo, no por OPL.
+
+Desde la 1.10.0, «Rutas» se abre en «Por ruta» (primero en el segmentado) y cada ruta del cuadro se edita ahí mismo
+(`.mr-r`): nombre y zona a la izquierda, el estado como etiqueta que se pulsa y el menú «⋯» a la derecha; debajo, los
+siete días en cuadros de 26 px (los que reparte, en el color primario), la última milla y el volumen con su barra. Los
+controles van sobre `--superficie-2`, sin borde hasta pasar por ellos. Lo cambiado lleva un aro `--alerta` y la fila, un
+fondo y un filo del mismo color, y abajo sale la barra de pendientes de «Rutas de despacho». Una ruta inactiva apaga sus
+días y su barra. Los puntos de color son solo de «Por OPL».
 Desde la 1.9.0, en «Por ruta», a la derecha del camino hay un botón secundario pequeño que nombra el lugar abierto
 («Exportar provincia»); con todo el país a la vista no sale.
 Desde la 1.7.1, la Configuración sigue a la del G12: índice con el resumen y los grupos (sin sus OPL), una tarjeta
