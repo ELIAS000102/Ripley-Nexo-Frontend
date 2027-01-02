@@ -1,6 +1,7 @@
 import type { FotoMapaRutas, LugarRipley, RutaFoto } from "@/lib/api/rutas";
 import type { Pais } from "@/lib/api/sesion";
 import { limpiar } from "@/lib/formato";
+import { COMUNAS_DEL_MAPA, DISTRITOS_DEL_MAPA } from "@/lib/lugares-mapa";
 import { REGIONES } from "@/lib/mapa-chile";
 import { DEPARTAMENTOS } from "@/lib/mapa-peru";
 import { PROVINCIAS_PE } from "@/lib/mapa-peru-provincias";
@@ -10,8 +11,10 @@ import { PROVINCIAS_PE } from "@/lib/mapa-peru-provincias";
  * región, su provincia (Perú) y su nombre; el mapa tiene los suyos. Se unen por
  * el nombre: sin tildes, sin mayúsculas, sin signos y sin los prefijos que
  * Ripley a veces añade («Región de…», «Prov. Const. del…», «Miraflores
- * (Lima)»), y con una tabla de alias para los que se llaman distinto. Lo que no
- * se une se lista aparte («sin ubicar en el mapa»), para añadir su alias.
+ * (Lima)»), y con una tabla de alias para los que se llaman distinto. Si no basta,
+ * vale una escritura parecida y, para el departamento o la región, el código
+ * oficial del distrito. Lo que aun así no se une se lista aparte («sin ubicar en
+ * el mapa»), para añadir su alias.
  *
  * Las claves con las que el mapa busca el color de una zona:
  *  - departamento o región: la clave del departamento (Perú: «LA LIBERTAD») o
@@ -72,19 +75,30 @@ export const claveSub = (dep: string, prov: string | null, nombre: string) => `$
 export interface Ubicacion {
   dep: string;
   prov: string | null;
-  /** La clave del distrito (claveSub); null si su provincia no se encontró */
+  /** La clave del distrito (claveSub), aunque el mapa no lo tenga; null si su provincia no se encontró */
   sub: string | null;
 }
 export interface SinUbicar {
   id: string;
   lugar: LugarRipley | null;
-  /** «región», «provincia» o «lugar» (el distrito no está en el árbol de regiones) */
-  falta: "region" | "provincia" | "lugar";
+  /**
+   * Qué no se encontró: la región, la provincia, el distrito (sí su provincia o su región: sus rutas
+   * cuentan ahí) o «lugar» (no está en el árbol de regiones de Ripley)
+   */
+  falta: "region" | "provincia" | "distrito" | "lugar";
 }
 
 const DEP_PE = new Map(DEPARTAMENTOS.map((d) => [normalizar(d.nombre), claveDep(d.nombre)]));
 const REG_CL = new Map(REGIONES.map((r) => [normalizar(r.nombre), r.nombre]));
-const PROV_PE = new Map<string, Map<string, string>>();
+/** Las dos primeras cifras del ubigeo del INEI: los departamentos, en orden alfabético */
+const DEP_POR_CODIGO = "AMAZONAS,ANCASH,APURIMAC,AREQUIPA,AYACUCHO,CAJAMARCA,CALLAO,CUSCO,HUANCAVELICA,HUANUCO,ICA,JUNIN,LA LIBERTAD,LAMBAYEQUE,LIMA,LORETO,MADRE DE DIOS,MOQUEGUA,PASCO,PIURA,PUNO,SAN MARTIN,TACNA,TUMBES,UCAYALI".split(",");
+/** Lo que va delante de las tres últimas cifras del código de una comuna: el número oficial de su región */
+const REG_POR_CODIGO = ["Tarapacá", "Antofagasta", "Atacama", "Coquimbo", "Valparaíso", "O'Higgins", "Maule", "Biobío", "La Araucanía", "Los Lagos", "Aysén", "Magallanes", "Metropolitana", "Los Ríos", "Arica y Parinacota", "Ñuble"];
+
+/** Los nombres de un sitio del mapa, ya normalizados, con el que hay que usar */
+type Nombres = Map<string, string>;
+const nombresDe = (lista: string) => new Map(lista.split("|").map((n) => [normalizar(n), n]));
+const PROV_PE = new Map<string, Nombres>();
 const PROV_GLOBAL = new Map<string, { dep: string; nombre: string }[]>();
 for (const p of PROVINCIAS_PE) {
   const n = normalizar(p.nombre);
@@ -92,41 +106,122 @@ for (const p of PROVINCIAS_PE) {
   PROV_PE.get(p.departamento)!.set(n, p.nombre);
   PROV_GLOBAL.set(n, [...(PROV_GLOBAL.get(n) ?? []), { dep: p.departamento, nombre: p.nombre }]);
 }
+const DISTRITOS = new Map(Object.entries(DISTRITOS_DEL_MAPA).map(([prov, lista]) => [prov, nombresDe(lista)]));
+const COMUNAS = new Map(Object.entries(COMUNAS_DEL_MAPA).map(([region, lista]) => [region, nombresDe(lista)]));
+/** La región de cada comuna: en Chile no hay dos con el mismo nombre */
+const REGION_DE_COMUNA = new Map([...COMUNAS].flatMap(([region, nombres]) => [...nombres.keys()].map((n) => [n, region] as const)));
 
-/** Dónde cae cada distrito de la foto, y los que no se pudieron poner */
-export function ubicar(foto: FotoMapaRutas, pais: Pais) {
+/** Cuántas letras hay que cambiar para pasar de un nombre al otro */
+function cambios(a: string, b: string) {
+  let fila = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const otra = [i];
+    for (let j = 1; j <= b.length; j++) otra[j] = Math.min(fila[j] + 1, otra[j - 1] + 1, fila[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    fila = otra;
+  }
+  return fila[b.length];
+}
+/** «carlos f fitzcarrald» y «carlos fermin fitzcarrald»: las palabras del más corto (dos o más) están en el otro, enteras o abreviadas */
+function abreviado(a: string, b: string) {
+  const [corto, largo] = [a.split(" "), b.split(" ")].sort((x, y) => x.length - y.length);
+  if (corto.length < 2) return false;
+  const quedan = [...largo];
+  return corto.every((p) => {
+    const i = quedan.findIndex((q) => q.startsWith(p) || p.startsWith(q));
+    if (i >= 0) quedan.splice(i, 1);
+    return i >= 0;
+  });
+}
+/**
+ * El nombre del mapa que corresponde a uno de Ripley: el mismo o, si no está, el
+ * único que se escribe casi igual («Raimondi» y «Raymondi», «Sarasara» y «Sara
+ * Sara», abreviado). Si hay dos posibles, ninguno: mejor avisar que adivinar.
+ */
+function parecido(nombre: string, nombres: Nombres | undefined): string | null {
+  if (!nombres) return null;
+  const n = normalizar(nombre);
+  const mismo = nombres.get(n);
+  if (mismo) return mismo;
+  const junto = n.replaceAll(" ", "");
+  for (const vale of [
+    (x: string) => x.replaceAll(" ", "") === junto,
+    (x: string) => n.length > 4 && cambios(n, x) <= Math.max(1, Math.floor(Math.min(n.length, x.length) / 8)),
+    (x: string) => abreviado(n, x),
+  ]) {
+    const hay = [...nombres].filter(([x]) => vale(x));
+    if (hay.length) return hay.length === 1 ? hay[0][1] : null;
+  }
+  return null;
+}
+/** Una región con su nombre o con el nombre y algo más: «I Región de Tarapacá», «Aysén del Gral. Carlos Ibáñez del Campo» */
+function region(nombre: string, regiones: Nombres): string | null {
+  const n = normalizar(nombre);
+  const mismo = regiones.get(n);
+  if (mismo) return mismo;
+  const hay = [...regiones].filter(([x]) => ` ${n} `.includes(` ${x} `));
+  return hay.length === 1 ? hay[0][1] : null;
+}
+const soloCifras = (codigo: string | undefined) => (/^\d+$/.test(codigo ?? "") ? (codigo as string) : "");
+
+type Puesto = Ubicacion & { falta?: SinUbicar["falta"] };
+function enPeru(lugar: LugarRipley): Puesto | null {
+  const codigo = soloCifras(lugar.identifier);
+  let dep = region(lugar.region, DEP_PE) ?? (codigo.length === 5 || codigo.length === 6 ? DEP_POR_CODIGO[Number(codigo.slice(0, -4)) - 1] : undefined) ?? null;
+  let prov: string | null = null;
+  if (lugar.provincia) {
+    const n = normalizar(lugar.provincia);
+    prov = (dep && PROV_PE.get(dep)?.get(n)) || null;
+    // Una provincia que Ripley pone en otro departamento (el Callao en Lima, por ejemplo): si su nombre es único, vale
+    const otras = PROV_GLOBAL.get(n);
+    if (!prov && otras?.length === 1) {
+      dep = otras[0].dep;
+      prov = otras[0].nombre;
+    }
+    if (!prov && dep) prov = parecido(lugar.provincia, PROV_PE.get(dep));
+  }
+  if (!dep) return null;
+  // Sin provincia reconocible: la del único distrito del departamento que se llama así
+  if (!prov) {
+    const n = normalizar(lugar.distrito);
+    const hay = [...(PROV_PE.get(dep)?.values() ?? [])].filter((p) => DISTRITOS.get(claveProv(dep, p))?.has(n));
+    if (hay.length === 1) prov = hay[0];
+  }
+  if (!prov) return { dep, prov, sub: null, falta: "provincia" };
+  const distrito = parecido(lugar.distrito, DISTRITOS.get(claveProv(dep, prov)));
+  return { dep, prov, sub: claveSub(dep, prov, distrito ?? lugar.distrito), falta: distrito ? undefined : "distrito" };
+}
+function enChile(lugar: LugarRipley): Puesto | null {
+  const deRipley = region(lugar.region, REG_CL);
+  const n = normalizar(lugar.distrito);
+  // Manda la comuna: Ripley puede dejarla en la región de antes (Chillán en el Biobío, y no en Ñuble)
+  const suya = REGION_DE_COMUNA.get(n);
+  if (suya) return { dep: suya, prov: null, sub: claveSub(suya, null, lugar.distrito) };
+  const codigo = soloCifras(lugar.identifier);
+  const dep = deRipley ?? (codigo.length === 4 || codigo.length === 5 ? REG_POR_CODIGO[Number(codigo.slice(0, -3)) - 1] : undefined);
+  if (!dep) return null;
+  const comuna = parecido(lugar.distrito, COMUNAS.get(dep));
+  return { dep, prov: null, sub: claveSub(dep, null, comuna ?? lugar.distrito), falta: comuna ? undefined : "distrito" };
+}
+
+/**
+ * Dónde cae cada distrito de la foto, y los que no se pudieron poner. Primero por
+ * sus nombres, luego por una escritura parecida y, para el departamento o la
+ * región, por su código oficial. scripts/lugares-mapa.mjs lo comprueba con
+ * todos los lugares del mapa.
+ */
+export function ubicar(foto: Pick<FotoMapaRutas, "rutas" | "lugares">, pais: Pais) {
   const donde = new Map<string, Ubicacion>();
   const sinUbicar: SinUbicar[] = [];
-  const ids = new Set(foto.rutas.map((r) => r.distrito));
-  for (const id of ids) {
+  for (const id of new Set(foto.rutas.map((r) => r.distrito))) {
     const lugar = foto.lugares[id] ?? null;
-    if (!lugar) {
-      sinUbicar.push({ id, lugar, falta: "lugar" });
+    const puesto = lugar && (pais === "CL" ? enChile(lugar) : enPeru(lugar));
+    if (!puesto) {
+      sinUbicar.push({ id, lugar, falta: lugar ? "region" : "lugar" });
       continue;
     }
-    if (pais === "CL") {
-      const region = REG_CL.get(normalizar(lugar.region));
-      if (region) donde.set(id, { dep: region, prov: null, sub: claveSub(region, null, lugar.distrito) });
-      else sinUbicar.push({ id, lugar, falta: "region" });
-      continue;
-    }
-    let dep = DEP_PE.get(normalizar(lugar.region)) ?? null;
-    let prov: string | null = null;
-    if (lugar.provincia) {
-      const n = normalizar(lugar.provincia);
-      prov = (dep && PROV_PE.get(dep)?.get(n)) || null;
-      // Una provincia que Ripley pone en otro departamento (el Callao en Lima, por ejemplo): si su nombre es único, vale
-      const otras = PROV_GLOBAL.get(n);
-      if (!prov && otras?.length === 1) {
-        dep = otras[0].dep;
-        prov = otras[0].nombre;
-      }
-    }
-    if (!dep) sinUbicar.push({ id, lugar, falta: "region" });
-    else {
-      donde.set(id, { dep, prov, sub: prov ? claveSub(dep, prov, lugar.distrito) : null });
-      if (!prov) sinUbicar.push({ id, lugar, falta: "provincia" });
-    }
+    const { falta, ...d } = puesto;
+    donde.set(id, d);
+    if (falta) sinUbicar.push({ id, lugar, falta });
   }
   return { donde, sinUbicar };
 }
@@ -166,10 +261,10 @@ export function contar(rutas: RutaFoto[], u: Ubicados) {
 }
 
 /** Si la ruta cae en el ámbito que se mira en el mapa (todo el país, un departamento, una provincia o un distrito) */
-export function enAmbito(d: Ubicacion | undefined, a: { dep: string | null; prov: string | null; sub: string | null; conCallao?: boolean }) {
+export function enAmbito(d: Ubicacion | undefined, a: { dep: string | null; prov: string | null; sub: string | null }) {
   if (!a.dep) return true;
-  // Lima y Callao se ven juntos en el mapa
-  if (a.conCallao && d?.dep === "CALLAO") return !a.sub;
+  // Lima y Callao van juntos, en la provincia y en el departamento
+  if (a.dep === "LIMA" && !a.sub && (!a.prov || a.prov === "Lima") && d?.dep === "CALLAO") return true;
   if (!d || d.dep !== a.dep) return false;
   if (a.prov && d.prov !== a.prov) return false;
   if (a.sub && d.sub !== a.sub) return false;

@@ -41,6 +41,29 @@ export interface Novedad {
  */
 export const NOVEDADES: Novedad[] = [
   {
+    version: "1.9.1",
+    fecha: "2027-01-02",
+    titulo: "Exporta cada departamento y cada región completos",
+    resumen: "El departamento de Lima ya incluye el Callao, y ningún lugar de Perú o Chile pierde rutas por cómo está escrito.",
+    cambios: [
+      {
+        tipo: "arreglo",
+        titulo: "Lima, con el Callao",
+        texto: "Con Lima abierta, el Excel trae los distritos de todas sus provincias y los del Callao. Antes el Callao solo salía al exportar la provincia.",
+      },
+      {
+        tipo: "arreglo",
+        titulo: "Los nombres escritos distinto también cuentan",
+        texto: "Si Ripley escribe una región, una provincia o un distrito de otra forma, o deja una comuna en su región anterior, sus rutas salen igual en el lugar que les toca. Si algún distrito no se puede pintar, el cuadro te lo dice.",
+      },
+      {
+        tipo: "mejora",
+        titulo: "El cuadro cuenta lo mismo que exporta",
+        texto: "Los distritos y los OPL que ves en el departamento de Lima ya suman los del Callao, en «Por ruta» y en «Por OPL».",
+      },
+    ],
+  },
+  {
     version: "1.9.0",
     fecha: "2027-01-01",
     titulo: "Exporta las rutas de un departamento, una provincia o un distrito",

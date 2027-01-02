@@ -1481,7 +1481,9 @@ function VistaMapa({ mapa, ordenAlfabetico, rutas, activa, enlace }: { mapa: Map
   /** El lugar abierto en el mapa, sin contar el distrito elegido */
   const lugar = useMemo<Ambito>(() => {
     if (!zonaFija) return { dep: null, prov: null, sub: null, nombre: null };
-    if (esLimaCallao) return zonaFija.nombre === LIMA.directo ? { dep: "CALLAO", prov: null, sub: null, nombre: "Callao" } : { dep: "LIMA", prov: "Lima", sub: null, nombre: "Lima y Callao", conCallao: true };
+    if (esLimaCallao) return zonaFija.nombre === LIMA.directo ? { dep: "CALLAO", prov: null, sub: null, nombre: "Callao" } : { dep: "LIMA", prov: "Lima", sub: null, nombre: "Lima y Callao" };
+    // El departamento de Lima también va con el Callao: no puede tener menos rutas que su provincia «Lima y Callao»
+    if (mapa.provincias && zonaFija.nombre === LIMA.departamento && !provAbierta) return { dep: "LIMA", prov: null, sub: null, nombre: LIMA_CALLAO.titulo };
     return { dep: claveZona(zonaFija.nombre), prov: mapa.provincias ? provAbierta : null, sub: null, nombre: (mapa.provincias && provAbierta) || regionEnFrase(zonaFija.nombre) };
   }, [zonaFija, esLimaCallao, claveZona, mapa.provincias, provAbierta]);
   const ambito = useMemo<Ambito>(() => {

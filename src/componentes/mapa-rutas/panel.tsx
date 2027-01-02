@@ -39,8 +39,6 @@ export interface Ambito {
   sub: string | null;
   /** Cómo se llama, para escribirlo: «Lima», «Huaral», «Miraflores» */
   nombre: string | null;
-  /** La provincia de Lima, que se ve con el Callao */
-  conCallao?: boolean;
 }
 export type Destino = { dep: string; prov?: string | null; sub?: string | null; subs?: string[] };
 export interface Navegar {
@@ -216,12 +214,12 @@ function SinUbicar({ u, ids, pais }: { u: Ubicados; ids: Set<string>; pais: Pais
   return (
     <details className="mr-sin-ubicar">
       <summary>{nDistritos(lista.length, pais)} sin ubicar en el mapa</summary>
-      <p>Ripley los nombra distinto que el mapa. Siguen contando en la lista; para verlos pintados hay que añadir su nombre a los alias.</p>
+      <p>Ripley los nombra distinto que el mapa, así que no se pintan. Sus rutas siguen contando en la lista.</p>
       <ul>
         {lista.map((s) => (
           <li key={s.id}>
             {s.lugar ? [s.lugar.distrito, s.lugar.provincia, s.lugar.region].filter((x): x is string => !!x).map(bonito).join(" · ") : `${pais === "CL" ? "Comuna" : "Distrito"} ${s.id}`}
-            <small>{s.falta === "region" ? "región no encontrada" : s.falta === "provincia" ? "provincia no encontrada" : "no está en el árbol de regiones"}</small>
+            <small>{s.falta === "region" ? "región no encontrada" : s.falta === "provincia" ? "provincia no encontrada" : s.falta === "distrito" ? "no está en el mapa con ese nombre" : "no está en el árbol de regiones"}</small>
           </li>
         ))}
       </ul>
@@ -250,7 +248,8 @@ function agrupar(filas: RutaFoto[], o: OplFoto, foto: FotoMapaRutas, u: Ubicados
     if (!ambito.dep) return { clave: d.dep, texto: nav.nombreDep(d.dep), ir: { dep: d.dep } };
     if (!d.prov) return { clave: "", texto: "" };
     // Ya dentro de una provincia (o de Lima y el Callao) el título solo separa
-    return { clave: d.prov, texto: d.dep === "CALLAO" ? "Callao" : `Provincia de ${d.prov}`, ir: ambito.prov ? undefined : { dep: d.dep, prov: d.prov } };
+    if (d.dep === "CALLAO") return { clave: d.prov, texto: "Callao", ir: ambito.prov ? undefined : { dep: d.dep } };
+    return { clave: d.prov, texto: `Provincia de ${d.prov}`, ir: ambito.prov ? undefined : { dep: d.dep, prov: d.prov } };
   };
   const nombreDe = (id: string, r: RutaFoto) => bonito(foto.lugares[id]?.distrito ?? r.nombre);
   const orden = new Map(o.zonas.map((z, i) => [z.mainZone, i]));
@@ -410,7 +409,7 @@ function PanelOpl({ c, ambito, lugar, yendo, nav, migas }: Mirada & { c: Conteni
           </details>
         ))
       )}
-      {!alcance.dep && <SinUbicar u={u} pais={foto.pais} ids={new Set(suyas.map((r) => r.distrito))} />}
+      <SinUbicar u={u} pais={foto.pais} ids={new Set(enVista.map((r) => r.distrito))} />
     </div>
   );
 }
@@ -529,7 +528,7 @@ function PanelGrupos({ c, grupos, ambito, migas }: { c: ContenidoDistrito; grupo
           ))}
         </ul>
       )}
-      {!ambito.dep && <SinUbicar u={u} pais={foto.pais} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
+      {!ambito.sub && <SinUbicar u={u} pais={foto.pais} ids={new Set(enVista.map((r) => r.distrito))} />}
     </div>
   );
 }
@@ -622,7 +621,7 @@ function PanelDistrito({ c, ambito, migas }: { c: ContenidoDistrito; ambito: Amb
             : lista(opls)}
         </>
       )}
-      {!ambito.dep && <SinUbicar u={u} pais={foto.pais} ids={new Set(foto.rutas.map((r) => r.distrito))} />}
+      {!ambito.sub && <SinUbicar u={u} pais={foto.pais} ids={new Set(enVista.map((r) => r.distrito))} />}
     </div>
   );
 }
